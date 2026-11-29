@@ -1,39 +1,39 @@
 <!--
 ## Sync Impact Report
 
-**Version change**: 2.2.0 → 2.3.0
-**Bump rationale**: MINOR — a section is added, Layered Acceptance: a change is split by
-  acceptance scope into slices, one PR each, and each scope has a verification that is enough for
-  it, so only the slice that needs a scheduled run waits for one. No principle is removed or
-  redefined. Source: spec 020 (`specs/020-layered-acceptance/`, FR-011 to FR-020; BACKLOG
-  `GNS-20261114-bh8`). Before this, acceptance conditions were routinely written as "after the
-  next scheduled weekly run", which made the schedule the clock for every change although nothing
-  in this constitution made it the authority.
-  The spec's tasks originally named this amendment 2.1.1 → 2.2.0; 2.2.0 was used on 2026-11-18
-  (#218), so this one is 2.3.0, and the tasks were corrected in the same change.
+**Version change**: 2.3.0 → 2.3.1
+**Bump rationale**: PATCH — wording and clarity fixes inside Layered Acceptance, the section
+  added in 2.3.0. No principle, section or acceptance scope is added, removed or redefined.
+  Source: the review of 2.3.0 against spec 020 (`specs/020-layered-acceptance/`, FR-011 to
+  FR-020; findings `8db05f0-1`, `-2`, `-3`, `-6`) and the points a first-time reader could not
+  settle in that amendment's Independent Test (#242). Four fixes:
+  - Which slice waits: a scope that only a real run can show is verified in the change's
+    read-back slice, not in a waiting slice of its own.
+  - Observation and read-back are told apart by what the result decides, and an observation has
+    a named place.
+  - A correction slice is for a failure found after the slice merged; before the merge the fix
+    goes into the same PR.
+  - "Going live" is defined, and the clauses on the BACKLOG row and the read-back, which spec 020
+    already states as MUST (FR-018, FR-019), are written as MUST.
 
 ### Modified Principles
 - None
 
 ### Modified Sections
-- Operations & Deployment → new bullet: the non-publishing entry, what it verifies and what it
-  does not.
-- Governance → Compliance review: a PR description states the slice's acceptance scope, the
-  verification used and its result.
+- Layered Acceptance → Slices, Acceptance scopes, Writing acceptance conditions, Process.
 
 ### Added Sections
-- Layered Acceptance (between Operations & Deployment and Governance).
+- None
 
 ### Removed Sections
 - None
 
 ### Templates Checked
 - ✅ `.specify/templates/` — holds no copies (the spec-kit templates are user-level since #179).
-    Task grouping is carried by each plan's Constitution Check, not by a template copy here.
-- ✅ `docs/dry-run.md` — already describes the non-publishing entry; this file points to it.
-- ⚠ The maintainer's untracked `CLAUDE.local.md` ("Spec closeout 綁定") said closeout always
-    happens in the PR that completes the work. It is not in version control; it is updated on the
-    maintainer's machine with this change.
+- ✅ `routines/weekly-verify/README.md` — "每週維護" now says each weekly roll of `FOCUS.md`
+    carries the read-backs not yet read (finding `8db05f0-7`); changed with this amendment.
+- ✅ The maintainer's untracked `CLAUDE.local.md` ("Spec closeout 綁定") — read against the
+    amended text; it needs no change.
 
 ### Deferred Items
 - None
@@ -211,8 +211,9 @@ PR per spec.
 - Each slice MUST state its acceptance scope, the verification it uses, and whether it has to
   wait for a real run. Only the slice that needs a real run waits for one; the others merge
   without it.
-- A slice that fails acceptance is fixed in a slice of its own, with its own PR. Slices already
-  merged stay complete.
+- A slice that fails acceptance after it has merged is fixed in a slice of its own, with its own
+  PR; slices already merged stay complete. A failure found before the slice merges is fixed in
+  that slice's own PR.
 
 **Acceptance scopes**
 
@@ -225,13 +226,22 @@ not complete.
 | Required input | the run obtains what it needs: sources are reachable, collected and selected | a non-publishing run up to selection on GitHub Actions (reachability depends on where the run executes), or the log of a daily run |
 | Output | what the pipeline produces from that input is right | a non-publishing run that reaches the output in question, or a replay of stored input |
 | Read-back | the change behaves in real runs once it is live | reading the named real run, or each of the runs when the condition needs several; this is the slice that waits |
-| Correction | a fix for a slice that failed acceptance | the verification that failed, run again |
+| Correction | a fix for a slice that failed acceptance after it merged | the verification that failed, run again |
 | State across runs | marks, fingerprints, expiry and cross-run deduplication | two consecutive real runs; a single non-publishing run cannot show it and MUST NOT write that state |
 | Scheduling and chaining | the schedule fires; follow-up workflows and deployments are triggered | a real scheduled event for the schedule itself; a manual dispatch for the rest |
 | Resources | run time, API cost, rate limiting | a real run, or a non-publishing run that calls the LLM |
 
+- Where the verification that is enough for a scope is a real run (state across runs, the
+  schedule itself, resources that no non-publishing run shows), the scope is verified in the
+  change's read-back slice, not in a waiting slice of its own: every real run the change's
+  conditions name is read in that one slice.
 - Observation is waiting for data to accumulate, not accepting a change. It MUST be written apart
-  from acceptance and MUST NOT be an acceptance condition of any slice.
+  from acceptance and MUST NOT be an acceptance condition of any slice. What the result decides
+  tells the two apart. A read-back decides whether a change that has gone live is accepted: it
+  reads a number of runs fixed when the condition is written, and it ends when they are read. An
+  observation decides whether new work is opened (a standing reopen condition, a trend to watch):
+  no change waits on it and it has no last run. An observation is written in a BACKLOG row of its
+  own that says it is an observation, what it watches and what would open work.
 - A change that needs a scope not listed names it in its plan, or in the PR description when the
   PR is opened directly, with what the slice proves and the verification that is enough for it.
   Adding the scope to this table is an amendment.
@@ -242,8 +252,9 @@ not complete.
   table above). Where a non-publishing run, a replay or the log of a daily run is enough, the
   condition names that, not a scheduled run. Waiting for a scheduled weekly run is used only for
   what no other verification can show, and the condition MUST say why nothing else can.
-- A condition that needs several real runs ("two weeks in a row") belongs to the read-back slice,
-  not to the slices that deliver the function.
+- A condition that needs several real runs ("two weeks in a row") and decides whether the change
+  is accepted belongs to the read-back slice, not to the slices that deliver the function. A
+  condition over several runs that accepts no change is an observation (Acceptance scopes).
 
 **Process**
 
@@ -253,12 +264,14 @@ not complete.
   feature.
 - A PR opened directly MUST state its slice's acceptance scope, verification and result in its
   description, and name the slices that remain when there are more.
-- Going live and acceptance complete are two moments. A read-back is a slice of the same change,
-  with its own PR and its own BACKLOG row; the merge and completion of the slices that deliver
-  the function do not wait for it.
-- When a change ships as several PRs, its BACKLOG row is removed in the PR of the last slice that
-  can be verified before going live. When a read-back remains, that same PR opens the read-back's
-  row. The PR of every earlier slice says why the row is still there.
+- Going live and acceptance complete MUST be treated as two moments. A change goes live when the
+  last slice that delivers its function has merged into `main` and the production configuration
+  it needs is in place; a change with no configuration to set goes live at that merge. A
+  read-back MUST be a slice of the same change, with its own PR and its own BACKLOG row; the
+  merge and completion of the slices that deliver the function MUST NOT wait for it.
+- When a change ships as several PRs, its BACKLOG row MUST be removed in the PR of the last slice
+  that can be verified before going live. When a read-back remains, that same PR MUST open the
+  read-back's row. The PR of every earlier slice MUST say why the row is still there.
 - A read-back MUST have a reminder that fires on its own, attached to its BACKLOG row as a date;
   an unticked task or an untracked handoff file is not one. When the reminder fires, first confirm
   that the run exists, then read it. A read-back whose row cannot carry a date MUST instead be
@@ -288,4 +301,4 @@ wins unless the constitution is formally amended.
 - Complexity violations (e.g., a new cross-module dependency) MUST be documented in the
   plan's Complexity Tracking table before implementation begins.
 
-**Version**: 2.3.0 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-11-28
+**Version**: 2.3.1 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-11-29

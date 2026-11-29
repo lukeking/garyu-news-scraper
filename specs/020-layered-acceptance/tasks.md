@@ -163,6 +163,8 @@
 
 **2026-11-29**：T025～T028 的補審（`tdd-reviewer`，受審 `8db05f0`）是 APPROVED，附 7 條 non-blocking finding。`8db05f0-4`、`8db05f0-5` 已關；`8db05f0-1`、`-2`、`-3`、`-6`、`-7` 要改憲章「Layered Acceptance」與 `routines/weekly-verify/README.md` 的字，連同「上線」是哪一刻，另開修正片（已定 2026-11-29：排在片 4 之後，升 PATCH、一輪 cold review）。這四個 task 的 `[X]` 在那一片翻；逐條的內容在 `#243` 的內文「T025～T028 的補審」。
 
+**修正片**（2026-11-29 開）：**驗收範圍**: 修正（規則文字）｜**用什麼驗**: 一輪 `tdd-reviewer`、一輪 cold review（已定 2026-11-29）；User Story 2 的 Independent Test 重做一次（提案）｜**要等實跑嗎**: 不用｜**PR**: `020-constitution-correction`。憲章 2.3.0 → 2.3.1，改四處：只有實跑驗得到的範圍歸讀回那一片（`8db05f0-1`）；觀測與讀回照結果決定什麼來分，觀測寫在自己的一列 BACKLOG（`8db05f0-3`）；修正片限 merge 之後才發現的問題（`8db05f0-6`）；列的移出與讀回另開一列寫成 MUST（`8db05f0-2`），並把「上線」定成交付功能的最後一片 merge 進 `main`、它需要的 prod 設定也到位的那一刻（已定 2026-11-29）。`routines/weekly-verify/README.md`「每週維護」補一句滾 FOCUS 時帶著還沒讀回的項目（`8db05f0-7`）。
+
 **Checkpoint**: `GNS-20261108-2zc` 拆 task 時讀得到規則
 
 ---

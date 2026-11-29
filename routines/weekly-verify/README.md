@@ -16,6 +16,7 @@ routine 在執行時從 `main` 讀 `PROMPT.md` 與 `FOCUS.md`——**改它們�
 ## 每週維護
 
 讀完本週報告、把 issue 移 Done 之前，更新 `FOCUS.md`：改「適用週」、換比較基準、把「L1 前兩週」往前滾一週（刪最舊、補本週）、增刪要追的項目。
+`FOCUS.md` 裡還沒讀回的讀回項目，每次滾都帶到新的一版，讀回完成才拿掉（憲章「Layered Acceptance」）。
 沒更新不會漏跑：routine 照舊版做，並在報告第一行標出 `FOCUS.md` 過期。
 
 ## 怎麼知道它沒跑
