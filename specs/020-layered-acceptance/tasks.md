@@ -176,7 +176,7 @@
 **Independent Test**: 標「不用」的 4 列與「不用整個等」的 1 列不再寫等週報；其餘 5 列寫明為什麼只有實跑驗得到
 
 - [-] T031 [US4] [FR-021] 改寫 `specs/BACKLOG.md` 裡盤點表指到的各列與小節的驗收條件：`GNS-007`、`GNS-20261110-sjc`、`GNS-20261019-3cq`、`GNS-20261013-4g9`、`GNS-20261019-1vk`、`GNS-20261026-fwz`、`GNS-20261019-dkm`（後兩個歸成觀測）。先對當時的現況：已經做完或移出的寫明在哪裡完成，不改寫
-- [-] T032 [US4] [FR-021] 改寫 `specs/019-ffxiv-sampling-window/` 的 SC 與 T017、T014，以及 `specs/018-prepublish-review/tasks.md` 的 T053 裡等排程的寫法；同樣先對現況，已經讀回的只補指標
+- [-] T032 [US4] [FR-021] 改寫 `specs/019-ffxiv-sampling-window/` 的 SC 與 T017、T014，以及 `specs/018-prepublish-review/tasks.md` 的 T053 裡等排程的寫法；同樣先對現況，已經讀回的只補指標（2026-11-29 改：已經讀回的也連原文一起改寫，見下面那一段）
 - [-] T033 [US4] [SC-004] 逐列對照盤點表與改寫後的文字，對照表寫進 PR 內文：標「不用」與「不用整個等」的 5 列裡沒有「連兩週」「第一份週報」「週報後」；其餘 5 列各寫明只有實跑驗得到的是什麼
 - [-] T034 [US3] [FR-018, FR-019, SC-008] 用 `python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md GNS-20261114-bh8` 移出那一列與小節；同一個 PR 用 `backlog.py add` 開讀回那一列（SC-006、SC-007、SC-008）
 - [-] T035 [US3] [FR-020] 讀回那一列的提醒：先查 bare 的 `GUB-20261114-gw7` 做好了沒（這一筆檢查 spec 的假設「日期宣告會在讀回那一片需要之前做好」）；做好了就在那一列寫日期宣告，沒做好就確認 T019 那一條還在 `routines/weekly-verify/FOCUS.md`

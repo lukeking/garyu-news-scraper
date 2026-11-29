@@ -11,6 +11,13 @@
   數各子版 `lastpost=1` RSS 裡窗口內的串數。請求間隔至少 30 秒，429 就停。結果寫回 research。
 - 本機有 `config/sources_ffxiv.yml` 時不讀環境變數（project memory `reference_local_ffxiv_config_patch.md`）；本機試跑換設定用 `patch.object`。
 
+## 上線前（Actions，不發布）
+
+2026-11-29 補（spec 020 片 4；憲章「Layered Acceptance」）。019 上線時還沒有這個跑法，當時是讀上線後的週報驗的。
+
+- SC-001 Gate／L1、SC-002、SC-004：`gh workflow run weekly-dry-run.yml --ref <分支> -f level=dry-input -f category=ffxiv`，讀它的 log 與產物（`docs/dry-run.md`「產物」）。它讀的是 prod 的來源設定，SC-002 要 `SOURCES_FFXIV_YML` 已經拿掉那兩個來源才看得到。
+- SC-001 L2：同一支 workflow 用 `level=dry-full`，拿產物裡的分析全文逐篇判讀。
+
 ## 上線後的讀回（每週，看兩份排程週報）
 
 - 讀週報 log：`FFXIV 候選池`、`FFXIV 入選`、截掉論壇串那一行、`來源失敗`。
