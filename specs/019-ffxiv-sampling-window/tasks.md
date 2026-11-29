@@ -38,7 +38,7 @@ US1 與上限在 `#210`。英文版的 id、時區與供給先由 spike 查（Ph
 
 **Goal**: 英文對應的五個版照 015 的方式收集、與日文版同級競爭；上限改由設定決定，截掉論壇串時出聲。
 
-**Independent Test**: unit test 綠且咬得到；上線後讀 log 與 `ffxiv-pool`，英文版各自一列、至少 1 串入選。
+**Independent Test**: unit test 綠且咬得到；在 Actions 上不發布跑到入選，讀它的 log 與產物，英文版各自一列、至少 1 串入選。上線後的讀回讀的是週報的 log 與 `ffxiv-pool`（T014）。（2026-11-29 改寫，spec 020 片 4）
 
 ### Tests for User Story 1
 
@@ -62,7 +62,7 @@ T010、T011 在從 `main` 切的小 PR 出貨，不在 `#210`（Unit 0）；上�
 
 **Goal**: 週報不再對 reddit.com 發任何請求。
 
-**Independent Test**: 上線後的 log 與 `ffxiv-pool` 沒有 Reddit；設定鏡像沒有 Reddit 項目。
+**Independent Test**: 在 Actions 上不發布跑到入選，讀它的 log 與產物，沒有 Reddit；設定鏡像沒有 Reddit 項目。上線後的讀回讀的是週報的 log 與 `ffxiv-pool`（T017）。（2026-11-29 改寫，spec 020 片 4）
 
 - [X] T010 [P] [US2] [FR-004] `config/sources_ffxiv.example.yml` 刪掉 `Reddit r/ffxiv` 項目；檔頭的說明若提到 Reddit 一起改。既有測試（`tests/unit/test_ffxiv_ranking.py`、`test_pll_priority.py`）只拿「Reddit r/ffxiv」當 fixture 名稱，不讀設定，不改。
 
@@ -72,7 +72,7 @@ T010、T011 在從 `main` 切的小 PR 出貨，不在 `#210`（Unit 0）；上�
 
 **Goal**: 候選池不再有論壇列表頁。
 
-**Independent Test**: 上線後的 log 與 `ffxiv-pool` 沒有論壇列表頁；設定鏡像沒有那一項。
+**Independent Test**: 在 Actions 上不發布跑到入選，讀它的 log 與產物，沒有論壇列表頁；設定鏡像沒有那一項。上線後的讀回讀的是週報的 log 與 `ffxiv-pool`（T017）。（2026-11-29 改寫，spec 020 片 4）
 
 - [X] T011 [P] [US3] [FR-005] `config/sources_ffxiv.example.yml` 刪掉 `FFXIV JP Forum`（`html_forum`，`512-Japanese-Forums`）項目；`html_forum` 型別的說明改成「目前沒有來源使用」（research R2：型別與程式碼留著）。
 
