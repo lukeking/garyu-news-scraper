@@ -55,7 +55,7 @@ python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md <id>                   
 | `GNS-20261026-fwz` | 015 上線後日文論壇每週帶進未知術語，KB 術語池的人工補條目可能變成每週的工作 | `pre-edit: {"paths":["scripts/auto_kb.py"]}`<br>每次週報後的 auto-kb run（log 的「N 個術語仍待審查」）；或下次動 `scripts/auto_kb.py` 時 | 觀測（等資料累積，不是任何一片的驗收條件；憲章「Layered Acceptance」）：10-26 起四週的待審數與自動收錄數已寫回本節（「四週的數字到齊」，2026-11-16）；剩下據此決定處理方式（固定人工補條目的時點、改 auto_kb 的做法，或寫明維持現狀的理由） |
 | `GNS-20261020-rhd` | FFXIV TW 修正說明 來源壞掉：selector 對到導覽列、中文被當成 Latin-1 解碼 | `pre-edit: {"paths":["config/sources_ffxiv.example.yml"]}`<br>要重新啟用這個來源時（prod 變數與鏡像同一天改，會動到 `config/sources_ffxiv.example.yml`）；或下次動 `src/collector.py` 的 `_fetch_html_patch` 時（這一半沒有宣告：綁那支檔會在每次改收集程式時響，已定 2026-11-17）；2026-11-17 延後：來源 10-20 起停用（鏡像裡是 `enabled: false`），週報沒有它的項目；重開條件是本列原本的觸發點；2026-11-24 收窄（已定 2026-11-24）：宣告只能指到檔案，只加或改別的來源（例：`GNS-20261123-aqq` 加看板）不算碰到這一列，處置記 not done | 週報裡這個來源的項目是真的修正說明（標題可讀、連到修正說明頁），然後改回 `enabled: true`（prod 變數與鏡像同一天）；或寫明放棄並把它從設定移除 |
 | `GNS-20261019-1vk` | 模型評比的下一輪：新的 Gemini flash／pro GA，或 prod 的模型被自動轉送 | `trigger: none — 條件是 Gemini 官方 changelog 的公告，沒有檔案或指令是它的入口`<br>新的 Gemini 文字生成模型釋出 GA（官方 changelog 沒標 flash／pro 的也算，argon、carbon 都是）；或官方 changelog 公告 `GEMINI_MODEL_NAME` 那個模型 deprecated、被轉送（10-08 那次沒人看到，見本節「沒有執行者」）；2026-11-02 延後：changelog 讀到 10-30 那則，沒有新的 GA；2026-11-12 觸發：`gemini-4-carbon` 11-10 GA，那輪已跑（本節「2026-11-12」），Luke 定方向：按功能分模型；2026-11-19 觸發：`gemini-4-neon` 11-18 GA，縮小範圍的那輪已跑（本節「2026-11-19」） | 照 Luke 11-12 的方向、11-13 的範圍實作按功能分模型：三軸、彙整、FFXIV 的 `analyze_article`、auto-KB 四條各有自己的模型變數，沒設時退回 `GEMINI_MODEL_NAME`；三軸（交通熱點）換 neon、輸出上限 65536、timeout 300 秒，prod 變數 2026-11-23 設好並讀回（本節「2026-11-23」），其餘三條先不設；還差讀回（回收檢驗；憲章「Layered Acceptance」；讀回那一列是 `GNS-20261123-wjt`）：週報 log 出現三軸用自己設定的那一行——只有實跑驗得到的是換模型後正式週報的實際輸出，而且要等有熱點通過 novelty gate 的那一週；另有三軸的重試上限要不要另設（未定）；同一個 PR 讓 `_call_gemini` 遇到沒有 parts 的回應印一行原因、回 `None`（Luke 11-13，本節「2026-11-13」）；下一輪照 `experiments/model-quality-3p8flash-vs-carbon/` 的做法（018 重播素材、裁判看到與生成相同的輸入），但裁判 `gemini-2.5-pro` 12-01 起被轉給 3.8-flash，要先換裁判；開跑前先提縮小的範圍與費用估計，核過才跑（已定 2026-11-19） |
-| `GNS-20261019-3cq` | FFXIV 改 patch-triggered、套用聚合 digest（07-13 的方向決定；取樣那半已由 spec 019 做掉） | `trigger: none — 觸發是 Lodestone 收進編號 patch 公告那一週的週報讀回，沒有檔案或指令是它的入口`<br>FFXIV 週報的 `FFXIV Lodestone JP 更新資訊` 收進編號 patch 公告的那一週，讀回時看論壇版的串數與內容夠不夠當 patch-triggered 的討論來源——原設計用 Reddit，Reddit 因 robots.txt 拿掉（11-10），要另找來源。聚合那半仍卡在日文來源（10-19：沒有進展；2026-11-24：日文論壇由 `GNS-20261123-aqq` 加了 16 個版，FFXIV 改成交通那套分流另開 `GNS-20261124-fcg`）；2026-11-16 延後：11-16 是 019 上線後第一份讀回（候選池 10 篇，論壇版 9 串），連兩週要等 11-23 那一份；2026-11-23 延後（已定 2026-11-23）：連兩週的讀回做完（窗口內 11-16 是 9 串、11-23 是 13 串），兩週都沒有編號的 patch，看不出 patch 之後論壇的討論量，重開條件改成本格開頭的字面（本節「2026-11-23」） | 兩半各自開 spec，或寫明不做的理由並設重開條件 |
+| `GNS-20261019-3cq` | FFXIV 改 patch-triggered、套用聚合 digest（07-13 的方向決定；取樣那半已由 spec 019 做掉） | `trigger: none — 觸發是 Lodestone 收進編號 patch 公告那一週的週報讀回，沒有檔案或指令是它的入口`<br>FFXIV 週報的 `FFXIV Lodestone JP 更新資訊` 收進編號 patch 公告的那一週，讀回時看論壇版的串數與內容夠不夠當 patch-triggered 的討論來源——原設計用 Reddit，Reddit 因 robots.txt 拿掉（11-10），要另找來源。聚合那半仍卡在日文來源（10-19：沒有進展；2026-11-24：日文論壇由 `GNS-20261123-aqq` 加了 16 個版，FFXIV 改成交通那套分流另開 `GNS-20261124-fcg`）；2026-11-16 延後：11-16 是 019 上線後第一份讀回（候選池 10 篇，論壇版 9 串），第二份讀回要等 11-23 那一份；2026-11-23 延後（已定 2026-11-23）：11-16、11-23 兩份讀回都做完（窗口內 11-16 是 9 串、11-23 是 13 串），兩週都沒有編號的 patch，看不出 patch 之後論壇的討論量，重開條件改成本格開頭的字面（本節「2026-11-23」） | 兩半各自開 spec，或寫明不做的理由並設重開條件 |
 | `GNS-20261019-dkm` | 政策池的來源依賴：spec 014 新來源上線後的追蹤與常設重開條件 | `trigger: none — 條件是週驗收報告每週的 L1 判定，沒有檔案、skill 或指令是它的入口`<br>任意連續三週裡 L1 有兩週未過（週驗收 routine 每週判定，見本節「重開條件」）；2026-11-16 延後：常設追蹤列，11-16 的 L1 是 26（過），11-02／11-09／11-16 三週都過，重開條件沒有成立 | 觀測（常設追蹤，等資料累積，不是任何一片的驗收條件；憲章「Layered Acceptance」）：條件成立時開 spec 補來源，或再關一次並寫明理由；10-19 起四週的 SC-001 L1／L2 已寫進本節（「SC-001 四週結果」；本列不因此移出） |
 | `GNS-20261005-gg3` | 機車事故 require 表的真實 recall 未量 | `pre-edit: {"paths":["config/categories_traffic.yml","config/categories_traffic.example.yml"]}`<br>下次要改機車事故的 `require_any` token 表時；2026-10-28 延後：沒有下游在等，改表時才用得到 recall；2026-11-14 收窄（已定）：宣告只能指到檔案，只改檔頭註解或別的類別不算碰到這一列，處置記 not done；2026-11-28 再延後（已定）：仍然沒有下游在等，重開條件就是上面的 pre-edit 宣告 | 08-10 那 119 篇通過者人工標記完，recall 寫回本節（附標記檔位置） |
 | `GNS-20261005-24s` | 重新考慮正文抓取的做法（Actions IP 被媒體擋） | `trigger: none — 條件在 daily log 的 GN 充實摘要行裡，沒有檔案、skill 或指令是它的入口`<br>daily log 的 `GN 充實：…（失敗網域：…）` 裡，主流原生媒體（UDN／自由／中時／中央社／TVBS／三立）的網域是 403，或同一個主流原生媒體網域連續兩個 daily 都失敗（status 看同一份 log 的 `GN 充實失敗…status=` 那行）；或某個高價值來源持續 403；2026-10-28 延後：兩條都未成立（本節觀測記錄）；2026-11-11 再延後：11-10 的 `money.udn.com` 是 2 次逾時、不是 403，11-11 未再出現（本節觀測記錄）；2026-11-13 收窄成上面的字面（已定）：單次逾時不算（本節「2026-11-13」）；2026-11-28 再延後（已定）：11-24～11-28 五個 daily 兩條都未成立，11-26 的 `news.tvbs.com.tw` 是 1 次逾時、隔天沒有再出現（本節觀測記錄） | 條件成立時評估 self-hosted runner／代理並開 spec，或再關一次並寫明理由 |
@@ -426,7 +426,7 @@ L1 從 10-19 起依序 60／54／42／33／26／26：連四週變少之後停了
 - **10-19 查到、會影響原設計的事**（證據見 `specs/015-ffxiv-sampling-fix/` 的 spec 背景與 research R0）：週報的雜訊主要來自取樣——Reddit 只抓最近半天、
   篩選只留最新 20 篇——不只是 patch 空窗。原設計的 patch 偵測器（Lodestone）現在是 `0 筆`。
   `hot.json` 從 Actions 的 IP 打不打得到沒驗（Reddit 有時會擋沒有認證的雲端 IP，推測）。
-- **015 上線後的候選池**（讀自週報 log 的 `FFXIV 候選池`／`FFXIV 入選` 兩行；015 的驗收列 `GNS-20261020-sbe` 11-02 連兩週達標移出，
+- **015 上線後的候選池**（讀自週報 log 的 `FFXIV 候選池`／`FFXIV 入選` 兩行；015 的驗收列 `GNS-20261020-sbe` 到 11-02 兩週都達標、移出，
   全表用 `git log -S "GNS-20261020-sbe" -p -- specs/BACKLOG.md` 撈回）：
 
   | 週 | run | 候選池 | 入選 |
@@ -465,7 +465,7 @@ L1 從 10-19 起依序 60／54／42／33／26／26：連四週變少之後停了
   Reddit 已拿掉，要另找討論來源；候選是 019 加進來的論壇版，夠不夠要看上線後兩週的內容，還沒量。聚合 digest 仍卡在日文來源。
   上面 11-09 的 spec 排序裡第一項（取樣）已完成，下一個是 `GNS-20261108-2zc`。
 - **11-14 排序改了（已定 2026-11-14）**：`2zc` 之前插入 `GNS-20261114-bh8`（分層驗收），下一個要開的 spec 是它；依據原在 `bh8` 節「排序」（`bh8` 已由 spec 020 片 4 移出，小節在 git 歷史：`git log -S 'GNS-20261114-bh8' -- specs/BACKLOG.md`）。本列兩半的觸發點不變。
-- **2026-11-23 延後（已定 2026-11-23）**：019 上線後連兩週的讀回做完（`specs/019-ffxiv-sampling-window/evaluation.md`）。窗口內的串：11-16 是 9 串（日文版 6、英文版 3），
+- **2026-11-23 延後（已定 2026-11-23）**：019 上線後 11-16、11-23 兩份週報的讀回做完（`specs/019-ffxiv-sampling-window/evaluation.md`）。窗口內的串：11-16 是 9 串（日文版 6、英文版 3），
   11-23 是 13 串（日文版 9、英文版 4；英文 DPS 版的一串被去重拿掉、沒有分析，見 `GNS-20261123-033`；`#237` 修好之後那一列已移出）。內容是職業設計的長期討論：各職業的串、職能怎麼劃分、
   Blue Mage 與 Beastmaster 的回饋。這兩週都沒有編號的 patch，Lodestone 收進的只有 11-16 那一週的「更新のお知らせ(11/10)」。
   patch 之後論壇有多少討論，這兩週的樣本回答不了，所以 patch-triggered 那一半延後，重開條件改成 Lodestone 收進編號 patch 公告的那一週，讀回時看論壇版的串數與內容。
@@ -495,7 +495,7 @@ argon 對 3.8 過不了 L1（觸發制紀律 −1.22、文本依據 −0.50）�
   `git log -S "GNS-20261021-5yg" -- specs/BACKLOG.md` 找到移出的 commit 與它的 PR。
 
 **沒有執行者**：prod 不記 `modelVersion`，所以模型被轉送時沒有任何東西會出聲——10-08 那次就是這樣；
-週報耗時連兩週上升（FFXIV 那段 3.7 時期 199–218 秒、3.8 時期 292–352 秒）也沒有人連到換了模型。
+週報耗時接連兩個星期上升（FFXIV 那段 3.7 時期 199–218 秒、3.8 時期 292–352 秒）也沒有人連到換了模型。
 要讓觸發點變成一個事件，可以在 `src/analyzer.py` 的 `_call_gemini` 比對回應的 `modelVersion` 與 `GEMINI_MODEL`，
 不符時印 warning，週驗收 routine 讀得到週報 log。這是提議，還沒做。
 
@@ -521,14 +521,14 @@ argon 對 3.8 過不了 L1（觸發制紀律 −1.22、文本依據 −0.50）�
 - 實作（同日，分支 `feat/per-function-gemini-models`）：變數是 `GEMINI_MODEL_HOT_TOPIC`、`GEMINI_MODEL_DIGEST`、`GEMINI_MODEL_FFXIV`、`GEMINI_MODEL_AUTO_KB`，
   三軸另有 `GEMINI_HOT_TOPIC_MAX_OUTPUT_TOKENS`、`GEMINI_HOT_TOPIC_TIMEOUT_SECONDS`；`weekly.yml`、`auto-kb.yml` 用 `vars.` 接線，沒設時行為不變。
   用了自己的設定的呼叫會印一行 `Gemini 呼叫用這條路徑自己的設定：模型尾段=…`，上 prod 後的讀回看這一行。沒有 parts 的回應印 `Gemini 回應沒有文字（finishReason=…）`、回 `None`、不重試。
-- 這一列還剩：11-23 週報之後設 prod 變數並讀回。還沒處理的：`scripts/replay_report_review.py` 記的 `model` 仍讀共用的 `GEMINI_MODEL`，三軸換模型後重播會記錯；
+- 這一列還剩：設 prod 變數並讀回（當時排在 11-23 的週報跑完以後；2026-11-23 已設好並讀回，見本節「2026-11-23」）。還沒處理的：`scripts/replay_report_review.py` 記的 `model` 仍讀共用的 `GEMINI_MODEL`，三軸換模型後重播會記錯；
   timeout 放寬後一次呼叫最長是 timeout × `GEMINI_MAX_RETRIES`（預設 8），設值時要對 `weekly.yml` 的 `timeout-minutes: 30` 算一次；回應連 `candidates` 都沒有時仍會丟例外（這次只處理沒有 parts）。
 
 **2026-11-19**：`gemini-4-neon`（11-18 GA）那輪跑完，`experiments/model-quality-carbon-vs-neon/`（分支 `docs/model-quality-carbon-vs-neon`）。
 - 範圍縮小（已定 2026-11-19）：只比三軸。事故類 4 份 × 2 次只生成 neon，對照組用 11-12 存檔的 carbon@65536，裁決 16 次；24 次呼叫記到 US$2.18（上一輪約 $4.7）。
 - 結果：neon 過 Gate。盲評 neon 9 勝、carbon 7 勝，裁判的位置偏誤重（排在 A 的勝 13 次），照階梯是 L1；跨家族抽查 3 份是平手略偏 carbon、neon 小勝、neon 勝。
   12-01 起 neon 每份便宜約一成（$0.1753 對 $0.1957）；這 8 次 neon 最長 172.5 秒，沒有失敗的嘗試。
-- 三軸換 carbon 還是 neon 未定（傾向 neon，未定案 2026-11-19），11-23 週報之後設 prod 變數時一起定。
+- 三軸換 carbon 還是 neon 未定（傾向 neon，未定案 2026-11-19），設 prod 變數時一起定（當時排在 11-23 的週報跑完以後）。
 - 設值時要用的（提案）：輸出上限留 65536，它也是單次呼叫的費用上限；timeout 設 300 秒，不照評比用的 600 秒。`weekly-traffic.yml` 沒有傳 `GEMINI_MAX_RETRIES`，
   prod 是預設 8 次，timeout × 8 在 600 秒與 300 秒時都超過那支 workflow 的 25 分鐘；三軸那條路徑的重試次數要不要另外設上限未定。
 - 沒量到的：carbon 的三軸 12 次有 2 次總秒數超過 600 秒的 timeout（中間至少重試一次；是不是第一次嘗試跑滿 timeout 是推論，上一輪沒記嘗試次數），neon 8 次裡 0 次，樣本看不出 neon 有沒有同樣的尾巴；量到的上限與 timeout 只對這裡的輸入成立

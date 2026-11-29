@@ -161,6 +161,8 @@
 - [X] T029 [US2] [FR-015] 對這個 PR 跑一輪 cold review；成立的 finding 修在同一個 PR，分級表留言後貼 `cold-reviewed`
 - [X] T030 [US2] [SC-005] 做 User Story 2 的 Independent Test（建議拿 `GNS-007` 那一列），對照結果寫進 PR 內文，連同這一片的驗收範圍、驗法與剩下的片
 
+**2026-11-29**：T025～T028 的補審（`tdd-reviewer`，受審 `8db05f0`）是 APPROVED，附 7 條 non-blocking finding。`8db05f0-4`、`8db05f0-5` 已關；`8db05f0-1`、`-2`、`-3`、`-6`、`-7` 要改憲章「Layered Acceptance」與 `routines/weekly-verify/README.md` 的字，連同「上線」是哪一刻，另開修正片（已定 2026-11-29：排在片 4 之後，升 PATCH、一輪 cold review）。這四個 task 的 `[X]` 在那一片翻；逐條的內容在 `#243` 的內文「T025～T028 的補審」。
+
 **Checkpoint**: `GNS-20261108-2zc` 拆 task 時讀得到規則
 
 ---
@@ -179,6 +181,8 @@
 - [-] T034 [US3] [FR-018, FR-019, SC-008] 用 `python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md GNS-20261114-bh8` 移出那一列與小節；同一個 PR 用 `backlog.py add` 開讀回那一列（SC-006、SC-007、SC-008）
 - [-] T035 [US3] [FR-020] 讀回那一列的提醒：先查 bare 的 `GUB-20261114-gw7` 做好了沒（這一筆檢查 spec 的假設「日期宣告會在讀回那一片需要之前做好」）；做好了就在那一列寫日期宣告，沒做好就確認 T019 那一條還在 `routines/weekly-verify/FOCUS.md`
 - [-] T036 [US3] [SC-005] 對照這個 spec 到這裡出的每個 PR：內文都有驗收範圍、驗法與結果；結果寫進這個 PR 的內文
+
+**2026-11-29**：T032 原本寫「已經讀回的只補指標」。這個 unit 的 review（受審 `45c7a54`）指出照那樣做，SC-004 與 T033 的字面過不了；改成連已經讀回的 019 SC 原文、019 `tasks.md` 的讀回敘述與 BACKLOG 裡 `3cq`、`1vk` 的延後紀錄一起改寫（已定 2026-11-29），019 `evaluation.md` 引用的 SC 文字同步改。改寫前的文字在 git 歷史。
 
 **Checkpoint**: 上線前驗得完的片都出了；剩讀回
 
