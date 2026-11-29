@@ -11,7 +11,7 @@
   數各子版 `lastpost=1` RSS 裡窗口內的串數。請求間隔至少 30 秒，429 就停。結果寫回 research。
 - 本機有 `config/sources_ffxiv.yml` 時不讀環境變數（project memory `reference_local_ffxiv_config_patch.md`）；本機試跑換設定用 `patch.object`。
 
-## 上線後（每週，連兩週）
+## 上線後的讀回（每週，看兩份排程週報）
 
 - 讀週報 log：`FFXIV 候選池`、`FFXIV 入選`、截掉論壇串那一行、`來源失敗`。
 - `gh run download <run id> -n ffxiv-pool`：數英文版、Reddit（應為 0）、論壇列表頁（應為 0）；英文版逐篇判讀「講得出這週在討論什麼」。

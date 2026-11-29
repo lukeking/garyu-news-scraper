@@ -36,7 +36,7 @@ FFXIV Lodestone JP 更新資訊: 解析 20 則、收進 1 則（窗口外 11、�
 | SC-001 | Gate：英文版至少 1 串進分析（讀回看兩份排程週報） | 第一週 ✅，3 串 | 入選那一行：Healer Roles 1、Other Battle Systems 2 |
 | SC-001 | L1：窗口內的串全部入選，或印出被截掉的串數（讀回看兩份排程週報） | 第一週 ✅，9／9 | 下面「窗口內的串數」 |
 | SC-001 | L2：英文版的分析至少一半講得出這週在討論什麼（讀回看兩份排程週報） | 第一週 3／3（agent 判讀，是判斷，不是人工判讀） | 下面「英文版逐篇判讀」 |
-| SC-002 | Gate：上線後第一週，候選池的 Reddit 與論壇列表頁都是 0 篇，log 沒有對 reddit.com 的請求 | ✅ | `ffxiv_pool.json` 10 篇的 `source` 沒有這兩個；log 不分大小寫找 `reddit` 是 0 行 |
+| SC-002 | Gate：候選池的 Reddit 與論壇列表頁都是 0 篇，log 沒有對 reddit.com 的請求（讀回看上線後第一次排程的週報） | ✅ | `ffxiv_pool.json` 10 篇的 `source` 沒有這兩個；log 不分大小寫找 `reddit` 是 0 行 |
 | SC-003 | Gate：英文版串頁面的時間解析有 unit test | 測試在、綠 | `tests/unit/test_vb_forum_parse.py` 的 `test_english_reply_time_matches_rss_pubdate`；改錯時區會轉紅是實作時驗的，這次沒有重做 |
 | SC-004 | Gate：日文五個版與 Lodestone 窗口內的項目全部入選（讀回看兩份排程週報） | 第一週 ✅，論壇 6／6、Lodestone 1／1 | 候選池與入選兩行；下面「窗口內的串數」 |
 | SC-004 | 測試：015 的排序測試照舊綠 | ✅ | `tests/unit/test_ffxiv_ranking.py` |
@@ -125,7 +125,7 @@ FFXIV Lodestone JP 更新資訊: 解析 20 則、收進 0 則（窗口外 12、�
 | SC-005 | L1：≤ 20 分鐘 | ✅ | — | 同上 |
 | SC-005 | 記錄：分析篇數 | 12 篇 | — | `✓ 分析完成：` 12 行；第一行到最後一行 269.5 秒，間隔平均 24.5 秒（11-16 是 172.9 秒、19.2 秒；11-09 是 373.0 秒、19.6 秒） |
 
-SC-002、SC-003 的 Gate 是上線後第一週，11-16 已記；這一週 `ffxiv_pool.json` 12 篇的 `source` 仍然沒有 Reddit 與論壇列表頁。
+SC-002、SC-003 的 Gate 讀回的是上線後第一次排程的週報，11-16 已記；這一週 `ffxiv_pool.json` 12 篇的 `source` 仍然沒有 Reddit 與論壇列表頁。
 
 ### 窗口內的串數（11-23）
 

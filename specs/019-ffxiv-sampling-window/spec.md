@@ -48,7 +48,7 @@ patch-triggered 與聚合 digest 兩半的處置不變。同日排序：本 spec
 
 **Why this priority**: 拿掉 Reddit 之後，這是英文視角唯一的來源；也是 Luke 11-09 的方向。
 
-**Independent Test**: 讀上線後週報 log 的逐來源篇數與 `ffxiv-pool` artifact，數英文版的候選與入選；對照同一週各版 RSS 裡窗口內的串數。
+**Independent Test**: 在 Actions 上不發布跑到入選，讀它的 log 與產物裡逐來源的篇數，數英文版的候選與入選；對照同一週各版 RSS 裡窗口內的串數。上線後的讀回讀的是週報的 log 與 `ffxiv-pool` artifact。
 
 **Acceptance Scenarios**:
 
@@ -65,7 +65,7 @@ Reddit 只拿得到收集前約 8 小時的開串，三週 39 篇的重要度全
 
 **Why this priority**: 讓週報的來源符合 robots.txt 與憲章 IV；也跟 US1 一起決定英文內容的樣子。
 
-**Independent Test**: 讀上線後週報的 log 與 `ffxiv-pool` artifact，Reddit 的候選是 0 篇，`來源失敗` 那一行也不出現它。
+**Independent Test**: 在 Actions 上不發布跑到入選，讀它的 log 與產物，Reddit 的候選是 0 篇，`來源失敗` 那一行也不出現它。上線後的讀回讀的是週報的 log 與 `ffxiv-pool` artifact。
 
 **Acceptance Scenarios**:
 
@@ -79,7 +79,7 @@ Reddit 只拿得到收集前約 8 小時的開串，三週 39 篇的重要度全
 
 **Why this priority**: 不改變入選的內容，但候選池的數字因此虛胖。
 
-**Independent Test**: 讀上線後週報的 log 與 `ffxiv-pool` artifact，論壇列表頁的候選是 0 篇。
+**Independent Test**: 在 Actions 上不發布跑到入選，讀它的 log 與產物，論壇列表頁的候選是 0 篇。上線後的讀回讀的是週報的 log 與 `ffxiv-pool` artifact。
 
 **Acceptance Scenarios**:
 
@@ -118,9 +118,9 @@ Reddit 只拿得到收集前約 8 小時的開串，三週 39 篇的重要度全
 
 ## Success Criteria *(mandatory)*
 
-**量測前提**：讀自上線後每週週報的 `ffxiv-pool` artifact 與 log；窗口內可用串數由同一週 RSS 重算。硬門檻只收實測。錨定值都是 11-09（run `42556081408`）。
+**量測前提（讀回）**：讀回讀自上線後每週週報的 `ffxiv-pool` artifact 與 log；窗口內可用串數由同一週 RSS 重算。硬門檻只收實測。錨定值都是 11-09（run `42556081408`）。
 
-**2026-11-29 改（spec 020 片 4；憲章「Layered Acceptance」）**：SC-001 的三階與 SC-004 Gate 原本寫成要看上線後接連兩份排程週報才算過，這一天改寫成：每一階寫每次執行要成立的事與夠用的驗法，看數次實跑的部分歸在讀回。這個 spec 已經上線並讀回，各階後面接的是讀回的結果，細節在 `evaluation.md`「11-16 週報的讀回（T017、T014）」「11-23 週報的讀回（第二週）」；改寫前的原文在 git 歷史（`git log -p -- specs/019-ffxiv-sampling-window/spec.md`）。
+**2026-11-29 改（spec 020 片 4；憲章「Layered Acceptance」）**：SC-001 的三階與 SC-004 Gate 原本寫成要看上線後接連兩份排程週報才算過，SC-002 Gate 與三個 Independent Test 原本寫成讀上線後的週報，這一天改寫成：每一階寫每次執行要成立的事與夠用的驗法，看數次實跑的部分歸在讀回。這個 spec 已經上線並讀回，各階後面接的是讀回的結果，細節在 `evaluation.md`「11-16 週報的讀回（T017、T014）」「11-23 週報的讀回（第二週）」；改寫前的原文在 git 歷史（`git log -p -- specs/019-ffxiv-sampling-window/spec.md`）。
 SC-001 Gate／L1、SC-002、SC-004 驗的是收得到與入選對不對，夠用的驗法是在 Actions 上不發布跑到入選；SC-001 L2 是拿候選池跑分析、不發布。SC-005（耗時）的 Gate 量的是正式週報那個 job 從開始到結束的時間：不發布的執行不做寫入、發布與部署，量得到分析那一段、量不到整個 job，所以這一條要實跑。
 
 ### SC-001 英文官方論壇進分析（本 spec 的主要目標）
@@ -131,7 +131,7 @@ SC-001 Gate／L1、SC-002、SC-004 驗的是收得到與入選對不對，夠用
 
 ### SC-002 Reddit 與論壇列表頁移除
 
-- **SC-002 Gate**：拿掉 Reddit 與論壇列表頁的小 PR 上線後第一週（tasks Unit 0，比英文論壇早上線），候選池裡 Reddit 與論壇列表頁都是 0 篇，週報 log 沒有對 reddit.com 的請求。錨定：11-09 各 25、10 篇。
+- **SC-002 Gate**：候選池裡 Reddit 與論壇列表頁都是 0 篇，執行紀錄沒有對 reddit.com 的請求。錨定：11-09 各 25、10 篇。夠用的驗法：拿掉這兩個來源的小 PR（tasks Unit 0，比英文論壇早上線）merge 之後，在 Actions 上不發布跑到入選。讀回（上線後第一次排程的週報，11-16）：過；11-23 那一份仍然沒有這兩個來源。
 
 ### SC-003 時間換算正確（硬門檻，測試）
 
