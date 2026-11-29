@@ -50,7 +50,7 @@
 | V. Single Responsibility per Module | 過，有一項要記 | 擋寫入放在 `src/storage.py`（它擁有持久化）。新增 `src/run_mode.py` 是跨模組的相依，記在 Complexity Tracking。`scripts/auto_kb.py` 直接寫資料庫是既有的寫法，這次只在原處加檢查，不搬。 |
 | VI. Knowledge Base Integrity | 過 | 不發布的術語收錄不寫 `knowledge_base`；KB 讀不到就停的規定在不發布模式照樣適用。 |
 | Operations & Deployment | 過 | 「完整管線的標準測試是手動觸發 `weekly.yml`」不變；片 2＋3 的修訂補上不發布的入口。 |
-| Governance | 過 | 片 1 動到 `src/storage.py`、`src/publisher.py`，PR 內文要寫原則 I–III 的符合情形；片 2＋3 照修訂程序升版（新增一節，MINOR：2.1.1 → 2.2.0）並附 Sync Impact Report。 |
+| Governance | 過 | 片 1 動到 `src/storage.py`、`src/publisher.py`，PR 內文要寫原則 I–III 的符合情形；片 2＋3 照修訂程序升版（新增一節，MINOR：2.2.0 → 2.3.0；2026-11-28 改：原寫 2.1.1 → 2.2.0，2.2.0 已在 2026-11-18 由 `#218` 用掉）並附 Sync Impact Report。 |
 
 設計完成後重看（2026-11-15）：沒有新增的違反項目。
 

@@ -3,7 +3,7 @@
 **Feature Branch**: `020-layered-acceptance`  
 **Created**: 2026-11-15  
 **Status**: Draft  
-**Input**: BACKLOG `GNS-20261114-bh8`（`specs/BACKLOG.md` 的同名小節；已定與未定都以那一節為準）。改動照驗收範圍分片、一片一個 PR 各自驗收，
+**Input**: BACKLOG `GNS-20261114-bh8`（開 spec 時是 `specs/BACKLOG.md` 的同名小節，已定與未定都以那一節為準；那一節 2026-11-29 由片 4 的 `#243` 移出，在 git 歷史：`git log -S 'GNS-20261114-bh8' -- specs/BACKLOG.md`）。改動照驗收範圍分片、一片一個 PR 各自驗收，
 能用不發布的執行驗的不等排程的週報；範圍只改這個專案。spec 自己照同一個原則分片出貨，第一片是正式執行環境上不發布的跑法。
 
 ## 背景
@@ -219,7 +219,7 @@ BACKLOG 小節的盤點表列了 10 個現在寫成等週報的項目。逐項�
 
 ## Assumptions
 
-- 範圍只改這個專案，不動 user 層的規則。Checked: `specs/BACKLOG.md` 的 `GNS-20261114-bh8` 小節「已定」（2026-11-14）；user 層 `branch-protection` 寫
+- 範圍只改這個專案，不動 user 層的規則。Checked: `specs/BACKLOG.md` 的 `GNS-20261114-bh8` 小節「已定」（2026-11-14；那一節 2026-11-29 由片 4 的 `#243` 移出，在 git 歷史：`git log -S 'GNS-20261114-bh8' -- specs/BACKLOG.md`）；user 層 `branch-protection` 寫
   「Repo specifics live in each repo's `repo 在地設定`: the branch/PR/merge flow. The local note is the authority」。
 - 手動觸發現有的週報流程不是不發布的執行。Checked: 2026-11-15 `grep`：`.github/workflows/weekly.yml` 第 4–6 行同時有 `schedule` 與 `workflow_dispatch`，
   步驟含「執行週報程式（寫入 Supabase）」「週交通熱點分析」與兩個 Pages 的部署；`scripts/traffic_weekly_analysis.py` 第 65、191、235、248 行呼叫
