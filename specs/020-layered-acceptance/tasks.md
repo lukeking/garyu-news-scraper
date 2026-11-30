@@ -344,3 +344,13 @@ Task: "T012 寫 tests/unit/test_auto_kb_dry_run.py"
 
 - 固定行的文字、產物目錄裡的檔名、`TRAFFIC_POOL_DIR` 與 `ANALYSIS_OUTPUT_DIR` 這兩個名字（提案）：片 1 的測試鎖住的就是定案的版本，列在 `#225` 的內文。
 - 生成式次數算的是送出的請求、重試也算（提案）：理由是這個數字是給額度看的。
+
+## Phase 8: Convergence
+
+spec-wide review（`spec-reviewer`，受審 `701a969`，2026-11-30）找到、要補的三個缺口（已定 2026-11-30）；其餘接受的在 `signoff.md`。片 1 已經 merge，照憲章「Layered Acceptance」這是它的修正片，有自己的 PR。
+
+**驗收範圍**: 修正（片 1）｜**用什麼驗**: 單元測試；T042 另讀一次第二級不發布執行的紀錄｜**要等實跑嗎**: 不用等排程（不發布的執行手動觸發）｜**PR**: 另開，還沒排
+
+- [ ] T040 [FR-005] 測試：排程觸發的 workflow 都不設 `GARYU_RUN_MODE`。`traffic_daily.yml` 的步驟加上 `GARYU_RUN_MODE` 時要紅（2026-11-30 重現：現在全套照過）
+- [ ] T041 [FR-010] 測試：不發布的 workflow 不跟任何正式的 workflow 共用 `concurrency` group。兩邊加上同一個 group 時要紅（2026-11-30 重現：現在照過）
+- [ ] T042 [SC-003] `scripts/auto_kb.py` 印出它讀到的模型設定（跟分析路徑同一種格式），測試鎖住格式；下一次第二級的不發布執行讀回那一行，寫進 `evaluation.md`「`#218` 的接線（T023）」術語收錄那一列（現在那一列的「共用的設定」是從變數沒設推出來的）
