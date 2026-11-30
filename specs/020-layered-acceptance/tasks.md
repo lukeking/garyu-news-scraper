@@ -154,16 +154,18 @@
 
 規則落在憲章的哪幾節照 research D6（已定 2026-11-28）：新增「Layered Acceptance」一節，放在 Operations & Deployment 與 Governance 之間，不編成第七條原則。
 
-- [-] T025 [US2] [FR-011, FR-012, FR-013, FR-014, FR-015] 在 `.specify/memory/constitution.md` 加「分層驗收」一節：分片原則；九類驗收範圍與各自夠用的驗法；觀測跟驗收分開寫；遇到新的範圍怎麼加；驗收條件先寫最早就夠用的驗法，等排程只用在其他驗法都驗不到的部分並寫明原因；蓋過 user 層「一個 spec 一個 PR」的範圍只限這個專案。只寫原則與結構性的選擇，操作細節指到 `docs/dry-run.md`
-- [-] T026 [US3] [FR-016, FR-017, FR-018, FR-019, FR-020] 同一個檔寫流程接點：tasks 照驗收範圍分組並標驗法與 PR；小 PR 的內文交代驗收範圍、驗法、結果與剩下的片；BACKLOG 列的移出時點與讀回另開一列；上線與驗收完成是兩個時點；讀回的提醒與日期宣告做好之前的過渡做法。Operations & Deployment 補上不發布的入口（驗的是接線與輸出，不是預演週一）；Governance 的 Compliance review 補上 PR 內文的要求
-- [-] T027 [US2] [FR-015] 同一個檔照修訂程序升版 2.2.0 → 2.3.0（2026-11-28 改：原寫 2.1.1 → 2.2.0，2.2.0 已在 2026-11-18 由 `#218` 用掉）：Sync Impact Report、`Last Amended`；確認 `.specify/templates/` 仍然沒有副本
-- [-] T028 [US3] [FR-018] 維護者機器上的 `CLAUDE.local.md`「Spec closeout 綁定」一段跟著改（closeout 不再一律在完成它的那個 PR 做）；這個檔不進版控，改完讀回，在 PR 內文記一行
+- [X] T025 [US2] [FR-011, FR-012, FR-013, FR-014, FR-015] 在 `.specify/memory/constitution.md` 加「分層驗收」一節：分片原則；九類驗收範圍與各自夠用的驗法；觀測跟驗收分開寫；遇到新的範圍怎麼加；驗收條件先寫最早就夠用的驗法，等排程只用在其他驗法都驗不到的部分並寫明原因；蓋過 user 層「一個 spec 一個 PR」的範圍只限這個專案。只寫原則與結構性的選擇，操作細節指到 `docs/dry-run.md`
+- [X] T026 [US3] [FR-016, FR-017, FR-018, FR-019, FR-020] 同一個檔寫流程接點：tasks 照驗收範圍分組並標驗法與 PR；小 PR 的內文交代驗收範圍、驗法、結果與剩下的片；BACKLOG 列的移出時點與讀回另開一列；上線與驗收完成是兩個時點；讀回的提醒與日期宣告做好之前的過渡做法。Operations & Deployment 補上不發布的入口（驗的是接線與輸出，不是預演週一）；Governance 的 Compliance review 補上 PR 內文的要求
+- [X] T027 [US2] [FR-015] 同一個檔照修訂程序升版 2.2.0 → 2.3.0（2026-11-28 改：原寫 2.1.1 → 2.2.0，2.2.0 已在 2026-11-18 由 `#218` 用掉）：Sync Impact Report、`Last Amended`；確認 `.specify/templates/` 仍然沒有副本
+- [X] T028 [US3] [FR-018] 維護者機器上的 `CLAUDE.local.md`「Spec closeout 綁定」一段跟著改（closeout 不再一律在完成它的那個 PR 做）；這個檔不進版控，改完讀回，在 PR 內文記一行
 - [X] T029 [US2] [FR-015] 對這個 PR 跑一輪 cold review；成立的 finding 修在同一個 PR，分級表留言後貼 `cold-reviewed`
 - [X] T030 [US2] [SC-005] 做 User Story 2 的 Independent Test（建議拿 `GNS-007` 那一列），對照結果寫進 PR 內文，連同這一片的驗收範圍、驗法與剩下的片
 
 **2026-11-29**：T025～T028 的補審（`tdd-reviewer`，受審 `8db05f0`）是 APPROVED，附 7 條 non-blocking finding。`8db05f0-4`、`8db05f0-5` 已關；`8db05f0-1`、`-2`、`-3`、`-6`、`-7` 要改憲章「Layered Acceptance」與 `routines/weekly-verify/README.md` 的字，連同「上線」是哪一刻，另開修正片（已定 2026-11-29：排在片 4 之後，升 PATCH、一輪 cold review）。這四個 task 的 `[X]` 在那一片翻；逐條的內容在 `#243` 的內文「T025～T028 的補審」。
 
 **修正片**（2026-11-29 開）：**驗收範圍**: 修正（規則文字）｜**用什麼驗**: 一輪 `tdd-reviewer`、一輪 cold review（已定 2026-11-29）；User Story 2 的 Independent Test 重做一次（提案）｜**要等實跑嗎**: 不用｜**PR**: `020-constitution-correction`。憲章 2.3.0 → 2.3.1，改四處：只有實跑驗得到的範圍歸讀回那一片（`8db05f0-1`）；觀測與讀回照結果決定什麼來分，觀測寫在自己的一列 BACKLOG（`8db05f0-3`）；修正片限 merge 之後才發現的問題（`8db05f0-6`）；列的移出與讀回另開一列寫成 MUST（`8db05f0-2`），並把「上線」定成交付功能的最後一片 merge 進 `main`、它需要的 prod 設定也到位的那一刻（已定 2026-11-29）。`routines/weekly-verify/README.md`「每週維護」補一句滾 FOCUS 時帶著還沒讀回的項目（`8db05f0-7`）。
+
+**2026-11-30**：修正片的 `tdd-reviewer`（受審 `b12203d`）是 APPROVED：`8db05f0-1`、`-2`、`-3`、`-6`、`-7` 以 resolved 關掉，新提的 5 條 non-blocking 由 `bff332a` 處置後以 main 的證據關掉（「上線」改以功能為單位、spec 143 行加「merge 之後」、移出列的 PR 寫明 prod 設定怎麼設與讀回，已定 2026-11-30）。cold review（Codex reviewer，`2827610..bff332a`）3 條：2 條次要由 `a6e962e` 修（spec 的觀測定義、BACKLOG「這份清單自己的訊號」），1 條不成立；分級與處置在 `#244` 的留言。T025～T028 在這裡翻 `[X]`。
 
 **Checkpoint**: `GNS-20261108-2zc` 拆 task 時讀得到規則
 
