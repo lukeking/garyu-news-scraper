@@ -230,6 +230,65 @@ def gone_problems(every):
     return [f"{n} 還在：已由 {FORMAL['traffic']}、{FORMAL['ffxiv']} 取代" for n in ("weekly.yml", "weekly.yaml") if n in every]
 
 
+def _on(wf):
+    on = wf.get(True)
+    return on if isinstance(on, dict) else {}
+
+
+def scheduled(every):
+    """排程觸發的 workflow，加上用 workflow_run 跟在它們後面的（auto-kb.yml 跟在 FFXIV 週報後面）。"""
+    found = {n for n, wf in every.items() if "schedule" in _on(wf)}
+    while True:
+        names = {every[n].get("name") for n in found}
+        more = {n for n, wf in every.items() if names & set((_on(wf).get("workflow_run") or {}).get("workflows") or [])}
+        if more <= found:
+            return found
+        found |= more
+
+
+def _mentions(node, word, path=""):
+    """node 裡含 word 的鍵與字串值的位置。"""
+    if isinstance(node, dict):
+        return [f"{path}.{k}" for k in node if word in str(k)] + \
+            [p for k, v in node.items() for p in _mentions(v, word, f"{path}.{k}")]
+    if isinstance(node, list):
+        return [p for i, v in enumerate(node) for p in _mentions(v, word, f"{path}[{i}]")]
+    return [path] if isinstance(node, str) and word in node else []
+
+
+def schedule_problems(every):
+    """排程帶起來的 run 一律是正式的：這些檔哪裡都不能出現 GARYU_RUN_MODE（任一層的 env，或在 run 裡自己設）。"""
+    found = scheduled(every)
+    problems = [f"{n} 是排程帶起來的，不能出現 GARYU_RUN_MODE：{p.lstrip('.')}" for n in sorted(found)
+                for p in _mentions(every[n], "GARYU_RUN_MODE")]
+    missing = sorted({*FORMAL.values(), "traffic_daily.yml", "auto-kb.yml"} - found)
+    if missing:
+        problems.append(f"這幾支沒被認成排程帶起來的，檢查打偏了：{missing}")
+    return problems
+
+
+def _groups(wf):
+    """workflow 層與每個 job 的 concurrency group；GitHub 比 group 不分大小寫。"""
+    raw = [wf.get("concurrency")] + [j.get("concurrency") for j in (wf.get("jobs") or {}).values()]
+    return [str(c.get("group") if isinstance(c, dict) else c).casefold() for c in raw if c is not None]
+
+
+def concurrency_problems(every):
+    """不發布的 run 不能取消或排住別的 run：group 不能跟任何一支別的 workflow 相同。
+    照字面比；兩邊都設了、又有一邊含運算式時比不了，也算問題。"""
+    mine, problems = _groups(every["weekly-dry-run.yml"]), []
+    for name, wf in sorted(every.items()):
+        theirs = _groups(wf)
+        if name == "weekly-dry-run.yml" or not (mine and theirs):
+            continue
+        shared = sorted(set(mine) & set(theirs))
+        if shared:
+            problems.append(f"weekly-dry-run.yml 跟 {name} 共用 concurrency group：{shared}")
+        elif any("${{" in g for g in mine + theirs):
+            problems.append(f"weekly-dry-run.yml 與 {name} 的 group 含運算式，照字面比不了：{mine}／{theirs}")
+    return problems
+
+
 def autokb_problems(f):
     problems = []
     listed = ((f["autokb"].get(True) or {}).get("workflow_run") or {}).get("workflows")
@@ -565,6 +624,14 @@ def test_weekly_yml_is_gone(files):
     assert gone_problems(files["all"]) == []
 
 
+def test_scheduled_runs_never_set_the_run_mode(files):
+    assert schedule_problems(files["all"]) == []
+
+
+def test_dry_run_shares_no_concurrency_group(files):
+    assert concurrency_problems(files["all"]) == []
+
+
 def test_auto_kb_follows_the_ffxiv_workflow_only(files):
     assert autokb_problems(files) == []
 
@@ -763,6 +830,18 @@ def _set_job_key(key, value):
     return mutate
 
 
+def _daily(f):
+    return f["all"]["traffic_daily.yml"]
+
+
+def _set_concurrency(*places):
+    """places 是 (哪一支, 放在 workflow 或 job 層, group)。"""
+    def mutate(f):
+        for wf, level, group in places:
+            (the_job(wf(f)) if level == "job" else wf(f))["concurrency"] = group
+    return mutate
+
+
 MUTATIONS = {
     "準備步驟改一個字": (_edit_prep_char("dry"), "prep"),
     "FFXIV 那支的準備步驟改一個字": (_edit_prep_char("ffxiv"), "prep"),
@@ -807,6 +886,24 @@ MUTATIONS = {
         {"other.yml": {"jobs": {"a": {"steps": []}, "b": {"steps": [{"run": "cd x\npython3 ./main.py --y"}]}}}}), "main"),
     "交通那支的 main 換了寫法、檢查打偏": (_replace_run("traffic", lambda s: run_of(s) == MAIN, "main.py", "app.py"), "main"),
     "weekly.yml 還在": (lambda f: f["all"].update({"weekly.yml": copy.deepcopy(f["traffic"])}), "gone"),
+    "traffic_daily 的程式步驟設了模式": (lambda f: _step(_daily(f), lambda s: run_of(s) == "python scripts/traffic_buffer.py")[
+        "env"].update({"GARYU_RUN_MODE": "dry-input"}), "schedule"),
+    "traffic_daily 的 job 層設了模式": (lambda f: the_job(_daily(f)).update({"env": {"GARYU_RUN_MODE": "dry-full"}}), "schedule"),
+    "FFXIV 週報的 workflow 層設了模式": (lambda f: f["ffxiv"].update({"env": {"GARYU_RUN_MODE": "dry-full"}}), "schedule"),
+    "交通週報在 run 裡寫進 GITHUB_ENV": (_replace_run("traffic", lambda s: s.get("name") == "安裝相依套件", "requirements.txt",
+                                              "requirements.txt\necho GARYU_RUN_MODE=dry-full >> \"$GITHUB_ENV\""), "schedule"),
+    "跟在 FFXIV 週報後面的 auto-kb 設了模式": (lambda f: the_job(f["autokb"]).setdefault("env", {}).update(
+        {"GARYU_RUN_MODE": "dry-full"}), "schedule"),
+    "traffic_daily 的 on 讀成字串、檢查打偏了": (lambda f: _daily(f).update({"on": _daily(f).pop(True)}), "schedule"),
+    "不發布與交通週報同一個 group": (_set_concurrency((lambda f: f["dry"], "workflow", "weekly"),
+                                        (lambda f: f["traffic"], "workflow", "weekly")), "concurrency"),
+    "不發布的 job 層與 FFXIV 週報同一個 group": (_set_concurrency(
+        (lambda f: f["dry"], "job", {"group": "weekly-ffxiv", "cancel-in-progress": True}),
+        (lambda f: f["ffxiv"], "workflow", "weekly-ffxiv")), "concurrency"),
+    "不發布與 traffic_daily 的 job 層只差大小寫": (_set_concurrency((lambda f: f["dry"], "workflow", {"group": "Garyu"}),
+                                                    (_daily, "job", "garyu")), "concurrency"),
+    "不發布的 group 依類別展開後撞到交通週報": (_set_concurrency((lambda f: f["dry"], "workflow", "weekly-${{ inputs.category }}"),
+                                                (lambda f: f["traffic"], "workflow", "weekly-traffic")), "concurrency"),
     "auto-kb 還認舊的週報名": (_autokb_lists(["Garyu News Scraper 週報"]), "autokb"),
     "auto-kb 兩支都認": (_autokb_lists(["traffic", "ffxiv"]), "autokb"),
     "auto-kb 認交通那支": (_autokb_lists(["traffic"]), "autokb"),
@@ -947,6 +1044,8 @@ CHECKS = {
     "category": lambda f, t: category_problems(f),
     "main": lambda f, t: main_problems(f["all"]),
     "gone": lambda f, t: gone_problems(f["all"]),
+    "schedule": lambda f, t: schedule_problems(f["all"]),
+    "concurrency": lambda f, t: concurrency_problems(f["all"]),
     "autokb": lambda f, t: autokb_problems(f),
     "verify": lambda f, t: verify_problems(f),
     "exclusive": lambda f, t: exclusive_problems(f),
@@ -968,3 +1067,13 @@ def test_a_broken_copy_is_caught(files, label):
     mutate(broken)
     text = yaml.safe_dump(broken["dry"], allow_unicode=True)
     assert CHECKS[check](broken, text), f"改壞「{label}」之後 {check} 沒有找到問題"
+
+
+@pytest.mark.parametrize("places", [
+    ((lambda f: f["dry"], "workflow", "weekly-dry-run"), (lambda f: f["traffic"], "job", "weekly-traffic")),
+    ((lambda f: f["dry"], "job", "dry-${{ inputs.category }}"),),
+], ids=["各自的 group 不同", "只有不發布那支設了 group"])
+def test_concurrency_groups_that_cannot_meet_are_fine(files, places):
+    ok = copy.deepcopy(files)
+    _set_concurrency(*places)(ok)
+    assert concurrency_problems(ok["all"]) == []
