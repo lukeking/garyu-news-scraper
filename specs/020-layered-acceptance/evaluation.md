@@ -335,3 +335,35 @@ FFXIV JP Forum - HEALER 1、FFXIV EN Forum - Healer Roles 1。最新的一篇發
   三軸報告沒有在不發布的執行裡產生過，「每一份」裡三軸那一種還沒有樣本。
 - **SC-003**：`#218` merge 之前、沒有經過排程週報，取得四條路徑的紀錄；其中三條在正式執行環境，三軸那一條是本機重播，不是正式執行環境。
 - 還不知道的：兩個站的最後部署時間為什麼相同；第二級的花費；資料庫讀回的 `published` 格式與不在 buffer 裡的既有 link；三軸在 Actions 上的實跑。
+
+## 讀回 SC-006（T037）：片 1 之後第一次排程的週報
+
+**來源**：`gh run view <ID> --log`（剝掉 CSI 控制碼與時間戳；`[不發布]` 用 `grep -F`，不限行首）、`gh run view <ID> --json jobs`、`gh run list --workflow auto-kb.yml`。2026-11-30 讀；Actions 的紀錄保留 90 天。
+
+是哪一次：片 1（`#225`）2026-11-16 12:38Z merge（`ef36fa5`）；11-16 的排程週報（`weekly.yml` `43798739037`）03:31Z 起跑，在 merge 之前。
+之後第一次排程是 11-23，也是拆成兩支之後的第一次：交通 `weekly-traffic.yml` `45112686692`（04:34Z）、FFXIV `weekly-ffxiv.yml` `45124546806`（06:30Z），
+兩支都是 `schedule`、success，跑在 `9e0caa9`，`ef36fa5` 是它的祖先。
+
+照 FOCUS 第 (0) 節的四條讀，跟片 1 之前的 11-16 比：
+
+| 項目 | 11-16 `43798739037` | 11-23 交通 `45112686692`／FFXIV `45124546806` |
+|---|---|---|
+| 含 `[不發布]` 的行 | 0 | 0／0 |
+| `✓ traffic buffer upsert 完成：` | 1 行（6 筆新增） | 1 行（13 筆新增） |
+| `已清理過期 buffer：` | 1 行（89 筆） | 1 行（128 筆） |
+| `✓ hot_topic_report upserted:` | 1 行（道安政策 · 彙整） | 1 行（道安政策 · 彙整） |
+| 彙整池標記（`已標記 … 篇文章為 hot_topic_analyzed`、`mark_articles_analyzed：已標記`） | 25 篇、15 篇 | 25 篇、11 篇 |
+| `✓ hot_topics.json 已寫入：` | 1 行 | 1 行 |
+| `✓ Supabase upsert 完成：`（FFXIV） | 1 行（10 筆，W47） | 1 行（12 筆，W48） |
+| `=== 發布完成（`（FFXIV） | 1 行 | 1 行 |
+| `Deploy Traffic Pages to Cloudflare` | success | success（交通那一支） |
+| `Deploy FFXIV Pages to Cloudflare` | success | success（FFXIV 那一支） |
+| `auto-kb.yml` 的連帶觸發 | `43799372113`，`workflow_run`，success | `45125278122`，`workflow_run`，success，FFXIV 那一支結束後；log 裡含 `[不發布]` 的行 0 |
+
+- 對照組：同一個 `grep -F '[不發布]'` 在第一級 `43880951609` 數到 8 行，所以上表的 0 不是比對寫錯。
+- 11-23 那天 `auto-kb.yml` 只有一個 `workflow_run` 的 run，交通那一支沒有觸發它。
+- SC-006 成立：寫入與發布的項目跟前一週同類，沒有一項被不發布的邏輯略過。FOCUS 的第 (0) 節同一個 PR 拿掉。
+
+**SC-008 的提醒**（T039 的前一半，紀錄先寫在這裡）：2026-11-30 開 session 時 SessionStart 列出
+`GNS-20261129-57k due 2026-11-30 (today; opened 2026-11-29, reminded 0×, deferred 0×)`。同一個 PR 把那一列的 `due:` 換成 `on: {"skill":["speckit-tasks"]}`：
+SC-007 要等 `GNS-20261108-2zc` 拆 task，`2zc` 排在 `GNS-20261115-raw` 之後（已定 2026-11-30），日期定不出來。

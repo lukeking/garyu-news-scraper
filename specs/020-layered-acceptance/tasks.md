@@ -196,9 +196,13 @@
 
 **驗收範圍**: 回收檢驗｜**用什麼驗**: 讀那一次實跑的紀錄；讀 `2zc` 的 `tasks.md`｜**要等實跑嗎**: 要｜**PR**: `020-readback`（只放紀錄）
 
-- [ ] T037 [SC-006] 片 1 進 `main` 之後第一次排程的週報：先確認那一次 run 存在；紀錄裡沒有任何 `[不發布]` 開頭的行；報告、buffer、彙整池標記、兩個站的部署、`auto-kb.yml` 的連帶觸發都照常發生。記進 `specs/020-layered-acceptance/evaluation.md`，收掉 T019 的 FOCUS 那一條
+- [X] T037 [SC-006] 片 1 進 `main` 之後第一次排程的週報：先確認那一次 run 存在；紀錄裡沒有任何 `[不發布]` 開頭的行；報告、buffer、彙整池標記、兩個站的部署、`auto-kb.yml` 的連帶觸發都照常發生。記進 `specs/020-layered-acceptance/evaluation.md`，收掉 T019 的 FOCUS 那一條
 - [ ] T038 [SC-007] `GNS-20261108-2zc` 的 `tasks.md` 產生之後：每一組都標了驗收範圍與驗法。記進 `evaluation.md`
 - [ ] T039 [SC-008] 記下讀回那一列的提醒響過一次的紀錄；開讀回的 PR，移出那一列
+
+**2026-11-30**：T037 先做，不等 `020-readback`（已定 2026-11-30）。T038 要等 `2zc` 拆 task，`2zc` 排在 `GNS-20261115-raw` 之後，日期定不出來；
+11-23 那兩個 run 的紀錄只保留 90 天，等下去可能先消失。T037 與 SC-008 那次提醒的紀錄寫進 `evaluation.md`「讀回 SC-006（T037）」，
+讀回那一列的觸發改成 `on: {"skill":["speckit-tasks"]}`。`020-readback` 剩 T038、T039。
 
 ---
 
