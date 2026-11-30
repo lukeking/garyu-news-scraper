@@ -3,18 +3,22 @@
 
 **Version change**: 2.3.0 → 2.3.1
 **Bump rationale**: PATCH — wording and clarity fixes inside Layered Acceptance, the section
-  added in 2.3.0. No principle, section or acceptance scope is added, removed or redefined.
+  added in 2.3.0. No principle, section or acceptance scope is added or removed; the Correction
+  scope is narrowed to failures found after the slice merged.
   Source: the review of 2.3.0 against spec 020 (`specs/020-layered-acceptance/`, FR-011 to
-  FR-020; findings `8db05f0-1`, `-2`, `-3`, `-6`) and the points a first-time reader could not
-  settle in that amendment's Independent Test (#242). Four fixes:
+  FR-020; findings `8db05f0-1`, `-2`, `-3`, `-6`), the points a first-time reader could not
+  settle in that amendment's Independent Test (#242), and the review of this amendment's first
+  draft (findings `b12203d-1` to `-4`). Four fixes:
   - Which slice waits: a scope that only a real run can show is verified in the change's
     read-back slice, not in a waiting slice of its own.
-  - Observation and read-back are told apart by what the result decides, and an observation has
-    a named place.
+  - Observation and read-back are told apart by what the result decides, not by how many runs
+    are read, and an observation has a named place.
   - A correction slice is for a failure found after the slice merged; before the merge the fix
     goes into the same PR.
-  - "Going live" is defined, and the clauses on the BACKLOG row and the read-back, which spec 020
-    already states as MUST (FR-018, FR-019), are written as MUST.
+  - "Going live" is defined per function, and the PR that removes the row says how any
+    production configuration going live needs is set and read back. The clauses on the BACKLOG
+    row and the read-back, which spec 020 already states as MUST (FR-018, FR-019), are written
+    as MUST.
 
 ### Modified Principles
 - None
@@ -225,7 +229,7 @@ not complete.
 | The function itself | the logic, or the rule or record text, is what the requirement asks for | unit tests; for text, a review against the requirements it implements |
 | Required input | the run obtains what it needs: sources are reachable, collected and selected | a non-publishing run up to selection on GitHub Actions (reachability depends on where the run executes), or the log of a daily run |
 | Output | what the pipeline produces from that input is right | a non-publishing run that reaches the output in question, or a replay of stored input |
-| Read-back | the change behaves in real runs once it is live | reading the named real run, or each of the runs when the condition needs several; this is the slice that waits |
+| Read-back | a function behaves in real runs once it is live | reading the named real run, or each of the runs when the condition needs several; this is the slice that waits |
 | Correction | a fix for a slice that failed acceptance after it merged | the verification that failed, run again |
 | State across runs | marks, fingerprints, expiry and cross-run deduplication | two consecutive real runs; a single non-publishing run cannot show it and MUST NOT write that state |
 | Scheduling and chaining | the schedule fires; follow-up workflows and deployments are triggered | a real scheduled event for the schedule itself; a manual dispatch for the rest |
@@ -237,11 +241,12 @@ not complete.
   conditions name is read in that one slice.
 - Observation is waiting for data to accumulate, not accepting a change. It MUST be written apart
   from acceptance and MUST NOT be an acceptance condition of any slice. What the result decides
-  tells the two apart. A read-back decides whether a change that has gone live is accepted: it
-  reads a number of runs fixed when the condition is written, and it ends when they are read. An
-  observation decides whether new work is opened (a standing reopen condition, a trend to watch):
-  no change waits on it and it has no last run. An observation is written in a BACKLOG row of its
-  own that says it is an observation, what it watches and what would open work.
+  tells the two apart, not how many runs are read. A read-back decides whether a change is
+  accepted after going live: it reads a number of runs fixed when the condition is written, and
+  it ends when they are read. An observation decides whether new work is opened (a standing reopen
+  condition, a trend to watch, a window of numbers to collect before deciding): no change waits
+  on it. An observation is written in a BACKLOG row of its own that says it is an observation,
+  what it watches and what would open work.
 - A change that needs a scope not listed names it in its plan, or in the PR description when the
   PR is opened directly, with what the slice proves and the verification that is enough for it.
   Adding the scope to this table is an amendment.
@@ -264,14 +269,17 @@ not complete.
   feature.
 - A PR opened directly MUST state its slice's acceptance scope, verification and result in its
   description, and name the slices that remain when there are more.
-- Going live and acceptance complete MUST be treated as two moments. A change goes live when the
-  last slice that delivers its function has merged into `main` and the production configuration
-  it needs is in place; a change with no configuration to set goes live at that merge. A
-  read-back MUST be a slice of the same change, with its own PR and its own BACKLOG row; the
-  merge and completion of the slices that deliver the function MUST NOT wait for it.
+- Going live and acceptance complete MUST be treated as two moments. A function goes live when
+  the last slice that delivers it has merged into `main` and the production configuration it
+  needs is in place; a function with no configuration to set goes live at that merge. A change
+  that delivers several functions has one such moment for each. A read-back MUST be a slice of
+  the same change, with its own PR and its own BACKLOG row; the merge and completion of the
+  slices that deliver the function MUST NOT wait for it.
 - When a change ships as several PRs, its BACKLOG row MUST be removed in the PR of the last slice
   that can be verified before going live. When a read-back remains, that same PR MUST open the
-  read-back's row. The PR of every earlier slice MUST say why the row is still there.
+  read-back's row. The PR of every earlier slice MUST say why the row is still there. When going
+  live needs production configuration, the PR that removes the row says how it is set and read
+  back.
 - A read-back MUST have a reminder that fires on its own, attached to its BACKLOG row as a date;
   an unticked task or an untracked handoff file is not one. When the reminder fires, first confirm
   that the run exists, then read it. A read-back whose row cannot carry a date MUST instead be
