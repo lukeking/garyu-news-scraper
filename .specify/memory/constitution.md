@@ -309,4 +309,4 @@ wins unless the constitution is formally amended.
 - Complexity violations (e.g., a new cross-module dependency) MUST be documented in the
   plan's Complexity Tracking table before implementation begins.
 
-**Version**: 2.3.1 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-11-29
+**Version**: 2.3.1 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-11-30
