@@ -49,11 +49,11 @@
 
 ### 量測工具（FR-004）
 
-- [-] T004 [US1] [FR-004] 先寫會紅的測試：重生成結果的 `model` 是那個模板那條路徑實際用的模型——三軸讀 `GEMINI_MODEL_HOT_TOPIC`、彙整讀 `GEMINI_MODEL_DIGEST`，沒設時退回共用的那個；在 `tests/unit/test_replay_report_review.py`
-- [-] T005 [US1] [FR-004] 改 `scripts/replay_report_review.py` 的 `regenerate()`，`model` 記成那條路徑實際用的模型；同一個 commit 改 `specs/BACKLOG.md` `GNS-20261123-wjt` 完成標準裡「已知的坑」那一句（坑已修）
-- [-] T006 [US1] [FR-004] 先寫會紅的測試：`scripts/probe_a_axis.py` 的拒跑條件與印出的行（`contracts/probe-a-axis-cli.md`）——模型不符、給了 `--bodies` 而內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串，都 exit 2 且沒有呼叫 Gemini；`--prefix` 只接在列出的那幾篇；沒給 `--bodies` 時摘要照存下來的、`--prefix` 接在摘要前、印「內文替換：沒有」那一行；在 `tests/unit/test_probe_a_axis.py`（`_call_gemini` 與資料庫讀取換成假的邊界）
-- [-] T007 [US1] [FR-004] 從 `research/2026-11-08-intersection-data-probe/scripts/probe_prompt_ablation.py` 收成 `scripts/probe_a_axis.py`：照契約改參數、模型檢查改讀三軸那條路徑、包住 `_call_gemini` 記下每次的 `model`、寫 `prompt.txt` 與 `calls.json`，消融加 `drop-skepticism`（research R1 第 4 處）
-- [-] T008 [US1] [SC-001] 六組接在 [1][2] 前的紀錄文字收進 `tests/fixtures/accident_site/a_axis_groups.json`（照 018 `evaluation.md`「GNS-20261108-5xf」節逐字；新聞原文內文不收，留在本機；
+- [X] T004 [US1] [FR-004] 先寫會紅的測試：重生成結果的 `model` 是那個模板那條路徑實際用的模型——三軸讀 `GEMINI_MODEL_HOT_TOPIC`、彙整讀 `GEMINI_MODEL_DIGEST`，沒設時退回共用的那個；在 `tests/unit/test_replay_report_review.py`
+- [X] T005 [US1] [FR-004] 改 `scripts/replay_report_review.py` 的 `regenerate()`，`model` 記成那條路徑實際用的模型；同一個 commit 改 `specs/BACKLOG.md` `GNS-20261123-wjt` 完成標準裡「已知的坑」那一句（坑已修）
+- [X] T006 [US1] [FR-004] 先寫會紅的測試：`scripts/probe_a_axis.py` 的拒跑條件與印出的行（`contracts/probe-a-axis-cli.md`）——模型不符、給了 `--bodies` 而內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串，都 exit 2 且沒有呼叫 Gemini；`--prefix` 只接在列出的那幾篇；沒給 `--bodies` 時摘要照存下來的、`--prefix` 接在摘要前、印「內文替換：沒有」那一行；在 `tests/unit/test_probe_a_axis.py`（`_call_gemini` 與資料庫讀取換成假的邊界）
+- [X] T007 [US1] [FR-004] 從 `research/2026-11-08-intersection-data-probe/scripts/probe_prompt_ablation.py` 收成 `scripts/probe_a_axis.py`：照契約改參數、模型檢查改讀三軸那條路徑、包住 `_call_gemini` 記下每次的 `model`、寫 `prompt.txt` 與 `calls.json`，消融加 `drop-skepticism`（research R1 第 4 處）
+- [X] T008 [US1] [SC-001] 六組接在 [1][2] 前的紀錄文字收進 `tests/fixtures/accident_site/a_axis_groups.json`（照 018 `evaluation.md`「GNS-20261108-5xf」節逐字；新聞原文內文不收，留在本機；
   正向案例改寫過的內文含新聞原文的句子，也只留本機，已定 2026-12-01）；寫一條測試讀它，斷言六組都在、接紀錄的五組紀錄非空（只有內文那組不接紀錄）
 
 ### 指令與量測（FR-001～FR-003、SC-001）
