@@ -29,6 +29,7 @@ NO_UNKNOWN_DRY = "沒有未知術語需要解析，跳過 Gemini"
 NO_UNKNOWN_FORMAL = "沒有未知術語需要解析，跳過 Gemini；Step 5 的修補仍會執行"
 POOL_FORMAL = "術語已顯示於 FFXIV 頁面術語池，等待知識庫收錄。"
 POOL_DRY = "正式執行時這些術語會顯示於 FFXIV 頁面術語池，等待知識庫收錄。"
+MODEL_LINE = "術語收錄的模型設定：模型尾段=flash，maxOutputTokens=4096，timeout=60 秒（來源：預設）"
 
 KB = [{"jp_term": "ララ", "tw_term": "拉拉菲爾族"}, {"jp_term": "エオルゼア", "tw_term": "艾歐澤亞"}]
 THIS_RUN = [
@@ -148,6 +149,8 @@ def h(monkeypatch, tmp_path, caplog):
     monkeypatch.setenv("GEMINI_API_KEY", "fake-not-a-real-key")
     monkeypatch.setenv("ANALYSIS_OUTPUT_DIR", str(h.out))
     monkeypatch.setenv("GARYU_RUN_MODE", "dry-full")
+    monkeypatch.delenv("GEMINI_MODEL_AUTO_KB", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL_NAME", raising=False)
     _write_input(THIS_RUN)
 
     def run(mode):
@@ -324,7 +327,7 @@ def test_missing_environment_exit_still_prints_the_closing_line(h, monkeypatch, 
     monkeypatch.delenv(unset)
     msgs = h.run("dry-full")
     assert (h.exit, h.clients) == (0, 0)
-    assert msgs == [START["dry-full"], line, _end(0)]
+    assert msgs == [START["dry-full"], MODEL_LINE, line, _end(0)]
 
 
 def test_unreadable_knowledge_base_stops_and_prints_the_closing_line(h):
@@ -333,7 +336,7 @@ def test_unreadable_knowledge_base_stops_and_prints_the_closing_line(h):
     assert h.db.calls == [("knowledge_base", "select", None)]
     assert h.gemini_calls == []
     assert h.exit == 0
-    assert msgs == [START["dry-full"], "無法讀取 knowledge_base 表格：讀不到術語庫", _end(0)]
+    assert msgs == [START["dry-full"], MODEL_LINE, "無法讀取 knowledge_base 表格：讀不到術語庫", _end(0)]
 
 
 def test_a_run_that_raises_after_a_request_still_counts_it(h):
