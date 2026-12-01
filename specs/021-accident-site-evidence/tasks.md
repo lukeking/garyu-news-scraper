@@ -28,9 +28,9 @@
 
 **Purpose**: spec.md Assumptions 裡現在就查得到的三條 `Unchecked`，用 11-08 下載在本機的警政署原始檔查（`research/2026-11-08-intersection-data-probe/raw/`）。結果寫進 `evaluation.md`「假設查證」。
 
-- [ ] T001 [P] 查「即時 A1 只收死亡事故」：讀 data.gov.tw 12818 的資料集說明，數 `raw/a1-realtime/NPA_TMA1.csv` 併成件之後死亡人數 0 的件數；寫進 `specs/021-accident-site-evidence/evaluation.md`，不成立就同時改 spec.md 那一條的標記與 research.md R6 的查詢順序
-- [ ] T002 [P] 查「國道與快速道路的事故在這三份資料裡」：在 A1 2026、A2 一個月檔、114 年度三份裡，依道路類別數國道、快速道路的列數；寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條
-- [ ] T003 [P] 查「週一的週報跑的時候，上週的事故已經在即時 A1 裡」：比 `NPA_TMA1.csv` 裡最新的發生日期與資料集的修改日期（11-08 下載時是 2026-11-07），只用 11-08 的本機檔，不重新下載（警政署資料是新的外部服務，片 3 的 T023 在 `docs/external-services.md` 加了那一列才用，憲章原則 IV）；把這一個樣本的上架延遲寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條；第二個樣本由 T029 用片 3 下載的檔量
+- [X] T001 [P] 查「即時 A1 只收死亡事故」：讀 data.gov.tw 12818 的資料集說明，數 `raw/a1-realtime/NPA_TMA1.csv` 併成件之後死亡人數 0 的件數；寫進 `specs/021-accident-site-evidence/evaluation.md`，不成立就同時改 spec.md 那一條的標記與 research.md R6 的查詢順序
+- [X] T002 [P] 查「國道與快速道路的事故在這三份資料裡」：在 A1 2026、A2 一個月檔、114 年度三份裡，依道路類別數國道、快速道路的列數；寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條
+- [X] T003 [P] 查「週一的週報跑的時候，上週的事故已經在即時 A1 裡」：比 `NPA_TMA1.csv` 裡最新的發生日期與資料集的修改日期（11-08 下載時是 2026-11-07），只用 11-08 的本機檔，不重新下載（警政署資料是新的外部服務，片 3 的 T023 在 `docs/external-services.md` 加了那一列才用，憲章原則 IV）；把這一個樣本的上架延遲寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條；第二個樣本由 T029 用片 3 下載的檔量
 
 ---
 
