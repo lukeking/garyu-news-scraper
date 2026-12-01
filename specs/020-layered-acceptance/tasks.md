@@ -23,9 +23,10 @@
 | 1 的實跑 | 4 | 輸出 | 兩級各在正式執行環境跑一次，SC-001～SC-003 | 不用等排程；要等片 1 進 `main` | 從 `main` 切 `020-dry-run-evidence`，只放紀錄 |
 | 2＋3 | 5 | 功能本身（規則文字） | 一輪 cold review；User Story 2 的 Independent Test | 不用 | 從 `main` 切 `020-constitution-slicing`，一個 PR |
 | 4 | 6 | 功能本身（紀錄） | SC-004 逐列對照 | 不用 | 從 `main` 切 `020-apply-to-inventory` |
-| 讀回 | 7 | 回收檢驗 | 讀片 1 之後第一次排程的週報；讀 `2zc` 的 `tasks.md` | 要 | 從 `main` 切 `020-readback`，只放紀錄 |
+| 讀回 | 7 | 回收檢驗 | 讀片 1 之後第一次排程的週報；讀 `2zc` 的 `tasks.md`；讀下一次第二級不發布執行的紀錄 | 要 | 從 `main` 切 `020-readback`，只放紀錄 |
+| 片 1 的修正 | 8 | 修正（片 1） | 單元測試 | 不用 | 從 `main` 切 `020-convergence`，`#248` |
 
-片 1 排第一（已定 2026-11-14）；片 2＋3 併成一個 PR（已定 2026-11-15）；片 2＋3 先於片 4（已定 2026-11-28）。
+片 1 排第一（已定 2026-11-14）；片 2＋3 併成一個 PR（已定 2026-11-15）；片 2＋3 先於片 4（已定 2026-11-28）；片 1 的修正片是 spec-wide review 之後加的（已定 2026-11-30）。
 
 ---
 
@@ -194,15 +195,34 @@
 
 ## Phase 7: 讀回（回收檢驗）
 
-**驗收範圍**: 回收檢驗｜**用什麼驗**: 讀那一次實跑的紀錄；讀 `2zc` 的 `tasks.md`｜**要等實跑嗎**: 要｜**PR**: `020-readback`（只放紀錄）
+**驗收範圍**: 回收檢驗｜**用什麼驗**: 讀那一次實跑的紀錄；讀 `2zc` 的 `tasks.md`；讀下一次第二級不發布執行的紀錄（T047）｜**要等實跑嗎**: 要｜**PR**: `020-readback`（只放紀錄）
 
 - [X] T037 [SC-006] 片 1 進 `main` 之後第一次排程的週報：先確認那一次 run 存在；紀錄裡沒有任何 `[不發布]` 開頭的行；報告、buffer、彙整池標記、兩個站的部署、`auto-kb.yml` 的連帶觸發都照常發生。記進 `specs/020-layered-acceptance/evaluation.md`，收掉 T019 的 FOCUS 那一條
 - [ ] T038 [SC-007] `GNS-20261108-2zc` 的 `tasks.md` 產生之後：每一組都標了驗收範圍與驗法。記進 `evaluation.md`
 - [ ] T039 [SC-008] 記下讀回那一列的提醒響過一次的紀錄；開讀回的 PR，移出那一列
+- [ ] T047 [SC-003] 驗證型：下一次第二級的不發布執行（不論誰觸發）讀回 T046 印的那一行，寫進 `evaluation.md`「`#218` 的接線（T023）」術語收錄那一列（現在那一列的「共用的設定」是從變數沒設推出來的）。最晚在 `020-readback` 那個 PR 查一次；那時還沒有第二級的執行，就在那個 PR 寫明
 
 **2026-11-30**：T037 先做，不等 `020-readback`（已定 2026-11-30）。T038 要等 `2zc` 拆 task，`2zc` 排在 `GNS-20261115-raw` 之後，日期定不出來；
 11-23 那兩個 run 的紀錄只保留 90 天，等下去可能先消失。T037 與 SC-008 那次提醒的紀錄寫進 `evaluation.md`「讀回 SC-006（T037）」，
 讀回那一列的觸發改成 `on: {"skill":["speckit-tasks"]}`。`020-readback` 剩 T038、T039。
+
+**2026-12-01**：T047 從 Phase 8 搬來（理由見 Phase 8 的同日段落），`020-readback` 剩 T038、T039、T047。
+
+---
+
+## Phase 8: Convergence
+
+spec-wide review（`spec-reviewer`，受審 `701a969`，2026-11-30）找到、要補的三個缺口（已定 2026-11-30）；其餘接受的在 `signoff.md`。片 1 已經 merge，照憲章「Layered Acceptance」這是它的修正片，有自己的 PR。
+
+**驗收範圍**: 修正（片 1）｜**用什麼驗**: 單元測試｜**要等實跑嗎**: 不用｜**PR**: `020-convergence`（`#248`）
+
+- [X] T044 [FR-005] 測試：排程觸發的 workflow 都不設 `GARYU_RUN_MODE`。`traffic_daily.yml` 的步驟加上 `GARYU_RUN_MODE` 時要紅（2026-11-30 重現：現在全套照過）
+- [X] T045 [FR-010] 測試：不發布的 workflow 不跟任何正式的 workflow 共用 `concurrency` group。兩邊加上同一個 group 時要紅（2026-11-30 重現：現在照過）
+- [X] T046 [SC-003] `scripts/auto_kb.py` 印出它讀到的模型設定（跟分析路徑同一種格式），測試鎖住格式
+
+**2026-11-30**：這一段的編號改成 T044～T047：原本寫成 T040～T042，跟 Phase 3 的 T040、T041 撞號；`#244` 內文與 commit `faaedf5` 寫的 T040～T043 指這一段的 T044～T047。原本的 T046 拆成程式（T046）與讀回（T047），已定 2026-11-30：第二級會呼叫生成式 LLM（FFXIV 入選 60 篇），不為了讀一行就跑一次；那一行的格式由 T046 的測試鎖住。T047 不擋 `020-convergence` merge。
+
+**2026-12-01**：這一段從檔尾搬到 Phase 7 後面，T047 搬進 Phase 7（已定 2026-12-01）：T047 是讀回，要等實跑，期限也綁在 `020-readback`。編號照留，`#248` 內文與先前的 commit 指的就是這幾個號。
 
 ---
 
@@ -212,7 +232,8 @@
 - Phase 3 裡：T004～T005 → T006～T009 → T040～T041 → T010～T011 與 T012～T013（兩組可以並行，都讀 T009 寫出的檔，新增的產物寫入都用 T041 的函式）。T014～T015、T016、T018 不依賴前面幾組的程式；T017 要等 T009、T011、T013、T015 的名字與路徑定下來；T019、T020 最後。
 - Phase 4 要等 `#225` merge：新的 workflow 檔進預設分支之前觸發不了（GitHub 的行為，沒有在這個 repo 實測；T021 就是第一次實測）。
 - Phase 5、6 不依賴 Phase 4；Phase 6 的 T034 是 `GNS-20261114-bh8` 移出的地方，所以 Phase 6 排在上線前驗得完的片的最後。
-- Phase 7 的 T037 等片 1 之後的第一個週一；T038 等 `2zc` 拆 task。
+- Phase 7 的 T037 等片 1 之後的第一個週一；T038 等 `2zc` 拆 task；T047 等 Phase 8 merge 之後的下一次第二級不發布執行。
+- Phase 8 只依賴片 1 已經 merge（它是片 1 的修正片），不依賴 Phase 5～7。
 
 ### Parallel Opportunities
 
@@ -317,12 +338,32 @@ T010 與 T012（不同腳本）；T014、T016、T018（各自的檔，不依賴 
 
 ### Unit 10: 讀回 (verification-only)
 
-- Tasks: T037、T038、T039
-- Outcome: SC-006～SC-008 的紀錄；讀回那一列移出
-- Prerequisites: 片 1 之後的第一次排程週報；`2zc` 的 `tasks.md`
+- Tasks: T037、T038、T039、T047
+- Outcome: SC-006～SC-008 的紀錄；讀回那一列移出；`evaluation.md` 術語收錄那一列改成讀回的模型設定
+- Prerequisites: 片 1 之後的第一次排程週報；`2zc` 的 `tasks.md`；Phase 8 merge 之後的一次第二級不發布執行
 - Verification: `evaluation.md` 的 run id 與檔案指標
 - Review: 不派 reviewer；main 讀回
-- Merge or split: 三條都是讀別處已經發生的事、只寫紀錄
+- Merge or split: 四條都是讀別處已經發生的事、只寫紀錄
+- Unchecked assumptions: none
+
+### Unit 11: 片 1 的修正：排程不設執行模式、不發布不共用 concurrency group
+
+- Tasks: T044、T045
+- Outcome: 排程觸發的 workflow 都不設 `GARYU_RUN_MODE`；不發布的 workflow 不跟任何正式的 workflow 共用 `concurrency` group；兩條都有改壞 workflow 就會紅的測試
+- Prerequisites: 片 1 已經 merge
+- Verification: `pytest tests/unit/test_workflow_parity.py -q` 與全套摘要行；兩份契約各改壞一次要紅
+- Review: `tests/unit/test_workflow_parity.py`、`.github/workflows/` 底下的 workflow、spec 的 FR-005、FR-010
+- Merge or split: 兩條都是讀 workflow 檔的契約測試、在同一支測試檔，一起送審
+- Unchecked assumptions: none
+
+### Unit 12: 術語收錄印出模型設定
+
+- Tasks: T046
+- Outcome: `scripts/auto_kb.py` 每次 `_run` 在環境檢查之前印一行模型設定（尾段、maxOutputTokens、timeout、來源），印的就是送的
+- Prerequisites: Unit 4
+- Verification: `pytest tests/unit/test_auto_kb_model_line.py tests/unit/test_auto_kb_dry_run.py -q` 與全套摘要行
+- Review: `scripts/auto_kb.py`、兩個測試檔、`src/analyzer.py` 的兩種模型設定那一行、spec 的 SC-003
+- Merge or split: 讀回那一行拆成驗證型的 T047（Unit 10），不為了讀一行跑一次第二級（已定 2026-11-30）
 - Unchecked assumptions: none
 
 ---
@@ -343,21 +384,9 @@ Task: "T012 寫 tests/unit/test_auto_kb_dry_run.py"
 2. 片 1 一進 `main` 就跑 Phase 4；`#218` 的接線在這裡驗完。
 3. 片 2＋3、片 4 各自一個 PR，先後照定下來的順序。
 4. 讀回等它要等的那一次實跑；前面幾片的 merge 與完成不等它。
+5. 片 1 的修正片（Phase 8）在 spec-wide review 之後另開一個 PR；它的讀回（T047）跟其他讀回一起在 `020-readback`。
 
 ## 還沒定的
 
 - 固定行的文字、產物目錄裡的檔名、`TRAFFIC_POOL_DIR` 與 `ANALYSIS_OUTPUT_DIR` 這兩個名字（提案）：片 1 的測試鎖住的就是定案的版本，列在 `#225` 的內文。
 - 生成式次數算的是送出的請求、重試也算（提案）：理由是這個數字是給額度看的。
-
-## Phase 8: Convergence
-
-spec-wide review（`spec-reviewer`，受審 `701a969`，2026-11-30）找到、要補的三個缺口（已定 2026-11-30）；其餘接受的在 `signoff.md`。片 1 已經 merge，照憲章「Layered Acceptance」這是它的修正片，有自己的 PR。
-
-**驗收範圍**: 修正（片 1）｜**用什麼驗**: 單元測試；T047 另讀一次第二級不發布執行的紀錄｜**要等實跑嗎**: 不用（T047 等下一次有人跑第二級，不擋這個 PR）｜**PR**: `020-convergence`
-
-- [X] T044 [FR-005] 測試：排程觸發的 workflow 都不設 `GARYU_RUN_MODE`。`traffic_daily.yml` 的步驟加上 `GARYU_RUN_MODE` 時要紅（2026-11-30 重現：現在全套照過）
-- [X] T045 [FR-010] 測試：不發布的 workflow 不跟任何正式的 workflow 共用 `concurrency` group。兩邊加上同一個 group 時要紅（2026-11-30 重現：現在照過）
-- [X] T046 [SC-003] `scripts/auto_kb.py` 印出它讀到的模型設定（跟分析路徑同一種格式），測試鎖住格式
-- [ ] T047 [SC-003] 驗證型：下一次第二級的不發布執行（不論誰觸發）讀回 T046 印的那一行，寫進 `evaluation.md`「`#218` 的接線（T023）」術語收錄那一列（現在那一列的「共用的設定」是從變數沒設推出來的）。最晚在 `020-readback` 那個 PR 查一次；那時還沒有第二級的執行，就在那個 PR 寫明
-
-**2026-11-30**：這一段的編號改成 T044～T047：原本寫成 T040～T042，跟 Phase 3 的 T040、T041 撞號；`#244` 內文與 commit `faaedf5` 寫的 T040～T043 指這一段的 T044～T047。原本的 T046 拆成程式（T046）與讀回（T047），已定 2026-11-30：第二級會呼叫生成式 LLM（FFXIV 入選 60 篇），不為了讀一行就跑一次；那一行的格式由 T046 的測試鎖住。T047 不擋 `020-convergence` merge。
