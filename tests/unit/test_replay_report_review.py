@@ -497,6 +497,19 @@ def test_regenerate_prints_the_cost_estimate_first_and_tokens_not_obtained_last(
     assert isinstance(data["usage"]["seconds"], float)
 
 
+@pytest.mark.parametrize("db, topic, reply, first_line", [
+    (hot_db, HOT_TOPIC, HOT_REGENERATED_RAW, "估算費用：未知（gemini-4-neon 沒有實測單價；會呼叫一次生成，照 prod key 計費）"),
+    (digest_db, DIGEST_TOPIC, DIGEST_REGENERATED_RAW,
+     "估算費用：一次 gemini-4-argon 生成呼叫，約 US$0.0104（現價）～US$0.0207（漲價後）；這是三軸熱點的實測，彙整的輸入較多會再高一些"),
+])
+def test_the_cost_line_prices_the_model_of_the_topics_path(monkeypatch, tmp_path, gemini, capsys, db, topic, reply, first_line):
+    monkeypatch.setenv("GEMINI_MODEL_HOT_TOPIC", "gemini-4-neon")
+    monkeypatch.setenv("GEMINI_MODEL_DIGEST", "gemini-4-argon")
+    gemini.reply = reply
+    assert run(monkeypatch, db(), tmp_path, "--regenerate", topic=topic) == 0
+    assert capsys.readouterr().out.splitlines()[0] == first_line
+
+
 def test_a_model_without_a_measured_price_says_so(monkeypatch, tmp_path, gemini, capsys):
     monkeypatch.setattr(analyzer, "GEMINI_MODEL", "gemini-9-unknown")
     assert run(monkeypatch, digest_db(), tmp_path, "--regenerate") == 0

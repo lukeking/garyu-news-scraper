@@ -16,7 +16,8 @@ python scripts/probe_a_axis.py --expect-model <模型> --group <組名> [--bodie
   沒給就用存下來的標題＋摘要，跟正式週報的輸入相同（FR-007）：片 4 的 SC-004、SC-001 範圍外那 7 份照這樣跑；片 1 的六組照 018 帶內文。
 - `--prefix`：`{link: 接在內文前的紀錄文字}`，只接在列出的那幾篇；沒給 `--bodies` 時接在摘要前。紀錄文字收在 repo（警方紀錄是公開資料，反事實與正向案例是自己寫的）；新聞內文留在本機。
 - `--ablation`：每段要刪的字串斷言剛好出現 1 次；送出的指令（含 system prompt）斷言不含它。
-- `--` 之後原樣交給重播的 `main()`，帶 `--week`、`--topic`；`--regenerate` 與 `--out`（`<目錄>/<組名>-run<N>`）由探針自己加，不在 `--` 之後帶。
+- `--` 之後原樣交給重播的 `main()`，帶 `--week`、`--topic`；`--regenerate` 與 `--out`（`<目錄>/<組名>-run<N>`）由探針自己加，不在 `--` 之後帶，帶了也以探針的為準。
+  `--topic` 是彙整（重播的 `template_of()` 不是三軸）就拒跑：A 軸只在三軸報告裡，彙整走的是另一個模型變數。
 
 載入順序照真入口：先載 `.env`、設好 `sys.path`，再 import `src.analyzer`（它在 import 時讀模型變數）。
 
@@ -39,4 +40,4 @@ python scripts/probe_a_axis.py --expect-model <模型> --group <組名> [--bodie
 
 「內文替換」兩種寫法擇一：給了 `--bodies` 印第一種，沒給印第二種。
 
-拒跑時印一行原因、exit 2，不呼叫 Gemini：模型不符、給了 `--bodies` 而內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串。
+拒跑時印一行原因、exit 2，不呼叫 Gemini：主題不是三軸、模型不符、給了 `--bodies` 而內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串。

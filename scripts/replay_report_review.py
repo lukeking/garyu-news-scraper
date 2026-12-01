@@ -227,7 +227,7 @@ def main(argv=None) -> int:
     load_dotenv(os.path.join(_REPO_ROOT, ".env"))
     from src import analyzer
 
-    print(cost_line(args.regenerate, analyzer.GEMINI_MODEL))
+    print(cost_line(args.regenerate, analyzer._model_from_env(MODEL_ENV[template_of(args.topic)])))
     state = {"called": False}
     try:
         json_path, md_path = replay(args, state)

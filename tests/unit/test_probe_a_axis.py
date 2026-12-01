@@ -1,5 +1,8 @@
 """spec 021 Unit 2：`scripts/probe_a_axis.py` 的拒跑、印出的行與輸出（T006），六組紀錄的 fixture（T008）。
 全部離線：假 Supabase client、monkeypatch 的 `_call_gemini`／`_get_api_key`；`dotenv.load_dotenv` 換成記錄器，真的 `.env` 不載入。"""
+import functools
+import hashlib
+import inspect
 import json
 import os
 import subprocess
@@ -16,7 +19,7 @@ import src.analyzer as analyzer  # noqa: E402
 from tests.unit.test_replay_report_review import FakeClient, article, report_row, stored  # noqa: E402
 
 FIXTURE = os.path.join(_REPO, "tests", "fixtures", "accident_site", "a_axis_groups.json")
-WEEK, TOPIC = "2026-09-28", "機車事故 · UDN"
+WEEK, TOPIC, DIGEST_TOPIC = "2026-09-28", "機車事故 · UDN", "道安政策 · 彙整"
 NEON, FLASH = "gemini-4-neon", "gemini-3.8-flash"
 SKEPTICISM = "本分析採「結構性懷疑論」方法：對官方新聞稿的歸因假設持系統性質疑，"  # research R1 第 4 處
 REPLY = "### 一、 事故因果解構\n交織度分布：[工程資料未載] 2篇\n### 二、 政經變數審查\n觸發條件：無觸發條件，不適用\n### 三、 官方論述偏誤\n觸發條件：無官方統計宣稱，不適用"
@@ -31,16 +34,25 @@ BODIES = {P1["link"]: "內文一：" + "事故經過與警方說明。" * 10, P2
           P3["link"]: "內文三：台南一名騎士深夜騎車自撞路燈桿，送醫後無生命危險。"}
 
 
-def db(*articles):
+def db(*articles, topic=TOPIC):
     articles = articles or (P1, P2, P3)
-    return FakeClient({"hot_topic_reports": [report_row("rep-udn", TOPIC, [stored(a) for a in articles], REPLY, week=WEEK)],
+    return FakeClient({"hot_topic_reports": [report_row("rep-udn", topic, [stored(a) for a in articles], REPLY, week=WEEK)],
                        "articles": list(articles), "hot_topic_report_reviews": []})
 
 
 @pytest.fixture(autouse=True)
 def gemini(monkeypatch):
-    """三軸那條路徑設成 neon、共用的是 flash；探針會改的 analyzer 屬性先登記，測完還原。"""
+    """三軸那條路徑設成 neon、共用的是 flash；探針會改的 analyzer 屬性先登記，測完還原。
+    假的 `_call_gemini` 帶真的簽名（wraps），照真的簽名記下每次的參數，位置或關鍵字傳的都一樣。"""
     state = SimpleNamespace(calls=[], reply=REPLY, client=db(), env_loads=[])
+    real_call = analyzer._call_gemini
+
+    @functools.wraps(real_call)
+    def fake_call(*args, **kwargs):
+        sent = inspect.signature(real_call).bind(*args, **kwargs)
+        sent.apply_defaults()
+        state.calls.append(SimpleNamespace(**sent.arguments))
+        return state.reply
     monkeypatch.setattr("dotenv.load_dotenv", lambda path=None, **k: state.env_loads.append(path) or True)
     for name in ("GEMINI_MODEL_DIGEST", "GEMINI_HOT_TOPIC_MAX_OUTPUT_TOKENS", "GEMINI_HOT_TOPIC_TIMEOUT_SECONDS"):
         monkeypatch.delenv(name, raising=False)
@@ -49,8 +61,7 @@ def gemini(monkeypatch):
     for attr in ("HOT_TOPIC_PROMPT_TEMPLATE", "HOT_TOPIC_SYSTEM_PROMPT", "analyze_hot_topic"):
         monkeypatch.setattr(analyzer, attr, getattr(analyzer, attr))
     monkeypatch.setattr(analyzer, "_get_api_key", lambda: "test-key")
-    monkeypatch.setattr(analyzer, "_call_gemini",
-                        lambda prompt, api_key, **k: state.calls.append(SimpleNamespace(prompt=prompt, **k)) or state.reply)
+    monkeypatch.setattr(analyzer, "_call_gemini", fake_call)
     monkeypatch.setattr("src.storage._get_client", lambda: state.client)
     return state
 
@@ -61,9 +72,9 @@ def write_json(tmp_path, name, data):
     return str(path)
 
 
-def probe_run(tmp_path, *flags, expect=NEON, group="real"):
+def probe_run(tmp_path, *flags, expect=NEON, group="real", topic=("--topic", TOPIC), after=()):
     return probe.main(["--expect-model", expect, "--group", group, *flags, "--out", str(tmp_path / "out"),
-                       "--", "--week", WEEK, "--topic", TOPIC])
+                       "--", "--week", WEEK, *topic, *after])
 
 
 def bodies_flag(tmp_path, bodies=None):
@@ -109,6 +120,25 @@ def test_without_its_own_variable_the_three_axis_path_uses_the_shared_model(monk
     assert probe_run(tmp_path, *bodies_flag(tmp_path), expect=FLASH) == 0
     assert capsys.readouterr().out.splitlines()[0] == f"模型：{FLASH}（三軸那條路徑；預期 {FLASH}）"
     assert [c.model for c in gemini.calls] == [FLASH]
+
+
+@pytest.mark.parametrize("topic", [("--topic", DIGEST_TOPIC), (f"--topic={DIGEST_TOPIC}",)])
+def test_a_digest_topic_refuses_with_exit_2_before_reading_or_calling(tmp_path, gemini, capsys, topic):
+    gemini.client = db(topic=DIGEST_TOPIC)
+    assert probe_run(tmp_path, topic=topic) == 2
+    line, out = refusal(capsys)
+    assert DIGEST_TOPIC in line and "三軸" in line
+    assert "模型：" not in out
+    assert gemini.calls == [] and gemini.client.selects == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_missing_topic_is_the_replays_own_argparse_error(tmp_path, gemini, capsys):
+    with pytest.raises(SystemExit) as exited:
+        probe_run(tmp_path, topic=())
+    assert exited.value.code == 2
+    assert "--topic" in capsys.readouterr().err
+    assert gemini.calls == [] and gemini.client.selects == []
 
 
 # ── 內文替換與紀錄（FR-007） ─────────────────────────────────
@@ -217,6 +247,31 @@ def test_a_sent_system_prompt_still_holding_the_cut_refuses(monkeypatch, tmp_pat
     assert gemini.calls == []
 
 
+def analyze_positionally(system_prompt, model):
+    """照 `_call_gemini(prompt, api_key, retries, system_prompt, model, …)` 的位置傳 system prompt 與模型。"""
+    def analyze(articles, topic, week):
+        return analyzer._call_gemini("位置傳參數的指令", "test-key", None, system_prompt, model), []
+    return analyze
+
+
+def test_a_positional_system_prompt_still_holding_the_cut_refuses(monkeypatch, tmp_path, gemini, capsys):
+    monkeypatch.setattr(analyzer, "analyze_hot_topic", analyze_positionally(analyzer.HOT_TOPIC_SYSTEM_PROMPT, NEON))
+    assert probe_run(tmp_path, "--ablation", "drop-skepticism") == 2
+    assert "仍含" in refusal(capsys)[0]
+    assert gemini.calls == []
+
+
+def test_positional_system_prompt_and_model_are_what_prompt_txt_and_calls_json_record(monkeypatch, tmp_path, gemini):
+    monkeypatch.setattr(analyzer, "analyze_hot_topic", analyze_positionally("位置傳入的 system prompt", NEON))
+    assert probe_run(tmp_path) == 0
+    run = tmp_path / "out" / "real-run1"
+    assert (run / "prompt.txt").read_text(encoding="utf-8") == "## system prompt\n\n位置傳入的 system prompt\n\n## 指令\n\n位置傳參數的指令\n"
+    calls = json.loads((run / "calls.json").read_text(encoding="utf-8"))
+    assert [{k: c[k] for k in ("model", "max_output_tokens", "timeout")} for c in calls] == [
+        {"model": NEON, "max_output_tokens": None, "timeout": 120}]
+    assert [(c.system_prompt, c.model) for c in gemini.calls] == [("位置傳入的 system prompt", NEON)]
+
+
 # ── 輸出 ─────────────────────────────────────────────────
 
 def test_each_run_goes_to_the_first_unused_run_directory(tmp_path, gemini):
@@ -230,6 +285,14 @@ def test_each_run_goes_to_the_first_unused_run_directory(tmp_path, gemini):
         ["calls.json", "prompt.txt", f"{WEEK}-rep-udn.json", f"{WEEK}-rep-udn.md"])
     assert probe_run(tmp_path) == 0
     assert (out / "real-run4" / "calls.json").exists() and os.listdir(out / "real-run3") == []
+
+
+def test_the_probes_out_wins_over_an_out_given_after_the_double_dash(tmp_path, gemini):
+    elsewhere = tmp_path / "elsewhere"
+    assert probe_run(tmp_path, after=("--out", str(elsewhere))) == 0
+    assert sorted(os.listdir(tmp_path / "out" / "real-run1")) == sorted(
+        ["calls.json", "prompt.txt", f"{WEEK}-rep-udn.json", f"{WEEK}-rep-udn.md"])
+    assert not elsewhere.exists()
 
 
 def test_calls_json_records_what_each_call_carried(monkeypatch, tmp_path, gemini):
@@ -287,6 +350,25 @@ def test_fixture_holds_the_six_groups_with_records_on_the_two_udn_links():
         assert len(set(prefix.values())) == 1 and all(t.startswith("【") and t.endswith("。\n") for t in prefix.values()), key
     assert all(set(g) == {"label", "prefix"} for g in groups.values())  # 正向案例的內文含新聞原文，只留本機（已定 2026-12-01）
     assert all(len(t) == 248 for t in groups["positive"]["prefix"].values())
+
+
+# 2026-11-08 送出的輸入裡接在 [1][2] 內文前的那一段，逐位元組比對過（spec 021 T008）
+RECORD_SHA256 = {
+    "no-engineering-fields": "325bc0de81b17f3704dd38c1b036ce6bb024c93d45fb7fef68e8b256210648f7",
+    "unrelated": "336283da83fd5451a9f30a6ba417aae97c67ecc3dbbc70a757cb23da128a68d0",
+    "real": "74cfcb53804aac9c531de58e33af3927082f5222aeb21756816e2f4a5c889813",
+    "counterfactual": "1680ff23604e42220ae4fde37b3510399a8c9570b1a8a5af2f8c07706835d6d9",
+    "positive": "659b952cbba40eee400e0df858c239e04ce9d2a83c25493cf486107ffc86e4fc",
+}
+
+
+def test_each_record_is_byte_exact_what_was_sent_on_2026_11_08():
+    fx = load_fixture()
+    for key, digest in RECORD_SHA256.items():
+        prefix = fx["groups"][key]["prefix"]
+        assert sorted(prefix) == sorted(fx["links"]), key
+        for link, text in prefix.items():
+            assert hashlib.sha256(text.encode("utf-8")).hexdigest() == digest, (key, link)
 
 
 def test_fixture_records_match_the_018_evaluation_wording():

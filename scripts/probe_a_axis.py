@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """A 軸探針（spec 021）：走真的重播 main(--regenerate)，只換讀進來的文章與送出的指令，記下每次呼叫的模型。
-會呼叫 Gemini、照 prod key 計費；模型不符、內文缺篇、消融沒打到目標都拒跑（exit 2），不呼叫 Gemini。
+會呼叫 Gemini、照 prod key 計費；主題不是三軸、模型不符、內文缺篇、消融沒打到目標都拒跑（exit 2），不呼叫 Gemini。
 介面：specs/021-accident-site-evidence/contracts/probe-a-axis-cli.md。"""
 import argparse
+import functools
 import importlib.util
+import inspect
 import json
 import os
 import sys
@@ -35,6 +37,13 @@ def load_replay():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def topic_of(replay_argv: list):
+    """`--` 之後的 --topic（照 argparse 的寫法，含 --topic=…）；沒帶回 None，留給重播自己的 argparse 報錯。"""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--topic")
+    return parser.parse_known_args(replay_argv)[0].topic
 
 
 def run_dir(out: str, group: str) -> str:
@@ -84,9 +93,13 @@ def swap_articles(mod, bodies, prefix: dict):
 
 def record_calls(analyzer, out_dir: str, name: str, cuts: list):
     real_call, calls = analyzer._call_gemini, []
+    signature = inspect.signature(real_call)
 
-    def call(prompt, *args, **kwargs):
-        system = kwargs.get("system_prompt")
+    @functools.wraps(real_call)
+    def call(*args, **kwargs):
+        sent = signature.bind(*args, **kwargs)
+        sent.apply_defaults()
+        prompt, system = sent.arguments["prompt"], sent.arguments["system_prompt"]
         system = analyzer.SYSTEM_PROMPT if system is None else system
         left = [cut for cut in cuts if cut in prompt or cut in system]
         if left:
@@ -96,10 +109,10 @@ def record_calls(analyzer, out_dir: str, name: str, cuts: list):
             f.write(f"## system prompt\n\n{system}\n\n## 指令\n\n{prompt}\n")
         started = time.monotonic()
         try:
-            return real_call(prompt, *args, **kwargs)
+            return real_call(*args, **kwargs)
         finally:
-            calls.append({"model": kwargs.get("model") or analyzer.GEMINI_MODEL,
-                          "max_output_tokens": kwargs.get("max_output_tokens"), "timeout": kwargs.get("timeout"),
+            calls.append({"model": sent.arguments["model"] or analyzer.GEMINI_MODEL,
+                          "max_output_tokens": sent.arguments["max_output_tokens"], "timeout": sent.arguments["timeout"],
                           "seconds": round(time.monotonic() - started, 1)})
             with open(os.path.join(out_dir, "calls.json"), "w", encoding="utf-8") as f:
                 json.dump(calls, f, ensure_ascii=False, indent=2)
@@ -127,6 +140,9 @@ def main(argv=None) -> int:
 
     try:
         mod = load_replay()
+        topic = topic_of(replay_argv)
+        if topic is not None and mod.template_of(topic) != "hot":
+            raise Refused(f"主題不是三軸：「{topic}」重播判成 {mod.template_of(topic)} 模板，A 軸只在三軸報告裡，不跑")
         model = analyzer._model_from_env(mod.MODEL_ENV["hot"])
         if model != args.expect_model:
             raise Refused(f"模型不符：三軸那條路徑是 {model}，預期 {args.expect_model}，不跑")
