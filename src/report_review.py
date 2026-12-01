@@ -57,6 +57,16 @@ def is_title_only(title: str, summary: str) -> bool:
     return False
 
 
+def check_inputs(articles, chars: int) -> dict:
+    """check_report() 的 sources 與 title_only_ids：articles 照報告的 [i] 排好，摘要截到 chars；只有標題照完整摘要判。"""
+    return {
+        "sources": [{"link": a.get("link"), "title": a.get("title"), "published": (a.get("published") or "")[:10],
+                     "summary": (a.get("summary") or "")[:chars]} for a in articles],
+        "title_only_ids": [i for i, a in enumerate(articles, 1)
+                           if is_title_only(a.get("title") or "", a.get("summary") or "")],
+    }
+
+
 def _unique(items) -> list:
     out = []
     for x in items:

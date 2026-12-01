@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from src.report_review import SC001_CHECKS, check_report, is_title_only  # noqa: E402
+from src.report_review import SC001_CHECKS, check_inputs, check_report, is_title_only  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "..", "fixtures", "report_review")
 LINE_PREFIX = "0則貼文 | 快來參與LINE TODAY討論牆上的討論 |"
@@ -489,3 +489,21 @@ def test_bite_published_hot_interweave_sum():
     d = _load("hot_2026-09-07")
     r = check_report(d["report_text"], template="hot", sources=d["sources"])
     assert r["interweave_sum"] == ["0+4+3=7≠8"]
+
+
+# ── check_inputs（GNS-20261115-raw） ─────────────────────────────────────────
+
+def test_check_inputs_keeps_order_truncates_and_numbers_title_only_from_one():
+    articles = [
+        {"link": "https://a.example/1", "title": "台中市科技執法上路", "summary": "台中市科技執法上路",
+         "published": "2026-11-12T08:30:00+08:00", "initial_quality_score": 9},
+        {"link": "https://a.example/2", "title": "機車待轉區事故", "summary": "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子丑寅卯辰",
+         "published": None},
+    ]
+    assert check_inputs(articles, 4) == {
+        "sources": [
+            {"link": "https://a.example/1", "title": "台中市科技執法上路", "published": "2026-11-12", "summary": "台中市科"},
+            {"link": "https://a.example/2", "title": "機車待轉區事故", "published": "", "summary": "一二三四"},
+        ],
+        "title_only_ids": [1],
+    }
