@@ -8,7 +8,7 @@
 
 ```bash
 .venv/bin/python scripts/probe_a_axis.py --expect-model gemini-4-neon --group real \
-    --bodies <內文.json> --prefix <真實警方紀錄.json> --out <scratch>/sc001 -- --week 2026-09-28 --topic "機車事故 · UDN" --out <scratch>/sc001/replay
+    --bodies <內文.json> --prefix <真實警方紀錄.json> --out <scratch>/sc001 -- --week 2026-09-28 --topic "機車事故 · UDN"
 ```
 
 六組（只有內文、拿掉工程欄位、無關紀錄、真實、反事實、正向案例）各跑 2 次。先看第一行「模型：…」是不是預期的模型。
