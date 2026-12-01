@@ -137,6 +137,9 @@ _CALL_COUNTS = {"generative": 0}
 # 不發布的第二級：讀這次 FFXIV 分析輸出的檔，會寫入的條目寫進另一個檔，兩個都在 ANALYSIS_OUTPUT_DIR
 _FFXIV_OUTPUT_FILE = "ffxiv_articles.json"
 _ENTRIES_FILE = "auto_kb_entries.json"
+# call_gemini 送出的輸出上限與 timeout；_run 印的模型設定那一行讀同一組，印的就是送的
+_MAX_OUTPUT_TOKENS = 4096
+_TIMEOUT_SECONDS = 60
 
 
 def call_gemini(terms: list[str], api_key: str, model_name: str) -> list[dict]:
@@ -151,14 +154,14 @@ def call_gemini(terms: list[str], api_key: str, model_name: str) -> list[dict]:
     payload = {
         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": [{"parts": [{"text": user_prompt}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4096},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": _MAX_OUTPUT_TOKENS},
     }
 
     for attempt in range(3):
         try:
             import requests as req
             _CALL_COUNTS["generative"] += 1
-            resp = req.post(url, json=payload, headers=headers, timeout=60)
+            resp = req.post(url, json=payload, headers=headers, timeout=_TIMEOUT_SECONDS)
             if resp.status_code >= 500:
                 logger.warning("Gemini 回應 %d，第 %d 次重試", resp.status_code, attempt + 1)
                 time.sleep(2 ** attempt)
@@ -178,13 +181,18 @@ def call_gemini(terms: list[str], api_key: str, model_name: str) -> list[dict]:
     return []
 
 
-def _gemini_model() -> str:
-    """auto-KB 自己的模型變數優先；沒設或空字串退回 GEMINI_MODEL_NAME，再退回預設。"""
+def _gemini_model_and_source() -> tuple[str, str]:
+    """auto-KB 自己的模型變數優先；沒設或空字串退回 GEMINI_MODEL_NAME，再退回預設。回傳（模型, 讀到的變數名或「預設」）。"""
     for name in ("GEMINI_MODEL_AUTO_KB", "GEMINI_MODEL_NAME"):
         value = (os.environ.get(name) or "").strip()
         if value:
-            return value
-    return "gemini-2.5-flash"
+            return value, name
+    return "gemini-2.5-flash", "預設"
+
+
+def _gemini_model() -> str:
+    """auto-KB 自己的模型變數優先；沒設或空字串退回 GEMINI_MODEL_NAME，再退回預設。"""
+    return _gemini_model_and_source()[0]
 
 
 def main() -> None:
@@ -209,7 +217,10 @@ def _run(mode: str) -> None:
     url = (os.environ.get("SUPABASE_URL") or "").strip()
     key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_KEY") or "").strip()
     gemini_api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
-    gemini_model = _gemini_model()
+    gemini_model, model_source = _gemini_model_and_source()
+    # 完整模型 id 跟 GitHub Secrets 相同時會被遮罩，只印尾段（同 analyzer）
+    logger.info("術語收錄的模型設定：模型尾段=%s，maxOutputTokens=%s，timeout=%s 秒（來源：%s）",
+                gemini_model.rpartition("-")[-1], _MAX_OUTPUT_TOKENS, _TIMEOUT_SECONDS, model_source)
 
     if not url or not key:
         logger.error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY 未設定，中止")
