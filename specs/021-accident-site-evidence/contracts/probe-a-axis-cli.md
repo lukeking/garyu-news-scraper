@@ -7,7 +7,7 @@
 ## 用法
 
 ```text
-python scripts/probe_a_axis.py --expect-model <模型尾段> --group <組名> [--bodies <內文.json>] \
+python scripts/probe_a_axis.py --expect-model <模型> --group <組名> [--bodies <內文.json>] \
     [--prefix <紀錄.json>] [--ablation none|drop-skepticism] --out <目錄> -- <重播參數…>
 ```
 

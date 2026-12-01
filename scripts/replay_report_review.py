@@ -24,6 +24,8 @@ OLD_SUMMARY_CHARS = {"digest": 400, "hot": 600}
 # 一份報告一次生成呼叫的實測費用（US$；現價、漲價後）
 # 出處 experiments/model-quality-3p8flash-vs-argon/README.md「成本與延遲」，量的是三軸熱點
 COST_PER_REPORT = {"gemini-3.8-flash": (0.0123, 0.0246), "gemini-4-argon": (0.0104, 0.0207)}
+# 每個模板那條路徑自己的模型變數（analyze_category_digest、analyze_hot_topic 呼叫時讀），沒設時退回共用的那個
+MODEL_ENV = {"digest": "GEMINI_MODEL_DIGEST", "hot": "GEMINI_MODEL_HOT_TOPIC"}
 TOKENS_NOTE = "_call_gemini 只回傳文字、丟掉回應的 usageMetadata，T015 補上之前拿不到（spec Clarifications 2026-11-08）"
 
 
@@ -146,7 +148,7 @@ def regenerate(template: str, articles: list, topic: str, week: str) -> tuple:
         raise ReplayError("重生成失敗：analyze 回空（呼叫失敗，或彙整全部只有標題；原因見上面的 log）")
     by_link = {a["link"]: a for a in articles}
     ordered = [by_link[item["link"]] for item in links]
-    return {"model": analyzer.GEMINI_MODEL, "text": text, "input_text": input_text,
+    return {"model": analyzer._model_from_env(MODEL_ENV[template]), "text": text, "input_text": input_text,
             **check_inputs(ordered, current_chars(template))}, ordered, seconds
 
 

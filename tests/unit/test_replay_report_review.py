@@ -152,12 +152,18 @@ def env_loads(monkeypatch):
 
 @pytest.fixture
 def gemini(monkeypatch):
-    """記下每次送出的 prompt，回 `reply`（None＝呼叫失敗）；API key 是假的。"""
-    state = SimpleNamespace(prompts=[], reply=DIGEST_REGENERATED_RAW)
+    """記下每次送出的 prompt 與帶的 model，回 `reply`（None＝呼叫失敗）；API key 是假的、各路徑的模型變數清空。"""
+    state = SimpleNamespace(prompts=[], models=[], reply=DIGEST_REGENERATED_RAW)
     monkeypatch.setattr(analyzer, "_get_api_key", lambda: "test-key")
     monkeypatch.setattr(analyzer, "GEMINI_MODEL", "gemini-3.8-flash")
-    monkeypatch.setattr(analyzer, "_call_gemini",
-                        lambda prompt, api_key, **k: state.prompts.append(prompt) or state.reply)
+    for name in ("GEMINI_MODEL_HOT_TOPIC", "GEMINI_MODEL_DIGEST"):
+        monkeypatch.delenv(name, raising=False)
+
+    def fake_call(prompt, api_key, **k):
+        state.prompts.append(prompt)
+        state.models.append(k.get("model"))
+        return state.reply
+    monkeypatch.setattr(analyzer, "_call_gemini", fake_call)
     return state
 
 
@@ -431,6 +437,51 @@ def test_missing_api_key_exits_1_with_the_reason(monkeypatch, tmp_path, gemini, 
     assert run(monkeypatch, digest_db(), tmp_path, "--regenerate") == 1
     assert "GEMINI_API_KEY 環境變數未設定" in capsys.readouterr().err
     assert no_output(tmp_path)
+
+
+# ── spec 021 FR-004：記下那條路徑實際呼叫的模型 ─────────────────
+
+def regenerate_hot(monkeypatch, tmp_path, gemini):
+    gemini.reply = HOT_REGENERATED_RAW
+    assert run(monkeypatch, hot_db(), tmp_path, "--regenerate", topic=HOT_TOPIC) == 0
+    return output(tmp_path, f"{WEEK}-rep-hot-1")
+
+
+def regenerate_digest(monkeypatch, tmp_path, gemini):
+    assert run(monkeypatch, digest_db(), tmp_path, "--regenerate") == 0
+    return output(tmp_path, f"{WEEK}-rep-digest-1")
+
+
+def test_regenerated_hot_records_the_three_axis_model_it_called(monkeypatch, tmp_path, gemini):
+    monkeypatch.setenv("GEMINI_MODEL_HOT_TOPIC", "gemini-4-neon")
+    monkeypatch.setenv("GEMINI_MODEL_DIGEST", "gemini-4-carbon")
+    data, md = regenerate_hot(monkeypatch, tmp_path, gemini)
+    assert gemini.models == ["gemini-4-neon"]
+    assert data["regenerated"]["model"] == "gemini-4-neon"
+    assert "- 重生成模型：gemini-4-neon" in md.splitlines()
+
+
+def test_regenerated_digest_records_the_digest_model_it_called(monkeypatch, tmp_path, gemini):
+    monkeypatch.setenv("GEMINI_MODEL_HOT_TOPIC", "gemini-4-neon")
+    monkeypatch.setenv("GEMINI_MODEL_DIGEST", "gemini-4-carbon")
+    data, md = regenerate_digest(monkeypatch, tmp_path, gemini)
+    assert gemini.models == ["gemini-4-carbon"]
+    assert data["regenerated"]["model"] == "gemini-4-carbon"
+    assert "- 重生成模型：gemini-4-carbon" in md.splitlines()
+
+
+@pytest.mark.parametrize("regenerate, own_var, other_var", [
+    (regenerate_hot, "GEMINI_MODEL_HOT_TOPIC", "GEMINI_MODEL_DIGEST"),
+    (regenerate_digest, "GEMINI_MODEL_DIGEST", "GEMINI_MODEL_HOT_TOPIC")])
+@pytest.mark.parametrize("own_value", [None, "", "  "])
+def test_without_its_own_model_the_path_falls_back_to_the_shared_one(
+        monkeypatch, tmp_path, gemini, regenerate, own_var, other_var, own_value):
+    if own_value is not None:
+        monkeypatch.setenv(own_var, own_value)
+    monkeypatch.setenv(other_var, "gemini-4-carbon")
+    data, _ = regenerate(monkeypatch, tmp_path, gemini)
+    assert gemini.models == ["gemini-3.8-flash"]
+    assert data["regenerated"]["model"] == "gemini-3.8-flash"
 
 
 # ── 費用與 token ─────────────────────────────────────────
