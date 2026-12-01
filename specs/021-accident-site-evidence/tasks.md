@@ -14,13 +14,13 @@
 
 | 片 | Phase | 驗收範圍 | 驗法 | 等實跑 | PR |
 |---|---|---|---|---|---|
-| 1 | 1、3 | 功能本身、輸出 | 指令文字對 FR-001～FR-003 審＋單元測試；探針重生成六組（SC-001），呼叫 Gemini | 否 | 片 1 的 PR；移出 `tz1`、開讀回列 |
+| 1 | 1、3 | 功能本身、輸出 | 指令文字對 FR-001～FR-003 審＋單元測試；探針重生成六組，指令有改時加 018 SC-007 的 7 份（SC-001），呼叫 Gemini | 否 | 片 1 的 PR；`tz1` 照 T015 移出或留著、開讀回列；`2zc` 留著（片 4 才移出） |
 | 2 | 4 | 功能本身、輸出 | 單元測試；21 篇參考集對人工判讀（SC-002），不呼叫 Gemini | 否 | 片 2 的 PR；`2zc` 留著（片 4 才移出） |
 | 3 | 5 | 功能本身、輸出 | 單元測試；量對中率（SC-003），不呼叫 Gemini | 否 | 片 3 的 PR；`2zc` 留著 |
 | 4 | 6、7 | 功能本身、輸出 | 區塊文字對 FR-010、FR-011 審＋單元測試；重生成（SC-004），呼叫 Gemini | 否 | 片 4 的 PR；移出 `2zc`、開「接不接進正式週報」那一列 |
 | 讀回 | 8 | 讀回 | 讀正式週報（SC-005） | 是 | 讀回的 PR |
 
-呼叫 Gemini 的 task（T009、T011、T013、T032）開跑前先列範圍與費用估計，核可才跑（已定 2026-11-19；quickstart.md 的費用）。
+呼叫 Gemini 的 task（T009、T011、T013、T014、T032）開跑前先列範圍與費用估計，核可才跑（已定 2026-11-19；quickstart.md 的費用）。
 
 ---
 
@@ -30,7 +30,7 @@
 
 - [ ] T001 [P] 查「即時 A1 只收死亡事故」：讀 data.gov.tw 12818 的資料集說明，數 `raw/a1-realtime/NPA_TMA1.csv` 併成件之後死亡人數 0 的件數；寫進 `specs/021-accident-site-evidence/evaluation.md`，不成立就同時改 spec.md 那一條的標記與 research.md R6 的查詢順序
 - [ ] T002 [P] 查「國道與快速道路的事故在這三份資料裡」：在 A1 2026、A2 一個月檔、114 年度三份裡，依道路類別數國道、快速道路的列數；寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條
-- [ ] T003 [P] 查「週一的週報跑的時候，上週的事故已經在即時 A1 裡」：比 `NPA_TMA1.csv` 裡最新的發生日期與資料集的修改日期（11-08 下載時是 2026-11-07），再下載一次現在的檔比一次；把上架延遲寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條
+- [ ] T003 [P] 查「週一的週報跑的時候，上週的事故已經在即時 A1 裡」：比 `NPA_TMA1.csv` 裡最新的發生日期與資料集的修改日期（11-08 下載時是 2026-11-07），只用 11-08 的本機檔，不重新下載（警政署資料是新的外部服務，片 3 的 T023 在 `docs/external-services.md` 加了那一列才用，憲章原則 IV）；把這一個樣本的上架延遲寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條；第二個樣本由 T029 用片 3 下載的檔量
 
 ---
 
@@ -49,7 +49,7 @@
 
 - [ ] T004 [US1] [FR-004] 先寫會紅的測試：重生成結果的 `model` 是那個模板那條路徑實際用的模型——三軸讀 `GEMINI_MODEL_HOT_TOPIC`、彙整讀 `GEMINI_MODEL_DIGEST`，沒設時退回共用的那個；在 `tests/unit/test_replay_report_review.py`
 - [ ] T005 [US1] [FR-004] 改 `scripts/replay_report_review.py` 的 `regenerate()`，`model` 記成那條路徑實際用的模型；同一個 commit 改 `specs/BACKLOG.md` `GNS-20261123-wjt` 完成標準裡「已知的坑」那一句（坑已修）
-- [ ] T006 [US1] [FR-004] 先寫會紅的測試：`scripts/probe_a_axis.py` 的拒跑條件與印出的行（`contracts/probe-a-axis-cli.md`）——模型不符、內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串，都 exit 2 且沒有呼叫 Gemini；`--prefix` 只接在列出的那幾篇；在 `tests/unit/test_probe_a_axis.py`（`_call_gemini` 與資料庫讀取換成假的邊界）
+- [ ] T006 [US1] [FR-004] 先寫會紅的測試：`scripts/probe_a_axis.py` 的拒跑條件與印出的行（`contracts/probe-a-axis-cli.md`）——模型不符、給了 `--bodies` 而內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串，都 exit 2 且沒有呼叫 Gemini；`--prefix` 只接在列出的那幾篇；沒給 `--bodies` 時摘要照存下來的、`--prefix` 接在摘要前、印「內文替換：沒有」那一行；在 `tests/unit/test_probe_a_axis.py`（`_call_gemini` 與資料庫讀取換成假的邊界）
 - [ ] T007 [US1] [FR-004] 從 `research/2026-11-08-intersection-data-probe/scripts/probe_prompt_ablation.py` 收成 `scripts/probe_a_axis.py`：照契約改參數、模型檢查改讀三軸那條路徑、包住 `_call_gemini` 記下每次的 `model`、寫 `prompt.txt` 與 `calls.json`，消融加 `drop-skepticism`（research R1 第 4 處）
 - [ ] T008 [US1] [SC-001] 六組接在 [1][2] 前的紀錄文字與正向案例的內文收進 `tests/fixtures/accident_site/a_axis_groups.json`（照 018 `evaluation.md`「GNS-20261108-5xf」節逐字；新聞原文內文不收，留在本機）；寫一條測試讀它，斷言六組都在、每組的紀錄非空
 
@@ -60,8 +60,11 @@
 - [ ] T011 [US1] [SC-001] 驗證型：T010 之後六組各重生成 2 次，同 T009 的格式寫進 `evaluation.md`「SC-001 第 1 版」；T010 沒改指令時略過並寫明
 - [ ] T012 [US1] [FR-003] 依 T011（或 T009）：「分得開」或「到得了」沒過時，在 `src/analyzer.py` A 軸段做 research R1 第 3 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言；兩階都過時不改，在 `evaluation.md` 寫明理由
 - [ ] T013 [US1] [SC-001] 驗證型：T012 之後六組各重生成 2 次，寫進 `evaluation.md`「SC-001 第 2 版」；還分不穩時用 `--ablation drop-skepticism` 跑真實與反事實兩組各 2 次當診斷（research R1 第 4 處），另記一節
-- [ ] T014 [US1] [SC-001] 驗證型：在 `specs/021-accident-site-evidence/evaluation.md` 寫 SC-001 的結論——爬到第幾階、逐次的表、門檻沒涵蓋的部分（[3][4] 的分類、`check_report()` 的命中）有沒有退步
-- [ ] T015 [US1] [SC-005] 片 1 的收尾紀錄：`backlog.py remove specs/BACKLOG.md GNS-20261108-tz1`；`backlog.py add` 開 SC-005 的讀回列（`due:` 照 research R8：片 1 merge 之後的下一個週四）；PR 內文寫原則 I～III 的符合情形與這一片的驗收範圍、驗法、結果
+- [ ] T014 [US1] [SC-001] 驗證型：T010 或 T012 改了指令時，用最後一版把 018 SC-007 的 7 份（018 `evaluation.md`「GNS-011 三軸報告的杜撰比率」節的取樣）各重生成 2 次（探針不帶 `--bodies`、`--prefix`），逐次記非事故寫成事故、`interweave_sum` 的命中與其餘四類；指令沒改時略過並寫明。
+  再在 `specs/021-accident-site-evidence/evaluation.md` 寫 SC-001 的結論——爬到第幾階、逐次的表、門檻沒涵蓋的部分（[3][4] 的分類、`check_report()` 的命中、7 份的其餘四類）有沒有退步
+- [ ] T015 [US1] [SC-005] 片 1 的收尾紀錄：`tz1` 的完成標準成立（SC-001 爬到「分得開」與「到得了」，或 `evaluation.md` 寫了不改的理由）才 `backlog.py remove specs/BACKLOG.md GNS-20261108-tz1`；
+  只過門檻時那一列留著，小節補上片 1 爬到哪裡、還差什麼，「換成 `gemini-4-carbon`」那段改成現況（三軸 2026-11-23 起是 `gemini-4-neon`）。`backlog.py add` 開 SC-005 的讀回列（`due:` 照 research R8：片 1 merge 之後的下一個週四）；
+  PR 內文寫原則 I～III 的符合情形、這一片的驗收範圍、驗法、結果，`tz1` 移出或留著的理由，與 `2zc` 留到片 4 才移出
 
 **Checkpoint**: 片 1 的 PR 可以轉 ready、merge；merge 就上線。
 
@@ -108,7 +111,7 @@
 
 - [ ] T030 [P] [US3] [FR-010, FR-011] 先寫會紅的測試：`contracts/police-record-block.md` 的區塊用字面值鎖——同一件紀錄逐字相同、光線是「有照明未開啟或故障」才加註記、缺值寫「未載」、肇因那一行的標頭固定；在 `tests/unit/test_accident_site.py`
 - [ ] T031 [US3] [FR-010, FR-011] 在 `src/accident_site.py` 實作紀錄區塊
-- [ ] T032 [US3] [SC-004] 驗證型：T029 對上的事故，用 `scripts/probe_a_axis.py --prefix` 把區塊接在那幾篇前面重生成，每份 2 次；逐句核對照明、肇因研判、出處，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-004」。T029 沒有任何一件對上時略過並寫明
+- [ ] T032 [US3] [SC-004] 驗證型：T029 對上的事故，用 `scripts/probe_a_axis.py --prefix` 把區塊接在那幾篇前面重生成（不帶 `--bodies`：輸入維持標題＋摘要，FR-007），每份 2 次；逐句核對照明、肇因研判、出處，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-004」。T029 沒有任何一件對上時略過並寫明
 
 ---
 
@@ -170,7 +173,7 @@
 - Tasks: T004, T005, T006, T007, T008
 - Outcome: 重播與探針記下、檢查的是三軸那條路徑實際用的模型；探針照契約拒跑與輸出；六組的紀錄文字在 repo
 - Prerequisites: `scripts/replay_report_review.py`（`#250` 之後的版本）；research 的探針
-- Verification: `tests/unit/test_replay_report_review.py`、`tests/unit/test_probe_a_axis.py`、fixture 的測試；突變：模型比對改回共用設定、`--prefix` 接到每一篇，都要紅
+- Verification: `tests/unit/test_replay_report_review.py`、`tests/unit/test_probe_a_axis.py`、fixture 的測試；突變：模型比對改回共用設定、`--prefix` 接到每一篇、沒給 `--bodies` 時照樣拒跑，都要紅
 - Review: `scripts/replay_report_review.py`、`scripts/probe_a_axis.py`、`tests/unit/test_replay_report_review.py`、`tests/unit/test_probe_a_axis.py`、`tests/fixtures/accident_site/a_axis_groups.json`、`contracts/probe-a-axis-cli.md`、`specs/BACKLOG.md`（`wjt` 那一句）
 - Merge or split: 重播記錯模型與探針比錯模型是同一個量測工具的缺口，一起才讓 SC-001 的「實際的模型」成立；指令修改（Unit 3）是另一個結果
 - Unchecked assumptions: none
@@ -188,7 +191,7 @@
 ### Unit 4: SC-001 量測與片 1 收尾 (verification-only)
 
 - Tasks: T009, T011, T013, T014, T015
-- Outcome: SC-001 逐次的表與結論；`tz1` 移出、讀回列開好
+- Outcome: SC-001 逐次的表與結論（指令有改時含 018 SC-007 的 7 份）；`tz1` 照完成標準移出或留著、讀回列開好
 - Prerequisites: Unit 2（探針）；T011、T013 在 Unit 3 對應的修改之後；每批的費用核可
 - Verification: 探針的輸出檔（`prompt.txt`、`calls.json`、重播的 `.json`）；main 對 `evaluation.md` 的表逐次對原始輸出
 - Review: `specs/021-accident-site-evidence/evaluation.md`、`specs/BACKLOG.md`
