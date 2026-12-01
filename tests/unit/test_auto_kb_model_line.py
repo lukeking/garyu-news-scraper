@@ -127,7 +127,9 @@ def _lines(msgs):
      "術語收錄的模型設定：模型尾段=flash，maxOutputTokens=4096，timeout=60 秒（來源：預設）"),
     (None, " ", "gemini-2.5-flash",
      "術語收錄的模型設定：模型尾段=flash，maxOutputTokens=4096，timeout=60 秒（來源：預設）"),
-], ids=["auto-kb-wins", "name-only", "auto-kb-blank", "auto-kb-spaces", "neither", "name-spaces"])
+    ("  gemini-3.8-pro\n", None, "gemini-3.8-pro",
+     "術語收錄的模型設定：模型尾段=pro，maxOutputTokens=4096，timeout=60 秒（來源：GEMINI_MODEL_AUTO_KB）"),
+], ids=["auto-kb-wins", "name-only", "auto-kb-blank", "auto-kb-spaces", "neither", "name-spaces", "auto-kb-padded"])
 def test_line_names_the_model_tail_and_the_variable_it_came_from(h, auto_kb_model, shared_model, sent_model, line):
     h.models(auto_kb_model, shared_model)
     msgs = h.run("dry-full")
