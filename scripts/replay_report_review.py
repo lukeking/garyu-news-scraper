@@ -11,7 +11,7 @@ import time
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _REPO_ROOT)
 
-from src.report_review import SC001_CHECKS, check_report, is_title_only  # noqa: E402
+from src.report_review import SC001_CHECKS, check_inputs, check_report  # noqa: E402
 
 BATCH = 10  # 長的 Google News 連結讓 in.(...) 過長，同 replay_digest_pool.py
 REVIEWS_TABLE = "hot_topic_report_reviews"
@@ -102,18 +102,8 @@ def current_chars(template: str) -> int:
     return analyzer.DIGEST_SUMMARY_CHARS if template == "digest" else analyzer.HOT_SUMMARY_CHARS
 
 
-def as_sources(articles: list, chars: int) -> list:
-    return [{"link": a.get("link"), "title": a.get("title"), "published": (a.get("published") or "")[:10],
-             "summary": (a.get("summary") or "")[:chars]} for a in articles]
-
-
-def title_only_ids(articles: list) -> list:
-    return [i for i, a in enumerate(articles, 1) if is_title_only(a.get("title") or "", a.get("summary") or "")]
-
-
 def run_checks(text: str, template: str, articles: list, chars: int) -> dict:
-    hits = check_report(text, template=template, sources=as_sources(articles, chars),
-                        title_only_ids=title_only_ids(articles))
+    hits = check_report(text, template=template, **check_inputs(articles, chars))
     counts = {name: len(found) for name, found in hits.items()}
     return {"sc001": {k: counts[k] for k in SC001_CHECKS if k in counts}, "counts": counts, "hits": hits}
 
@@ -157,7 +147,7 @@ def regenerate(template: str, articles: list, topic: str, week: str) -> tuple:
     by_link = {a["link"]: a for a in articles}
     ordered = [by_link[item["link"]] for item in links]
     return {"model": analyzer.GEMINI_MODEL, "text": text, "input_text": input_text,
-            "sources": as_sources(ordered, current_chars(template)), "title_only_ids": title_only_ids(ordered)}, ordered, seconds
+            **check_inputs(ordered, current_chars(template))}, ordered, seconds
 
 
 def cost_line(regenerate_flag: bool, model: str) -> str:
@@ -213,7 +203,7 @@ def replay(args, state: dict) -> tuple:
         "week": args.week, "topic": args.topic, "report_id": report["id"], "template": template,
         "input": inputs["input"],
         "original": {"text": report["report_text"], "input_text": inputs["input_text"],
-                     "sources": as_sources(articles, OLD_SUMMARY_CHARS[template]), "title_only_ids": title_only_ids(articles)},
+                     **check_inputs(articles, OLD_SUMMARY_CHARS[template])},
         "regenerated": regen,
         "checks": {"original": run_checks(report["report_text"], template, articles, OLD_SUMMARY_CHARS[template]),
                    "regenerated": run_checks(regen["text"], template, ordered, current_chars(template)) if regen else None},

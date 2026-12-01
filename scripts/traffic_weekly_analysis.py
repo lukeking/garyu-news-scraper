@@ -391,17 +391,14 @@ def _dump_selection(mode, week_start, buckets, bucket_scores, hot_topic_ids, dig
 
 
 def _check_hits(report: dict, template: str, articles: list) -> dict:
-    """check_report() 的輸入照 scripts/replay_report_review.py 的 run_checks 組：來源依報告的 [i] 排、摘要截到生成時的長度。"""
+    """check_report() 的輸入跟 scripts/replay_report_review.py 共用 check_inputs()：來源依報告的 [i] 排、摘要截到生成時的長度。"""
     from src import analyzer
-    from src.report_review import check_report, is_title_only
+    from src.report_review import check_inputs, check_report
 
     by_link = {a.get("link"): a for a in articles}
     ordered = [by_link[item["link"]] for item in report["source_article_links"]]
     chars = analyzer.DIGEST_SUMMARY_CHARS if template == "digest" else analyzer.HOT_SUMMARY_CHARS
-    sources = [{"link": a.get("link"), "title": a.get("title"), "published": (a.get("published") or "")[:10],
-                "summary": (a.get("summary") or "")[:chars]} for a in ordered]
-    title_only = [i for i, a in enumerate(ordered, 1) if is_title_only(a.get("title") or "", a.get("summary") or "")]
-    return check_report(report["report_text"], template=template, sources=sources, title_only_ids=title_only)
+    return check_report(report["report_text"], template=template, **check_inputs(ordered, chars))
 
 
 def _report_output(report: dict, template: str, articles: list) -> dict:
