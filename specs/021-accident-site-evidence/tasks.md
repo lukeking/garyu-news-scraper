@@ -1,0 +1,287 @@
+# Tasks: 事故現場的證據——A 軸先修穩，再從內文定位、接警政署逐案紀錄
+
+**Input**: `specs/021-accident-site-evidence/` 的 spec.md、plan.md、research.md、data-model.md、contracts/、quickstart.md
+**Tests**: 要寫。這個 repo 走 delegated-TDD（`CLAUDE.local.md`「Delegated-TDD 閘門接線」），實作 task 先寫會紅的測試。
+
+## Format: `[ID] [P?] [Story] [Req] Description`
+
+- **[P]**：可平行（不同檔、不依賴還沒做完的 task）
+- **[Story]**：US1～US3（spec.md）
+- **[Req]**：spec.md 的 FR／SC 編號
+- 標記三態：`[ ]` → `[-]` 實作完、等審 → `[X]` 審過且 main 驗過；驗證型 task 由 main 驗完直接 `[X]`
+
+## 分片（憲章「Layered Acceptance」，plan.md「分片」）
+
+| 片 | Phase | 驗收範圍 | 驗法 | 等實跑 | PR |
+|---|---|---|---|---|---|
+| 1 | 1、3 | 功能本身、輸出 | 指令文字對 FR-001～FR-003 審＋單元測試；探針重生成六組（SC-001），呼叫 Gemini | 否 | 片 1 的 PR；移出 `tz1`、開讀回列 |
+| 2 | 4 | 功能本身、輸出 | 單元測試；21 篇參考集對人工判讀（SC-002），不呼叫 Gemini | 否 | 片 2 的 PR；`2zc` 留著（片 4 才移出） |
+| 3 | 5 | 功能本身、輸出 | 單元測試；量對中率（SC-003），不呼叫 Gemini | 否 | 片 3 的 PR；`2zc` 留著 |
+| 4 | 6、7 | 功能本身、輸出 | 區塊文字對 FR-010、FR-011 審＋單元測試；重生成（SC-004），呼叫 Gemini | 否 | 片 4 的 PR；移出 `2zc`、開「接不接進正式週報」那一列 |
+| 讀回 | 8 | 讀回 | 讀正式週報（SC-005） | 是 | 讀回的 PR |
+
+呼叫 Gemini 的 task（T009、T011、T013、T032）開跑前先列範圍與費用估計，核可才跑（已定 2026-11-19；quickstart.md 的費用）。
+
+---
+
+## Phase 1: Setup——假設查證（片 1）
+
+**Purpose**: spec.md Assumptions 裡現在就查得到的三條 `Unchecked`，用 11-08 下載在本機的警政署原始檔查（`research/2026-11-08-intersection-data-probe/raw/`）。結果寫進 `evaluation.md`「假設查證」。
+
+- [ ] T001 [P] 查「即時 A1 只收死亡事故」：讀 data.gov.tw 12818 的資料集說明，數 `raw/a1-realtime/NPA_TMA1.csv` 併成件之後死亡人數 0 的件數；寫進 `specs/021-accident-site-evidence/evaluation.md`，不成立就同時改 spec.md 那一條的標記與 research.md R6 的查詢順序
+- [ ] T002 [P] 查「國道與快速道路的事故在這三份資料裡」：在 A1 2026、A2 一個月檔、114 年度三份裡，依道路類別數國道、快速道路的列數；寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條
+- [ ] T003 [P] 查「週一的週報跑的時候，上週的事故已經在即時 A1 裡」：比 `NPA_TMA1.csv` 裡最新的發生日期與資料集的修改日期（11-08 下載時是 2026-11-07），再下載一次現在的檔比一次；把上架延遲寫進 `specs/021-accident-site-evidence/evaluation.md`，結果寫回 spec.md 那一條
+
+---
+
+## Phase 2: Foundational
+
+無。各片的前置寫在各自的 phase 裡；片 4 依賴片 1 與片 3（見 Dependencies）。
+
+---
+
+## Phase 3: User Story 1 - A 軸只跟著來源寫到的工程內容走 (Priority: P1) 🎯 MVP（片 1）
+
+**Goal**: A 軸的放大機制只用來源寫到的工程條件；只寫到設施名稱不算工程資料；保護性條件與不利條件分得開。
+**Independent Test**: 018 的六組輸入在正式週報當時的三軸模型上各重生成至少 2 次（SC-001）。
+
+### 量測工具（FR-004）
+
+- [ ] T004 [US1] [FR-004] 先寫會紅的測試：重生成結果的 `model` 是那個模板那條路徑實際用的模型——三軸讀 `GEMINI_MODEL_HOT_TOPIC`、彙整讀 `GEMINI_MODEL_DIGEST`，沒設時退回共用的那個；在 `tests/unit/test_replay_report_review.py`
+- [ ] T005 [US1] [FR-004] 改 `scripts/replay_report_review.py` 的 `regenerate()`，`model` 記成那條路徑實際用的模型；同一個 commit 改 `specs/BACKLOG.md` `GNS-20261123-wjt` 完成標準裡「已知的坑」那一句（坑已修）
+- [ ] T006 [US1] [FR-004] 先寫會紅的測試：`scripts/probe_a_axis.py` 的拒跑條件與印出的行（`contracts/probe-a-axis-cli.md`）——模型不符、內文缺篇、消融字串不是剛好 1 次、送出的指令仍含要刪的字串，都 exit 2 且沒有呼叫 Gemini；`--prefix` 只接在列出的那幾篇；在 `tests/unit/test_probe_a_axis.py`（`_call_gemini` 與資料庫讀取換成假的邊界）
+- [ ] T007 [US1] [FR-004] 從 `research/2026-11-08-intersection-data-probe/scripts/probe_prompt_ablation.py` 收成 `scripts/probe_a_axis.py`：照契約改參數、模型檢查改讀三軸那條路徑、包住 `_call_gemini` 記下每次的 `model`、寫 `prompt.txt` 與 `calls.json`，消融加 `drop-skepticism`（research R1 第 4 處）
+- [ ] T008 [US1] [SC-001] 六組接在 [1][2] 前的紀錄文字與正向案例的內文收進 `tests/fixtures/accident_site/a_axis_groups.json`（照 018 `evaluation.md`「GNS-20261108-5xf」節逐字；新聞原文內文不收，留在本機）；寫一條測試讀它，斷言六組都在、每組的紀錄非空
+
+### 指令與量測（FR-001～FR-003、SC-001）
+
+- [ ] T009 [US1] [SC-001] 驗證型：現行指令在 neon 上的基準——六組各重生成 2 次（12 次），逐次記 [1][2] 與 [3][4] 的分類、放大機制原句、實際的模型，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-001 基準」
+- [ ] T010 [US1] [FR-001, FR-002] 依 T009：Gate 沒過時，在 `src/analyzer.py` 的 `HOT_TOPIC_PROMPT_TEMPLATE` A 軸段做 research R1 第 1、2 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言（新句子在 A 軸段的判定順序裡、剛好一次）；Gate 已過時不改，在 `evaluation.md` 寫明理由
+- [ ] T011 [US1] [SC-001] 驗證型：T010 之後六組各重生成 2 次，同 T009 的格式寫進 `evaluation.md`「SC-001 第 1 版」；T010 沒改指令時略過並寫明
+- [ ] T012 [US1] [FR-003] 依 T011（或 T009）：「分得開」或「到得了」沒過時，在 `src/analyzer.py` A 軸段做 research R1 第 3 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言；兩階都過時不改，在 `evaluation.md` 寫明理由
+- [ ] T013 [US1] [SC-001] 驗證型：T012 之後六組各重生成 2 次，寫進 `evaluation.md`「SC-001 第 2 版」；還分不穩時用 `--ablation drop-skepticism` 跑真實與反事實兩組各 2 次當診斷（research R1 第 4 處），另記一節
+- [ ] T014 [US1] [SC-001] 驗證型：在 `specs/021-accident-site-evidence/evaluation.md` 寫 SC-001 的結論——爬到第幾階、逐次的表、門檻沒涵蓋的部分（[3][4] 的分類、`check_report()` 的命中）有沒有退步
+- [ ] T015 [US1] [SC-005] 片 1 的收尾紀錄：`backlog.py remove specs/BACKLOG.md GNS-20261108-tz1`；`backlog.py add` 開 SC-005 的讀回列（`due:` 照 research R8：片 1 merge 之後的下一個週四）；PR 內文寫原則 I～III 的符合情形與這一片的驗收範圍、驗法、結果
+
+**Checkpoint**: 片 1 的 PR 可以轉 ready、merge；merge 就上線。
+
+---
+
+## Phase 4: User Story 2 - 事故的地點從內文定位到路口或路段 (Priority: P2)（片 2）
+
+**Goal**: 存下來的三軸報告裡每件事故定位到路口、路段或定位不到，附原句與原因。
+**Independent Test**: 21 篇參考集對人工判讀（SC-002）。
+
+- [ ] T016 [US2] [FR-005] 在 `.gitignore` 加快取目錄 `.cache/accident_site/`；`scripts/measure_accident_site.py` 的 `--cache` 不在 gitignored 路徑底下就拒跑（T020 的測試鎖住）
+- [ ] T017 [US2] [SC-002] 把 `research/2026-11-08-news-body-enrichment/README.md`「量測一」的人工判讀轉成 `specs/021-accident-site-evidence/reference-locations.json`（報告 id、`[i]`、連結、層級、路名、依據的原句；21 篇），逐篇對 research 的原始資料核一次
+- [ ] T018 [P] [US2] [FR-005] 先寫會紅的測試：`locate()` 用字面值的句子——「A 與 B 路口」「A、B 路口」「A/B 交岔路口」「A 和 B 口」判路口；一條路名加門牌、里程或「路段」判路段；台／臺、段的中文數字正規化；一篇寫兩件分不開時 `multiple_events`；沒有地點時 `no_location_in_text`；在 `tests/unit/test_accident_site.py`
+- [ ] T019 [US2] [FR-005] 在 `src/accident_site.py` 實作 `locate()`（data-model.md「地點」）
+- [ ] T020 [US2] [FR-006] 先寫會紅的測試：`scripts/measure_accident_site.py` 的抓原文與退回——只有標題、GN 解碼失敗、HTTP 失敗、例外各印出 `contracts/measure-cli.md` 那一行並退回標題＋摘要；快取命中不重抓；`--reference` 的對照表（一致、定錯、漏定）；最後一行的摘要；在 `tests/unit/test_measure_accident_site.py`（`requests` 與資料庫讀取換成假的邊界）
+- [ ] T021 [US2] [FR-005, FR-006] 實作 `scripts/measure_accident_site.py` 的定位部分（`--reports`、`--reference`、`--cache`、`--out`），抓原文沿用 `src/gn_resolver.py` 的解碼與 `_HEADERS`、每篇間隔 1 秒（research R4）
+- [ ] T022 [US2] [SC-002] 驗證型：跑參考集，把逐篇的一致、定錯、漏定與原因寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-002」，寫明爬到第幾階
+
+**Checkpoint**: 片 2 的 PR；`2zc` 那一列留著，PR 內文寫明為什麼（片 4 才移出）。
+
+---
+
+## Phase 5: User Story 3 - 對上警政署紀錄：併件與比對 (Priority: P3)（片 3）
+
+**Goal**: 三份警政署資料併成件，定位到的事故逐件比對，量對中率。
+**Independent Test**: 定位得到的事故逐件比對（SC-003）。
+
+- [ ] T023 [US3] [FR-008] 在 `docs/external-services.md` 加警政署開放資料一列（免費、不用 key、各資料集下載量、間隔）；查 `opdadm.moi.gov.tw` 的 `robots.txt`，結果寫在那一列
+- [ ] T024 [P] [US3] [FR-008, FR-012] 先寫會紅的測試：讀警政署 CSV、每個當事者一列用「發生日期＋發生時間＋發生地點」併成一件、缺要用的欄位時拒讀並說出缺哪一欄；fixture 是從公開資料取的幾列，放 `tests/fixtures/accident_site/police_*.csv`；在 `tests/unit/test_accident_site.py`
+- [ ] T025 [US3] [FR-008, FR-012] 在 `src/accident_site.py` 實作讀檔與併件（data-model.md「警方紀錄」）
+- [ ] T026 [P] [US3] [FR-009] 先寫會紅的測試：新聞事故的日期（發布時間加「今天」「昨（21）日」）、時段、車種、死傷的抽取；比對的四種結果——四項都相符且只有一件才對上、任一項未知不算相符、兩件以上是找到多件、日期晚於資料最新一期是尚無紀錄、對不上時 `checks` 寫出是哪一項；在 `tests/unit/test_accident_site.py`
+- [ ] T027 [US3] [FR-009] 在 `src/accident_site.py` 實作抽取與比對（research R6、data-model.md「比對結果」）
+- [ ] T028 [US3] [FR-008, FR-009, FR-012] `scripts/measure_accident_site.py` 接上 `--police`，印 `contracts/measure-cli.md` 的「警方資料」「比對」各行與摘要；測試加在 `tests/unit/test_measure_accident_site.py`
+- [ ] T029 [US3] [SC-003] 驗證型：下載三份資料到快取，跑參考集裡定位得到的事故；判成對上的每一件逐欄對原始列核一次；把分資料集的件數、對不上的欄位、找到多件與尚無紀錄寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-003」；T003 的上架延遲用這次的檔再對一次
+
+**Checkpoint**: 片 3 的 PR；`2zc` 那一列留著。
+
+---
+
+## Phase 6: User Story 3 - 紀錄區塊與欄位語意 (Priority: P3)（片 4）
+
+**Goal**: 對上的事故，紀錄連同語意接進重生成的報告；報告不把預設值讀成故障、不把警方研判標成直接證據。
+**Independent Test**: 對上的事故重生成（SC-004）。
+
+- [ ] T030 [P] [US3] [FR-010, FR-011] 先寫會紅的測試：`contracts/police-record-block.md` 的區塊用字面值鎖——同一件紀錄逐字相同、光線是「有照明未開啟或故障」才加註記、缺值寫「未載」、肇因那一行的標頭固定；在 `tests/unit/test_accident_site.py`
+- [ ] T031 [US3] [FR-010, FR-011] 在 `src/accident_site.py` 實作紀錄區塊
+- [ ] T032 [US3] [SC-004] 驗證型：T029 對上的事故，用 `scripts/probe_a_axis.py --prefix` 把區塊接在那幾篇前面重生成，每份 2 次；逐句核對照明、肇因研判、出處，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-004」。T029 沒有任何一件對上時略過並寫明
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns（片 4）
+
+- [ ] T033 片 4 的收尾紀錄：`backlog.py remove specs/BACKLOG.md GNS-20261108-2zc`；`backlog.py add` 開「警方紀錄接不接進正式週報」那一列（觸發：SC-003 的對中率；完成標準要先查 spec.md 的兩條 Actions 假設：抓得到原文的比例、抓得到 data.gov.tw）
+- [ ] T034 spec-wide review（`speckit-implement` step 9a）：讀回以外的 task 都完成之後跑一次，結果與每條 GAP 的去向寫進片 4 PR 的 `## 審核`
+
+---
+
+## Phase 8: Post-merge read-back（片 1 上線之後）
+
+- [ ] T035 [SC-005] 驗證型：片 1 merge 之後第一份有事故熱點的交通週報（預期在 merge 之後的下一個週一；沒有事故熱點就順延到有的那一週，T015 開的讀回列跟著改日期）——先確認那一次週報存在，讀每份三軸報告的 A 軸分類與放大機制原句、log 裡三軸那條路徑「模型尾段=」那一行；寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-005」，讀回的 PR 移出 T015 開的那一列
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- Phase 1（假設查證）：不依賴任何 task，跟 Phase 3 同在片 1。
+- Phase 3（US1）：T004→T005、T006→T007 先做；T009 依賴 T007、T008；T010→T011→T012→T013→T014 依序；T015 在片 1 最後。
+- Phase 4（US2）：不依賴 Phase 3 的程式，可以跟片 1 平行開發，但照已定的順序，片 1 先 merge。T018→T019、T020→T021；T022 依賴 T017、T021。
+- Phase 5（US3 比對）：依賴 Phase 4 的定位（T019、T021）。T024→T025、T026→T027；T028 依賴 T025、T027；T029 依賴 T028。
+- Phase 6（US3 區塊）：依賴 Phase 3（A 軸已修，探針可用）與 T029（對上的事故）。
+- Phase 7：T033 在片 4 最後；T034 在讀回以外都完成之後。
+- Phase 8：等片 1 上線之後的正式週報，不擋其他片。
+
+### User Story Dependencies
+
+- US1：無。
+- US2：無程式依賴；排在 US1 之後（已定 2026-11-09、2026-11-14）。
+- US3：依賴 US2（地點）；它的片 4 依賴 US1（A 軸）。
+
+### Parallel Opportunities
+
+- T001、T002、T003 互相平行。
+- T018 與 T020（不同的測試檔）平行；T024 與 T026 同一個測試檔，要排先後寫，但各自的實作 T025、T027 可以分開審。
+- 片 2 的開發可以在片 1 等審核時進行。
+
+---
+
+## Review units
+
+### Unit 1: 假設查證 (verification-only)
+
+- Tasks: T001, T002, T003
+- Outcome: 三條 `Unchecked` 假設各有結果寫在 `evaluation.md`，spec.md 的標記跟著改
+- Prerequisites: 11-08 下載在本機的三份警政署原始檔；data.gov.tw 的資料集說明
+- Verification: 計數的查詢與結果寫進紀錄；main 重跑一次查詢
+- Review: `specs/021-accident-site-evidence/evaluation.md`、`spec.md` 的 Assumptions
+- Merge or split: 只讀資料、只改紀錄，屬驗證型；跟 Unit 2 的量測工具沒有依賴
+- Unchecked assumptions: 「即時 A1 只收死亡」→ T001；「國道與快速道路在資料裡」→ T002；「週報時上週的事故已在即時 A1」→ T003（T029 再對一次）。
+  「Actions 抓得到原文的比例」「Actions 抓得到 data.gov.tw」：這個 spec 的定位與比對只在本機跑（FR-013），沒有 task 查得到；由 T033 開的那一列在決定接不接進正式週報時先查。
+  「同一路口的歷史事故不在範圍」「號誌時制不在範圍」：是範圍的假設，程式查不了；有異議時改 spec，不開 task
+
+### Unit 2: 量測工具記下實際的模型
+
+- Tasks: T004, T005, T006, T007, T008
+- Outcome: 重播與探針記下、檢查的是三軸那條路徑實際用的模型；探針照契約拒跑與輸出；六組的紀錄文字在 repo
+- Prerequisites: `scripts/replay_report_review.py`（`#250` 之後的版本）；research 的探針
+- Verification: `tests/unit/test_replay_report_review.py`、`tests/unit/test_probe_a_axis.py`、fixture 的測試；突變：模型比對改回共用設定、`--prefix` 接到每一篇，都要紅
+- Review: `scripts/replay_report_review.py`、`scripts/probe_a_axis.py`、`tests/unit/test_replay_report_review.py`、`tests/unit/test_probe_a_axis.py`、`tests/fixtures/accident_site/a_axis_groups.json`、`contracts/probe-a-axis-cli.md`、`specs/BACKLOG.md`（`wjt` 那一句）
+- Merge or split: 重播記錯模型與探針比錯模型是同一個量測工具的缺口，一起才讓 SC-001 的「實際的模型」成立；指令修改（Unit 3）是另一個結果
+- Unchecked assumptions: none
+
+### Unit 3: A 軸指令修正
+
+- Tasks: T010, T012
+- Outcome: A 軸段寫進 research R1 第 1～3 處（照 T009、T011 的結果決定做哪幾處），或寫明不改的理由
+- Prerequisites: Unit 2；T009 的基準（決定改不改）
+- Verification: `tests/unit/test_digest_prompt.py` 的文字斷言；行為由 Unit 4 的重生成驗（SC-001）
+- Review: `src/analyzer.py`（`HOT_TOPIC_PROMPT_TEMPLATE` 的 A 軸段）、`tests/unit/test_digest_prompt.py`、`research.md` R1
+- Merge or split: 兩處都改同一段指令、對著同一個 SC；跟量測（Unit 4）分開，因為量測只跑既有入口、只寫紀錄
+- Unchecked assumptions: none
+
+### Unit 4: SC-001 量測與片 1 收尾 (verification-only)
+
+- Tasks: T009, T011, T013, T014, T015
+- Outcome: SC-001 逐次的表與結論；`tz1` 移出、讀回列開好
+- Prerequisites: Unit 2（探針）；T011、T013 在 Unit 3 對應的修改之後；每批的費用核可
+- Verification: 探針的輸出檔（`prompt.txt`、`calls.json`、重播的 `.json`）；main 對 `evaluation.md` 的表逐次對原始輸出
+- Review: `specs/021-accident-site-evidence/evaluation.md`、`specs/BACKLOG.md`
+- Merge or split: 只跑探針、只寫紀錄與 BACKLOG，屬驗證型
+- Unchecked assumptions: none
+
+### Unit 5: 定位
+
+- Tasks: T016, T018, T019, T020, T021
+- Outcome: `locate()` 與量測工具的定位部分照 data-model.md、`contracts/measure-cli.md`；每條放棄的路徑印原因
+- Prerequisites: `src/gn_resolver.py`
+- Verification: `tests/unit/test_accident_site.py`（定位）、`tests/unit/test_measure_accident_site.py`；突變：拿掉台／臺正規化、退回時不印原因、快取不在 gitignored 路徑仍照跑，都要紅
+- Review: `src/accident_site.py`、`scripts/measure_accident_site.py`、兩支測試、`.gitignore`、`contracts/measure-cli.md`、`data-model.md`
+- Merge or split: 定位的純函式與抓原文的 CLI 合起來才是「一份報告 → 每件事故的地點」；比對（Unit 7）是另一個結果
+- Unchecked assumptions: none
+
+### Unit 6: SC-002 量測 (verification-only)
+
+- Tasks: T017, T022
+- Outcome: 參考集的 JSON 與 SC-002 逐篇的結果
+- Prerequisites: Unit 5
+- Verification: 量測工具的輸出；main 抽查定錯與漏定的每一篇
+- Review: `specs/021-accident-site-evidence/reference-locations.json`、`evaluation.md`
+- Merge or split: 只轉錄人工判讀、只跑既有入口，屬驗證型
+- Unchecked assumptions: none
+
+### Unit 7: 警政署資料併件與比對
+
+- Tasks: T023, T024, T025, T026, T027, T028
+- Outcome: 三份資料併成件；新聞事故的抽取與四種比對結果；量測工具接上 `--police`；`docs/external-services.md` 那一列
+- Prerequisites: Unit 5（地點）
+- Verification: `tests/unit/test_accident_site.py`（併件、抽取、比對）、`tests/unit/test_measure_accident_site.py`；突變：未知當成相符、兩件以上仍判對上、缺欄位時照讀，都要紅
+- Review: `src/accident_site.py`、`scripts/measure_accident_site.py`、兩支測試、`tests/fixtures/accident_site/police_*.csv`、`docs/external-services.md`、`data-model.md`
+- Merge or split: 讀檔併件與比對合起來才是「一件事故 → 比對結果」；紀錄區塊（Unit 9）是另一個結果
+- Unchecked assumptions: none
+
+### Unit 8: SC-003 量測 (verification-only)
+
+- Tasks: T029
+- Outcome: 分資料集的對中率與逐件結果
+- Prerequisites: Unit 7；三份資料下載到快取
+- Verification: 判成對上的每一件逐欄對原始列；main 重核
+- Review: `specs/021-accident-site-evidence/evaluation.md`
+- Merge or split: 只跑既有入口、只寫紀錄
+- Unchecked assumptions: none
+
+### Unit 9: 紀錄區塊
+
+- Tasks: T030, T031
+- Outcome: 照 `contracts/police-record-block.md` 產生區塊
+- Prerequisites: Unit 7（警方紀錄的形狀）
+- Verification: `tests/unit/test_accident_site.py` 的字面值測試；突變：註記加到每個光線值、缺值不寫「未載」，都要紅
+- Review: `src/accident_site.py`、`tests/unit/test_accident_site.py`、`contracts/police-record-block.md`
+- Merge or split: 一個產物；用它重生成（Unit 10）是量測
+- Unchecked assumptions: none
+
+### Unit 10: SC-004 量測與收尾 (verification-only)
+
+- Tasks: T032, T033, T034
+- Outcome: SC-004 的結果；`2zc` 移出、新列開好；spec-wide review 跑過、GAP 有去向
+- Prerequisites: Unit 4、Unit 8、Unit 9；T032 的費用核可
+- Verification: 重生成的輸出逐句核對；review 的結果寫在 PR
+- Review: `specs/021-accident-site-evidence/evaluation.md`、`specs/BACKLOG.md`、片 4 PR 的 `## 審核`
+- Merge or split: 量測與紀錄，屬驗證型；spec-wide review 不產生實作
+- Unchecked assumptions: none
+
+### Unit 11: SC-005 讀回 (verification-only)
+
+- Tasks: T035
+- Outcome: 片 1 上線後第一份有事故熱點的週報讀回
+- Prerequisites: 片 1 merge；那一週的週報有事故熱點
+- Verification: 那一次 run 的 log 與報告全文
+- Review: `specs/021-accident-site-evidence/evaluation.md`、`specs/BACKLOG.md`
+- Merge or split: 等正式週報，憲章要求自成一片
+- Unchecked assumptions: none
+
+要審的 unit（不算驗證型）：Unit 2、3、5、7、9，共 5 個。
+
+---
+
+## Parallel Example: User Story 2
+
+```text
+T018 tests/unit/test_accident_site.py 的定位測試
+T020 tests/unit/test_measure_accident_site.py 的抓原文與退回測試
+```
+
+---
+
+## Implementation Strategy
+
+1. 片 1（MVP）：Unit 1、2 → T009 基準（費用核可）→ Unit 3 依基準決定改不改 → Unit 4 量測 → PR、merge、上線。
+2. 片 2：Unit 5 → Unit 6；片 1 等審核時可以先做。
+3. 片 3：Unit 7 → Unit 8。對中率出來之後，片 4 值不值得做看對上的件數（0 件時 T032 略過）。
+4. 片 4：Unit 9 → Unit 10。
+5. 讀回：片 1 上線之後的第一份有事故熱點的週報。
