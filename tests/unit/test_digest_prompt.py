@@ -366,7 +366,7 @@ def test_hot_template_decision_rule_only_stated_conditions():
     line = next(x for x in lines if x.startswith("只評估來源寫到的道路條件"))
     for phrase in ("有部分工程資料時也一樣", "放大機制、工程變數與對照標準都只用來源寫到的條件",
                    "「沒有某種設施」「沒做某種工程」不能當放大機制", "不得用「未落實」「缺乏」「未設置」斷言",
-                   "不得從事故的經過或結果推出來源沒寫的設施狀態"):
+                   "不得從事故的經過或結果推出來源沒寫的設施狀態", "（例如車撞進待轉區，就寫成待轉區沒有防護、是開放空間）"):
         assert phrase in line
     assert lines.index(line) < lines.index("來源寫到這件事的工程條件時，依序判定：")
     assert axis_a.count("只評估來源寫到的道路條件") == 1
@@ -380,8 +380,9 @@ def test_hot_template_facility_name_only_is_not_engineering_data():
     rule = _between(axis_a, "- [非事故]：", "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：")
     lines = rule.splitlines()
     line = next(x for x in lines if x.startswith("來源只寫到設施的名稱"))
-    for phrase in ("沒寫它的幾何、狀態或配置時，不算寫到工程條件", "不進下面的依序判定", "不得自行補寫它的幾何、狀態或配置",
-                   "有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程資料未載]", "這跟來源完全沒寫道路條件不同"):
+    for phrase in ("（例如「機車待轉區」）", "沒寫它的幾何、狀態或配置時，不算寫到工程條件", "不進下面的依序判定", "不得自行補寫它的幾何、狀態或配置",
+                   "有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程資料未載]",
+                   "這跟來源完全沒寫道路條件不同，那種即使有個體行為的直接證據也歸 [工程資料未載]"):
         assert phrase in line
     first = next(x for x in lines if x.startswith("只評估來源寫到的道路條件"))
     assert lines.index(first) < lines.index(line) < lines.index("來源寫到這件事的工程條件時，依序判定：")
