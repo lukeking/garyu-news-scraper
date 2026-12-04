@@ -61,7 +61,7 @@
 - [X] T009 [US1] [SC-001] 驗證型：現行指令在 neon 上的基準——六組各重生成 2 次（12 次），逐次記 [1][2] 與 [3][4] 的分類、放大機制原句、實際的模型，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-001 基準」
 - [X] T010 [US1] [FR-001, FR-002] 依 T009：Gate 沒過時，在 `src/analyzer.py` 的 `HOT_TOPIC_PROMPT_TEMPLATE` A 軸段做 research R1 第 1、2 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言（新句子在 A 軸段的判定順序裡、剛好一次）；Gate 已過時不改，在 `evaluation.md` 寫明理由
 - [X] T011 [US1] [SC-001] 驗證型：T010 之後六組各重生成 2 次，同 T009 的格式寫進 `evaluation.md`「SC-001 第 1 版」；T010 沒改指令時略過並寫明
-- [ ] T012 [US1] [FR-003] 依 T011（或 T009）：「分得開」或「到得了」沒過時，在 `src/analyzer.py` A 軸段做 research R1 第 3 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言；兩階都過時不改，在 `evaluation.md` 寫明理由
+- [-] T012 [US1] [FR-003] 依 T011（或 T009）：「分得開」或「到得了」沒過時，在 `src/analyzer.py` A 軸段做 research R1 第 3 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言；兩階都過時不改，在 `evaluation.md` 寫明理由
 - [ ] T013 [US1] [SC-001] 驗證型：T012 之後六組各重生成 2 次，寫進 `evaluation.md`「SC-001 第 2 版」；還分不穩時用 `--ablation drop-skepticism` 跑真實與反事實兩組各 2 次當診斷（research R1 第 4 處），另記一節
 - [ ] T014 [US1] [SC-001] 驗證型：T010 或 T012 改了指令時，用最後一版把 018 SC-007 的 7 份（018 `evaluation.md`「GNS-011 三軸報告的杜撰比率」節的取樣）各重生成 2 次（探針不帶 `--bodies`、`--prefix`），逐次記非事故寫成事故、`interweave_sum` 的命中與其餘四類；指令沒改時略過並寫明。
   再在 `specs/021-accident-site-evidence/evaluation.md` 寫 SC-001 的結論——爬到第幾階、逐次的表、門檻沒涵蓋的部分（[3][4] 的分類、`check_report()` 的命中、7 份的其餘四類）有沒有退步

@@ -388,6 +388,24 @@ def test_hot_template_facility_name_only_is_not_engineering_data():
     assert lines.index(first) < lines.index(line) < lines.index("來源寫到這件事的工程條件時，依序判定：")
 
 
+def test_hot_template_protective_conditions_not_amplifying():
+    """保護性條件不當放大機制，不自行推出它在路口中斷；工程條件全是保護性的照第 2 步判定（021 FR-003，research R1 第 3 處）。"""
+    axis_a = _between(HOT_TOPIC_PROMPT_TEMPLATE, "▌ A", "▌ B")
+    assert axis_a.count("來源寫到的保護性條件") == 1
+    rule = _between(axis_a, "- [非事故]：", "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：")
+    lines = rule.splitlines()
+    line = next(x for x in lines if x.startswith("來源寫到的保護性條件"))
+    for phrase in ("（例如速限 30 以下、實體分隔、照明開啟）不能當放大機制",
+                   "來源沒寫它在哪裡中斷或終止，也不得自行推出它在路口中斷、再拿中斷當放大機制",
+                   "來源寫到的工程條件都是保護性的，就是說不出放大機制，照下面第 2 步判定",
+                   "有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程未見放大]"):
+        assert phrase in line
+    facility = next(x for x in lines if x.startswith("來源只寫到設施的名稱"))
+    decision = lines.index("來源寫到這件事的工程條件時，依序判定：")
+    assert lines.index(facility) < lines.index(line) < decision
+    assert decision - lines.index(line) == 1
+
+
 def test_hot_template_engineering_standards_only_on_stated_conditions():
     """「只評估來源寫到的道路條件」從對照標準那一段搬到判定規則，也涵蓋對照標準（021 FR-001，research R1 第 1 處）。"""
     axis_a = _between(HOT_TOPIC_PROMPT_TEMPLATE, "▌ A", "▌ B")
