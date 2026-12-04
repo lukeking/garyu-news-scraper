@@ -24,6 +24,12 @@ SIX_CLASS_LINE = ("交織度分布：[工程主導] __篇 ／ [雙因交織] __�
                   " ／ [工程資料未載] __篇 ／ [非事故] __篇")
 SIX_CLASSES = ("[工程主導]", "[雙因交織]", "[人因主導]", "[工程未見放大]", "[工程資料未載]", "[非事故]")
 HUMAN_FACTOR_LINE = "- [人因主導]：有直接證據顯示個體行為是充分條件，但必須追問：「此行為為何在台灣路網允許普遍化？」"
+PROTECTIVE_LINE = ("來源寫到的保護性條件（例如速限 30 以下、實體分隔、照明開啟）不能當放大機制；來源沒寫它在哪裡中斷或終止，"
+                   "也不得自行推出它在路口中斷、再拿中斷當放大機制。來源寫到的工程條件都是保護性的，就是說不出放大機制，"
+                   "照下面第 2 步判定：有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程未見放大]。")
+DECISION_STEPS = ("1. 歸 [工程主導] 或 [雙因交織] 時，須寫出來源寫到的哪一個工程條件、怎麼放大這件事的人因動作；"
+                  "車種間質量落差這類每件混合車種事故都有的條件，不能單獨當放大機制。",
+                  "2. 說不出放大機制時：有直接證據顯示個體行為是充分條件，歸 [人因主導]；否則歸 [工程未見放大]。")
 REAL_B = "台中市自下月起在三處路口啟用科技執法設備，取締闖紅燈與未禮讓行人。" + "市府表示將視成效逐步擴大到其他路口。" * 30
 REAL_D = "立法委員在交通委員會質詢交通部，要求說明行人路權改善計畫的進度與經費來源。"
 REAL_E = "某縣市道安會報討論校園周邊人行道改善，決議下個月由工務局提出具體工程規劃與預算需求。"
@@ -404,6 +410,8 @@ def test_hot_template_protective_conditions_not_amplifying():
     decision = lines.index("來源寫到這件事的工程條件時，依序判定：")
     assert lines.index(facility) < lines.index(line) < decision
     assert decision - lines.index(line) == 1
+    assert line == PROTECTIVE_LINE
+    assert lines[decision + 1:decision + 3] == list(DECISION_STEPS)
 
 
 def test_hot_template_engineering_standards_only_on_stated_conditions():
