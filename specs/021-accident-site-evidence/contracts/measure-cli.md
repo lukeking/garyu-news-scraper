@@ -9,10 +9,13 @@ python scripts/measure_accident_site.py --reports <週次:主題>[,…] | --refe
     [--police <資料集>=<檔或目錄> …] --cache <快取目錄> --out <目錄>
 ```
 
-- `--reports`：要量的報告（週次與 `topic_label` 全名）；只處理三軸（`template` 是 `hot`）的報告，彙整略過並印一行。
-- `--reference`：SC-002 的人工判讀。給了就把定位結果逐篇跟它比，多寫一份對照表。
+- `--reports`：要量的報告（週次與 `topic_label` 全名）；只處理三軸（`template` 是 `hot`）的報告，彙整略過並印一行。報告裡的每一篇都定位，不判一篇是不是事故（已定 2026-12-05）。
+- `--reference`：SC-002 的人工判讀（`reference-locations.json`，每篇一筆：`report_id`（UUID 字串）、`article_id`（報告裡的 `[i]`）、`link`、`level`、`roads`、`event`）。
+  給了就只量它列出的篇，逐篇跟它比，多寫一份對照表；篇用 `report_id`＋`article_id` 對，不只用 `article_id`；同一個 `event` 的篇算同一件事故（已定 2026-12-05）。
+  依據的原句不在這份檔裡，留在本機 `research/2026-11-08-news-body-enrichment/data/reference-quotes.json`（gitignored，T017）。
 - `--police`：`a1_realtime=`、`a2_monthly=`、`yearly=` 各給一個 CSV、ZIP 或目錄；沒給就只定位。
-- `--cache`：原文 HTML 與下載檔的快取目錄，要在 gitignored 的路徑底下，不是就拒跑。
+- `--cache`：原文 HTML 與下載檔的快取目錄，要在 gitignored 的路徑底下，不是就拒跑。原文 HTML 的鍵是資料庫存的 `link` 原字串（GN 解碼之前）的 SHA-256 十六進位：
+  `<快取目錄>/html/<sha256>.html`；命中就不做 GN 解碼、不抓網頁（已定 2026-12-05：SC-002 先把 11-08 存下的頁面照這個鍵放進來再量，見 research R4）。
 
 ## 輸出
 
@@ -22,10 +25,12 @@ python scripts/measure_accident_site.py --reports <週次:主題>[,…] | --refe
 {"run": {"started_at": "...", "reports": ["..."], "police": {"a1_realtime": {"period": "...", "rows": 0, "events": 0}}},
  "accidents": [{"…事故，data-model.md": "…", "matches": [{"…比對結果": "…"}]}],
  "summary": {"located": {"intersection": 0, "segment": 0, "none": 0},
-             "match": {"a1_realtime": {"matched": 0, "mismatched": 0, "multiple": 0, "no_record": 0}}}}
+             "match": {"a1_realtime": {"matched": 0, "mismatched": 0, "mismatched_differs": 0, "mismatched_unknown_only": 0, "multiple": 0, "no_record": 0}}}}
 ```
 
-給了 `--reference` 時另加 `"reference": [{"article_id", "expected", "got", "agree"}]` 與 `summary.reference`（一致、定錯、漏定的篇數）。
+`mismatched_differs`、`mismatched_unknown_only` 是 `mismatched` 拆成的「有欄位不符」「只有欄位未知」兩個數（data-model.md「比對結果」）。
+
+給了 `--reference` 時另加 `"reference": [{"report_id", "article_id", "event", "expected", "got", "agree"}]` 與 `summary.reference`（一致、定錯、漏定的篇數）。
 
 ## 印出的行（stdout，測試鎖住）
 
@@ -42,5 +47,9 @@ python scripts/measure_accident_site.py --reports <週次:主題>[,…] | --refe
 最後一行固定是摘要：
 
 ```text
-量測完成：事故 <N> 件；路口 <a>、路段 <b>、定位不到 <c>；對上 <d>、對不上 <e>、找到多件 <f>、尚無紀錄 <g>
+量測完成：事故 <N> 件、<M> 篇；路口 <a>、路段 <b>、定位不到 <c>；對上 <d>、對不上 <e>（有欄位不符 <e1>、只有欄位未知 <e2>）、找到多件 <f>、尚無紀錄 <g>
 ```
+
+- `<M>` 是量了幾篇；路口、路段、定位不到數的也是篇。`<N>` 是參考集裡相異 `event` 的個數，只在給了 `--reference` 時有；`--reports` 時不判事故，開頭寫
+  `量測完成：<M> 篇（不判事故）`（不判事故已定 2026-12-05；這一行的寫法是提案）。
+- 第二個分號之前是定位那一半（片 2，T020 鎖）；從「對上」起是比對那一半（片 3，T028 鎖）。
