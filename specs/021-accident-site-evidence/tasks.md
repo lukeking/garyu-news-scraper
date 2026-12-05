@@ -93,7 +93,9 @@
   在 `tests/unit/test_measure_accident_site.py`（`requests` 與資料庫讀取換成假的邊界）
 - [-] T021 [US2] [FR-005, FR-006] 實作 `scripts/measure_accident_site.py` 的定位部分（`--reports`、`--reference`、`--cache`、`--out`），抓原文沿用 `src/gn_resolver.py` 的解碼與 `_HEADERS`、每篇間隔 1 秒（research R4）
 - [ ] T022 [US2] [SC-002] 驗證型：先把 `research/2026-11-08-news-body-enrichment/raw/html/` 的 21 篇（`<週>_<i>_.html`，照 `data/replay/*.json` 的 `sources` 順序對到 `link`）照 `contracts/measure-cli.md` 的快取鍵放進快取，
-  再跑參考集，把逐篇的一致、定錯、漏定與原因寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-002」，寫明爬到第幾階；另用空的快取目錄重抓一次，重抓失敗的篇與原因另列一段，不算進 Gate 與階梯（已定 2026-12-05）
+  再跑參考集，把逐篇的一致、定錯、漏定與原因寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-002」，寫明爬到第幾階；另用空的快取目錄重抓一次，重抓失敗的篇與原因另列一段，不算進 Gate 與階梯（已定 2026-12-05）。
+  原因是 `no_location_in_text` 的漏定逐篇標「內文沒寫」或「寫了但規則不收」（依本機原句判，Unit 5 審核 finding `c88ee5a-4`，已定 2026-12-05）；
+  快取命中的頁面沒有 header 編碼，漏定數若跟 11-08 `bodies.json` 的頁面檢查（一致 12、定錯 0、漏定 9）對不上，先查解碼
 
 **Checkpoint**: 片 2 的 PR；`2zc` 那一列留著，PR 內文寫明為什麼（片 4 才移出）。
 
@@ -245,7 +247,8 @@
 
 - Tasks: T023, T024, T025, T026, T027, T028
 - Outcome: 三份資料併成件；新聞事故的抽取與四種比對結果；量測工具接上 `--police`；`docs/external-services.md` 那一列
-- Prerequisites: Unit 5（地點）
+- Prerequisites: Unit 5（地點）。`locate()` 的縣市與區現在會猜（「在社區中山路…」的區記成 `社區`、「新竹縣竹北市」的市記成 `竹北市`，違反 data-model「取不到就 null，不猜」）：
+  比對要用縣市或區縮小候選時，先照 data-model 修成取不到就 null，附測試（Unit 5 審核 finding `c88ee5a-5`，移到這裡已定 2026-12-05）
 - Verification: `tests/unit/test_accident_site.py`（併件、抽取、比對）、`tests/unit/test_measure_accident_site.py`；突變：未知當成相符、兩件以上仍判對上、缺欄位時照讀，都要紅
 - Review: `src/accident_site.py`、`scripts/measure_accident_site.py`、兩支測試、`tests/fixtures/accident_site/police_*.csv`、`docs/external-services.md`、`data-model.md`
 - Merge or split: 讀檔併件與比對合起來才是「一件事故 → 比對結果」；紀錄區塊（Unit 9）是另一個結果

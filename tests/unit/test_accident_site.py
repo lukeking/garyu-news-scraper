@@ -98,12 +98,31 @@ def test_time_with_units_before_a_is_one_edge():
 
 
 @pytest.mark.parametrize("text", [
+    "5日中山路與民生路口發生車禍。", "晚間9時中山路與民生路口發生車禍。", "晚間9點中山路與民生路口發生車禍。",
+    "苗栗縣中山路與民生路口發生車禍。", "三灣鄉中山路與民生路口發生車禍。", "頭份鎮中山路與民生路口發生車禍。",
+])
+def test_each_edge_unit_and_admin_character_has_a_sentence_of_its_own(text):
+    assert roads(text) == ["中山路", "民生路"]
+
+
+@pytest.mark.parametrize("text", [
     "沿中山路與民生路口左轉時被撞。",
     "高雄市苓雅區在中山路與民生路口發生車禍。",
 ])
 def test_more_than_one_possible_left_edge_is_not_located(text):
     loc = locate(text)
     assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text")
+
+
+@pytest.mark.parametrize("text", ["往東一路與民生路口發生車禍。", "沿東一路與民生路口發生車禍。"])
+def test_two_left_edges_that_both_fit_the_shape_are_not_located(text):
+    loc = locate(text)
+    assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text"), loc
+
+
+# 已知限制（data-model「地點」）：改掉這個行為時，那一段已知限制一起改
+def test_known_limit_a_stray_word_before_b_with_a_direction_and_numeral_is_swallowed():
+    assert roads("中山路與附近東一路口發生車禍。") == ["中山路", "附近東一路"]
 
 
 @pytest.mark.parametrize("text", [
