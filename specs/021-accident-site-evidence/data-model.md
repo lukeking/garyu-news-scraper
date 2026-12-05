@@ -8,8 +8,9 @@
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `report_id` | int | `hot_topic_reports.id` |
-| `article_ids` | list[int] | 報告裡的 `[i]`，1 起算 |
+| `report_id` | str | `hot_topic_reports.id`（UUID 字串） |
+| `article_ids` | list[int] | 報告裡的 `[i]`，1 起算；一篇要用報告 id＋`[i]` 才認得出來 |
+| `event` | str \| null | 參考集的事件鍵（人工判讀，同一件事故同一個鍵）；`--reports` 時是 null |
 | `links` | list[str] | 對應的文章連結 |
 | `date` | str \| null | 事故日期 `YYYY-MM-DD`；推不出是 null |
 | `time` | str \| null | `HH:MM`，或時段（「傍晚」「深夜」）；沒寫是 null |
@@ -19,16 +20,18 @@
 
 規則：一篇寫到不只一件事故、分不開時，`location.level` 是 `none`，原因 `multiple_events`。
 
+怎麼來（已定 2026-12-05）：`--reference` 時只取參考集列出的篇，同一個 `event` 的篇併成一件；`--reports` 時不判一篇是不是事故，每篇各一筆，`event` 是 null。
+
 ## 地點（location）
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `level` | `intersection` \| `segment` \| `none` | 路口、路段、定位不到 |
 | `city`、`district` | str \| null | 取不到就 null，不猜 |
-| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯） |
+| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯）；照內文字面取，不展開共用的字尾、不補一路或二路（「八德、復興路口」是 `八德`、`復興路`，已定 2026-12-05） |
 | `quote` | str \| null | 依據的原句 |
 | `source` | `body` \| `title_summary` | 用的是內文，還是退回標題＋摘要 |
-| `reason` | str \| null | 退回或定位不到的原因：`title_only`、`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`no_location_in_text`、`multiple_events` |
+| `reason` | str \| null | 退回或定位不到的原因：`title_only`（資料庫只有標題、原文也抓不到）、`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`no_location_in_text`、`multiple_events` |
 
 ## 警方紀錄（police_event）
 
@@ -65,6 +68,7 @@
 - 日期晚於這份資料最新的一期 → `no_record`。
 - 日期與路名縮小之後 0 件 → `mismatched`，`checks` 寫出是日期還是路名沒有。
 - 1 件，四項都 `ok` → `matched`；有 `differs` 或 `unknown` → `mismatched`（`unknown` 不能當相符，Gate 是不接錯）。
+  `mismatched` 在量測紀錄分兩個數（SC-003，已定 2026-12-05）：`checks` 有 `differs` 的是「有欄位不符」；沒有 `differs`、只有 `unknown` 的是「只有欄位未知」。
 - 2 件以上 → `multiple`，不接。
 
 ## 量測紀錄（measurement）
