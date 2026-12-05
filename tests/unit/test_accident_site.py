@@ -295,6 +295,16 @@ def test_a_day_word_right_after_a_city_has_a_sentence_of_its_own(word):
     assert located_as(f"台中市{word}中山路與民生路口發生車禍。") == AT
 
 
+# 兩字路名的第二字是方位或數字（東一路）時，左邊多一個字也合路名形狀：常見的詞要列進清單，不靠形狀擋
+@pytest.mark.parametrize("text", [
+    "昨天晚上東一路與民生路口發生車禍。", "昨天早上東一路與民生路口發生車禍。", "昨天夜間東一路與民生路口發生車禍。",
+    "昨天早晨東一路與民生路口發生車禍。", "警方日前東一路與民生路口查獲酒駕。", "警方指出東一路與民生路口發生車禍。",
+    "警方表示東一路與民生路口發生車禍。", "目擊者說東一路與民生路口發生車禍。",
+])
+def test_each_word_before_a_short_road_with_a_tail_has_a_sentence_of_its_own(text):
+    assert roads(text) == ["東一路", "民生路"]
+
+
 @pytest.mark.parametrize("text", [
     "事發當時中山路與民生路口的號誌正常運作。",
     "事故地點位於中山路與民生路口。",
