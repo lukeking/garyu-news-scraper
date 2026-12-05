@@ -84,10 +84,10 @@
   逐篇對 research 的原始資料核一次。期望的層級取 README 的「內文」欄（寫「同」的取「標題＋摘要」欄）；README 的六層（路口、地標、路段、行政區、縣市、無）怎麼對到三層，
   寫進 `evaluation.md`「SC-002」（例：09-21 [1] 的地標算路段）。依據的原句逐篇從 `data/bodies.json` 挑，存本機 `research/2026-11-08-news-body-enrichment/data/reference-quotes.json`
   （gitignored；新聞原文的句子不進 repo，同 T008）。挑原句、判 `event` 是判斷，不是轉錄，自成要審的 Unit 5a，排在 T018～T021 之前；審過之後定位的 executor 只讀它、不改它（已定 2026-12-05）
-- [ ] T018 [P] [US2] [FR-005] 先寫會紅的測試：`locate()` 用字面值的句子——「A 與 B 路口」「A、B 路口」「A/B 交岔路口」「A 和 B 口」判路口；一條路名加門牌、里程或「路段」判路段；台／臺、段的中文數字正規化；一篇寫兩件分不開時 `multiple_events`；沒有地點時 `no_location_in_text`；在 `tests/unit/test_accident_site.py`
+- [ ] T018 [P] [US2] [FR-005] 先寫會紅的測試：`locate()` 用字面值的句子——「A 與 B 路口」「A、B 路口」「A/B 交岔路口」「A 和 B 口」判路口，`roads` 照字面（「八德、復興路口」是 `['八德','復興路']`，不展開共用的字尾，已定 2026-12-05）；一條路名加門牌、里程或「路段」判路段；台／臺、段的中文數字正規化；一篇寫兩件分不開時 `multiple_events`；沒有地點時 `no_location_in_text`；在 `tests/unit/test_accident_site.py`
 - [ ] T019 [US2] [FR-005] 在 `src/accident_site.py` 實作 `locate()`（data-model.md「地點」）
 - [ ] T020 [US2] [FR-006, FR-007, FR-013] 先寫會紅的測試：`scripts/measure_accident_site.py` 的抓原文與退回——資料庫只有標題時照樣抓原文、抓得到就從內文定位；GN 解碼失敗、HTTP 失敗、例外各印出 `contracts/measure-cli.md` 那一行並退回標題＋摘要；
-  資料庫只有標題、原文也抓不到時印定位不到、原因 `title_only`；快取照契約的鍵命中就不解碼、不重抓；`--reference` 只量列出的篇、用報告 id＋`[i]` 對（兩份報告的同一個 `[i]` 不混），對照表（一致、定錯、漏定）；
+  資料庫只有標題、原文也抓不到時印定位不到、原因 `title_only`；快取照契約的鍵命中就不解碼、不重抓；`--reference` 只量列出的篇、用報告 id＋`[i]` 對（兩份報告的同一個 `[i]` 不混），對照表（一致、定錯、漏定；`agree` 照 `contracts/measure-cli.md`：路名比集合、不看順序，層級對、路名錯算定錯）；
   `--reports` 逐篇定位、不判事故；最後一行摘要的定位那一半（比對那一半由 T028 鎖）。[FR-013] 照 `tests/unit/test_replay_report_review.py:195-199` 的寫法：整次執行沒有寫入、讀的表只有 `hot_topic_reports` 與 `articles`、沒有呼叫 Gemini。
   [FR-007] 靜態測試：正式管線的模組（`weekly-traffic.yml` 跑的 `main.py`、`scripts/traffic_weekly_analysis.py`，與 `src/` 的分析與儲存模組 `src/analyzer.py`、`src/storage.py`、`src/pipeline/`）都不 import `accident_site`。
   在 `tests/unit/test_measure_accident_site.py`（`requests` 與資料庫讀取換成假的邊界）
@@ -226,7 +226,7 @@
 - Tasks: T016, T018, T019, T020, T021
 - Outcome: `locate()` 與量測工具的定位部分照 data-model.md、`contracts/measure-cli.md`；每條放棄的路徑印原因
 - Prerequisites: Unit 5a（審過的參考集，這個 unit 只讀、不改）；`src/gn_resolver.py`
-- Verification: `tests/unit/test_accident_site.py`（定位）、`tests/unit/test_measure_accident_site.py`；突變：拿掉台／臺正規化、退回時不印原因、快取不在 gitignored 路徑仍照跑、加一筆資料庫寫入，都要紅
+- Verification: `tests/unit/test_accident_site.py`（定位）、`tests/unit/test_measure_accident_site.py`；突變：拿掉台／臺正規化、退回時不印原因、快取不在 gitignored 路徑仍照跑、加一筆資料庫寫入、`agree` 改成看路名順序或只比層級，都要紅
 - Review: `src/accident_site.py`、`scripts/measure_accident_site.py`、兩支測試、`.gitignore`、`contracts/measure-cli.md`、`data-model.md`
 - Merge or split: 定位的純函式與抓原文的 CLI 合起來才是「一份報告 → 每件事故的地點」；比對（Unit 7）是另一個結果；參考集是 Unit 5a
 - Unchecked assumptions: none

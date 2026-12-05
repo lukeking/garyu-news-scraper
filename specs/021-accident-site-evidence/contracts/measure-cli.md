@@ -31,6 +31,8 @@ python scripts/measure_accident_site.py --reports <週次:主題>[,…] | --refe
 `mismatched_differs`、`mismatched_unknown_only` 是 `mismatched` 拆成的「有欄位不符」「只有欄位未知」兩個數（data-model.md「比對結果」）。
 
 給了 `--reference` 時另加 `"reference": [{"report_id", "article_id", "event", "expected", "got", "agree"}]` 與 `summary.reference`（一致、定錯、漏定的篇數）。
+`agree`：層級相同，而且兩邊都定位不到、或正規化之後的 `roads` 集合相同（不看順序）。漏定＝參考集有地點、系統定位不到；
+定錯＝系統給出路口或路段、卻跟參考集不一致（層級或路名不同）；其餘是一致（已定 2026-12-05）。
 
 ## 印出的行（stdout，測試鎖住）
 

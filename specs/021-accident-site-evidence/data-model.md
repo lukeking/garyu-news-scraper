@@ -28,7 +28,7 @@
 |---|---|---|
 | `level` | `intersection` \| `segment` \| `none` | 路口、路段、定位不到 |
 | `city`、`district` | str \| null | 取不到就 null，不猜 |
-| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯） |
+| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯）；照內文字面取，不展開共用的字尾、不補一路或二路（「八德、復興路口」是 `八德`、`復興路`，已定 2026-12-05） |
 | `quote` | str \| null | 依據的原句 |
 | `source` | `body` \| `title_summary` | 用的是內文，還是退回標題＋摘要 |
 | `reason` | str \| null | 退回或定位不到的原因：`title_only`（資料庫只有標題、原文也抓不到）、`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`no_location_in_text`、`multiple_events` |
