@@ -115,6 +115,25 @@ def test_b_must_be_one_road_name(text):
     assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text")
 
 
+@pytest.mark.parametrize("word", ["附近", "鄰近", "前方", "對面", "靠近", "轉進"])
+def test_unrecognised_words_before_b_never_lengthen_b(word):
+    loc = locate(f"台北市中山路與{word}民生路口發生車禍。")
+    assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text"), loc
+
+
+@pytest.mark.parametrize("b", ["羅斯福路", "台中港路"])
+def test_b_outside_the_road_name_shape_is_not_located(b):
+    loc = locate(f"台北市中山路與{b}口發生車禍。")
+    assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text"), loc
+
+
+@pytest.mark.parametrize("b, want", [
+    ("民族一路", "民族一路"), ("中山北路", "中山北路"), ("文心南五路", "文心南五路"), ("忠孝東路四段", "忠孝東路4段"),
+])
+def test_b_in_the_road_name_shape_is_located(b, want):
+    assert roads(f"台北市民生路與{b}口發生車禍。") == ["民生路", want]
+
+
 def test_bare_a_is_only_trusted_before_the_enumeration_comma():
     loc = locate("高雄市新興區中正與民生路口發生車禍。")
     assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text")

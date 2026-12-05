@@ -115,6 +115,9 @@ def _intersections(norm: str):
         m = _B.match(norm, k + 1)
         if m and _NOT_IN_NAME & set(m.group(1)):
             continue
+        # B 也要剛好是路名的形狀，多出的字（「附近民生路」的「附近」）不吃進路名，定位不到（已定 2026-12-05）
+        if m and not _SHAPE.fullmatch(_ROAD_END.sub("", m.group(1))):
+            continue
         a = m and _road_before(norm[:k], bare_ok=c == "、")
         if a and a[0] != m.group(1):
             yield [a[0], m.group(1)], a[1], a[2]

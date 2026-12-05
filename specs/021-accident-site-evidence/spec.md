@@ -55,6 +55,8 @@ A 軸（工程還是人因）因此多半落在 [工程資料未載]。2026-11-0
   新欄 `fallback_reason` 放抓原文失敗的原因；T022 從紀錄就列得出重抓失敗的篇與原因（data-model.md「地點」）。
 - Q: 量測工具的 `--out` 輸出帶新聞原句，要不要像 `--cache` 一樣檢查？ → A: 要（已定 2026-12-05，Unit 5 審核 finding `f6ed5b0-5`）：不在 gitignored 的路徑底下就拒跑；
   `check-ignore` 對 repo 外的路徑也拒，所以輸出放 repo 內 gitignored 的目錄（`contracts/measure-cli.md` 的 `--out`）。
+- Q: 連接詞後面的路名 B 會把前面的字吞進路名（「與附近民生路口」→ `附近民生路`），要不要跟 A 套同一個路名形狀？ → A: 要（已定 2026-12-05）：寧可漏定、不定錯；
+  代價是三個字以上、不合形狀的 B 漏定，11-08 頁面的參考集一致 15 → 12、定錯 0，SC-002 的階數不變（Gate 過、「追上人工」沒到）（data-model.md「地點」）。
 
 ## User Scenarios & Testing *(mandatory)*
 

@@ -78,7 +78,7 @@
 **Goal**: 存下來的三軸報告裡每件事故定位到路口、路段或定位不到，附原句與原因。
 **Independent Test**: 21 篇參考集對人工判讀（SC-002）。
 
-- [-] T016 [US2] [FR-005] 在 `.gitignore` 加快取目錄 `.cache/accident_site/`；`scripts/measure_accident_site.py` 的 `--cache` 不在 gitignored 路徑底下就拒跑（T020 的測試鎖住）
+- [-] T016 [US2] [FR-005] 快取目錄 `.cache/accident_site/` 要在 gitignore 底下：`.gitignore` 既有的 `.cache` 已涵蓋，不另加行（`test_the_real_gitignore_check` 鎖住；Unit 5 審核 `f6ed5b0-9`）；`scripts/measure_accident_site.py` 的 `--cache` 不在 gitignored 路徑底下就拒跑（T020 的測試鎖住）
 - [X] T017 [US2] [SC-002] 把 `research/2026-11-08-news-body-enrichment/README.md`「量測一」的人工判讀轉成 `specs/021-accident-site-evidence/reference-locations.json`
   （報告 id（UUID 字串，取自 `data/replay/*.json` 的 `report_id`）、`[i]`、連結（同一份的 `sources[i-1].link`）、層級、路名、`event`（人工判讀，同一件事故同一個鍵）；21 篇），
   逐篇對 research 的原始資料核一次。期望的層級取 README 的「內文」欄（寫「同」的取「標題＋摘要」欄）；README 的六層（路口、地標、路段、行政區、縣市、無）怎麼對到三層，
