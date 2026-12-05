@@ -63,7 +63,7 @@
 - [X] T011 [US1] [SC-001] 驗證型：T010 之後六組各重生成 2 次，同 T009 的格式寫進 `evaluation.md`「SC-001 第 1 版」；T010 沒改指令時略過並寫明
 - [X] T012 [US1] [FR-003] 依 T011（或 T009）：「分得開」或「到得了」沒過時，在 `src/analyzer.py` A 軸段做 research R1 第 3 處，先在 `tests/unit/test_digest_prompt.py` 寫會紅的文字斷言；兩階都過時不改，在 `evaluation.md` 寫明理由
 - [X] T013 [US1] [SC-001] 驗證型：T012 之後六組各重生成 2 次，寫進 `evaluation.md`「SC-001 第 2 版」；還分不穩時用 `--ablation drop-skepticism` 跑真實與反事實兩組各 2 次當診斷（research R1 第 4 處），另記一節
-- [ ] T014 [US1] [SC-001] 驗證型：T010 或 T012 改了指令時，用最後一版把 018 SC-007 的 7 份（018 `evaluation.md`「GNS-011 三軸報告的杜撰比率」節的取樣）各重生成 2 次（探針不帶 `--bodies`、`--prefix`），逐次記非事故寫成事故、`interweave_sum` 的命中與其餘四類；指令沒改時略過並寫明。
+- [X] T014 [US1] [SC-001] 驗證型：T010 或 T012 改了指令時，用最後一版把 018 SC-007 的 7 份（018 `evaluation.md`「GNS-011 三軸報告的杜撰比率」節的取樣）各重生成 2 次（探針不帶 `--bodies`、`--prefix`），逐次記非事故寫成事故、`interweave_sum` 的命中與其餘四類；指令沒改時略過並寫明。
   再在 `specs/021-accident-site-evidence/evaluation.md` 寫 SC-001 的結論——爬到第幾階、逐次的表、門檻沒涵蓋的部分（[3][4] 的分類、`check_report()` 的命中、7 份的其餘四類）有沒有退步
 - [ ] T015 [US1] [SC-005] 片 1 的收尾紀錄：`tz1` 的完成標準成立（SC-001 爬到「分得開」與「到得了」，或 `evaluation.md` 寫了不改的理由）才 `backlog.py remove specs/BACKLOG.md GNS-20261108-tz1`；
   只過門檻時那一列留著，小節補上片 1 爬到哪裡、還差什麼，「換成 `gemini-4-carbon`」那段改成現況（三軸 2026-11-23 起是 `gemini-4-neon`）。`backlog.py add` 開 SC-005 的讀回列（`due:` 照 research R8：片 1 merge 之後的下一個週四）；
