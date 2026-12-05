@@ -78,20 +78,20 @@
 **Goal**: 存下來的三軸報告裡每件事故定位到路口、路段或定位不到，附原句與原因。
 **Independent Test**: 21 篇參考集對人工判讀（SC-002）。
 
-- [ ] T016 [US2] [FR-005] 在 `.gitignore` 加快取目錄 `.cache/accident_site/`；`scripts/measure_accident_site.py` 的 `--cache` 不在 gitignored 路徑底下就拒跑（T020 的測試鎖住）
+- [-] T016 [US2] [FR-005] 在 `.gitignore` 加快取目錄 `.cache/accident_site/`；`scripts/measure_accident_site.py` 的 `--cache` 不在 gitignored 路徑底下就拒跑（T020 的測試鎖住）
 - [X] T017 [US2] [SC-002] 把 `research/2026-11-08-news-body-enrichment/README.md`「量測一」的人工判讀轉成 `specs/021-accident-site-evidence/reference-locations.json`
   （報告 id（UUID 字串，取自 `data/replay/*.json` 的 `report_id`）、`[i]`、連結（同一份的 `sources[i-1].link`）、層級、路名、`event`（人工判讀，同一件事故同一個鍵）；21 篇），
   逐篇對 research 的原始資料核一次。期望的層級取 README 的「內文」欄（寫「同」的取「標題＋摘要」欄）；README 的六層（路口、地標、路段、行政區、縣市、無）怎麼對到三層，
   寫進 `evaluation.md`「SC-002」（例：09-21 [1] 的地標算路段）。依據的原句逐篇從 `data/bodies.json` 挑，存本機 `research/2026-11-08-news-body-enrichment/data/reference-quotes.json`
   （gitignored；新聞原文的句子不進 repo，同 T008）。挑原句、判 `event` 是判斷，不是轉錄，自成要審的 Unit 5a，排在 T018～T021 之前；審過之後定位的 executor 只讀它、不改它（已定 2026-12-05）
-- [ ] T018 [P] [US2] [FR-005] 先寫會紅的測試：`locate()` 用字面值的句子——「A 與 B 路口」「A、B 路口」「A/B 交岔路口」「A 和 B 口」判路口，`roads` 照字面（「八德、復興路口」是 `['八德','復興路']`，不展開共用的字尾，已定 2026-12-05）；一條路名加門牌、里程或「路段」判路段；台／臺、段的中文數字正規化；一篇寫兩件分不開時 `multiple_events`；沒有地點時 `no_location_in_text`；在 `tests/unit/test_accident_site.py`
-- [ ] T019 [US2] [FR-005] 在 `src/accident_site.py` 實作 `locate()`（data-model.md「地點」）
-- [ ] T020 [US2] [FR-006, FR-007, FR-013] 先寫會紅的測試：`scripts/measure_accident_site.py` 的抓原文與退回——資料庫只有標題時照樣抓原文、抓得到就從內文定位；GN 解碼失敗、HTTP 失敗、例外各印出 `contracts/measure-cli.md` 那一行並退回標題＋摘要；
+- [-] T018 [P] [US2] [FR-005] 先寫會紅的測試：`locate()` 用字面值的句子——「A 與 B 路口」「A、B 路口」「A/B 交岔路口」「A 和 B 口」判路口，`roads` 照字面（「八德、復興路口」是 `['八德','復興路']`，不展開共用的字尾，已定 2026-12-05）；一條路名加門牌、里程或「路段」判路段；台／臺、段的中文數字正規化；一篇寫兩件分不開時 `multiple_events`；沒有地點時 `no_location_in_text`；在 `tests/unit/test_accident_site.py`
+- [-] T019 [US2] [FR-005] 在 `src/accident_site.py` 實作 `locate()`（data-model.md「地點」）
+- [-] T020 [US2] [FR-006, FR-007, FR-013] 先寫會紅的測試：`scripts/measure_accident_site.py` 的抓原文與退回——資料庫只有標題時照樣抓原文、抓得到就從內文定位；GN 解碼失敗、HTTP 失敗、例外各印出 `contracts/measure-cli.md` 那一行並退回標題＋摘要；
   資料庫只有標題、原文也抓不到時印定位不到、原因 `title_only`；快取照契約的鍵命中就不解碼、不重抓；`--reference` 只量列出的篇、用報告 id＋`[i]` 對（兩份報告的同一個 `[i]` 不混），對照表（一致、定錯、漏定；`agree` 照 `contracts/measure-cli.md`：路名比集合、不看順序，層級對、路名錯算定錯）；
   `--reports` 逐篇定位、不判事故；最後一行摘要的定位那一半（比對那一半由 T028 鎖）。[FR-013] 照 `tests/unit/test_replay_report_review.py:195-199` 的寫法：整次執行沒有寫入、讀的表只有 `hot_topic_reports` 與 `articles`、沒有呼叫 Gemini。
   [FR-007] 靜態測試：正式管線的模組（`weekly-traffic.yml` 跑的 `main.py`、`scripts/traffic_weekly_analysis.py`，與 `src/` 的分析與儲存模組 `src/analyzer.py`、`src/storage.py`、`src/pipeline/`）都不 import `accident_site`。
   在 `tests/unit/test_measure_accident_site.py`（`requests` 與資料庫讀取換成假的邊界）
-- [ ] T021 [US2] [FR-005, FR-006] 實作 `scripts/measure_accident_site.py` 的定位部分（`--reports`、`--reference`、`--cache`、`--out`），抓原文沿用 `src/gn_resolver.py` 的解碼與 `_HEADERS`、每篇間隔 1 秒（research R4）
+- [-] T021 [US2] [FR-005, FR-006] 實作 `scripts/measure_accident_site.py` 的定位部分（`--reports`、`--reference`、`--cache`、`--out`），抓原文沿用 `src/gn_resolver.py` 的解碼與 `_HEADERS`、每篇間隔 1 秒（research R4）
 - [ ] T022 [US2] [SC-002] 驗證型：先把 `research/2026-11-08-news-body-enrichment/raw/html/` 的 21 篇（`<週>_<i>_.html`，照 `data/replay/*.json` 的 `sources` 順序對到 `link`）照 `contracts/measure-cli.md` 的快取鍵放進快取，
   再跑參考集，把逐篇的一致、定錯、漏定與原因寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-002」，寫明爬到第幾階；另用空的快取目錄重抓一次，重抓失敗的篇與原因另列一段，不算進 Gate 與階梯（已定 2026-12-05）
 
