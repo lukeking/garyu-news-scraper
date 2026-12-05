@@ -38,9 +38,10 @@ A 軸（工程還是人因）因此多半落在 [工程資料未載]。2026-11-0
   `--reference` 只量它列出的篇，篇用報告 id＋`[i]` 對，不只用 `[i]`；`--reports` 逐篇定位，不判一篇是不是事故。摘要行在 `--reference` 時數相異 `event` 的件數與篇數，
   `--reports` 時只數篇數（`contracts/measure-cli.md`）。
 - Q: 11-08 判讀時抓的原文現在可能抓不到，SC-002 量的是什麼？ → A: 量定位規則對 11-08 同一份頁面的結果（已定 2026-12-05）。T022 先把
-  `research/2026-11-08-news-body-enrichment/raw/html/` 的頁面照快取鍵放進快取再量；現在重抓失敗的篇另外記，不算進 Gate。快取鍵見 `contracts/measure-cli.md`。
+  `research/2026-11-08-news-body-enrichment/raw/html/` 的頁面照快取鍵放進快取再量；Gate 與各階都照這一次算，現在重抓失敗的篇另外記，不算進 Gate 與階梯。快取鍵見 `contracts/measure-cli.md`。
 - Q: 參考集依據的原句放哪裡？ → A: 留本機（已定 2026-12-05），同 T008：新聞原文的句子不進 repo。repo 的 JSON 只放報告 id、`[i]`、連結、層級、路名、`event`；
-  原句在 `research/2026-11-08-news-body-enrichment/data/reference-quotes.json`（gitignored）。T017 要挑原句、判 `event`，是判斷，不是轉錄；放進要審的 unit 是提案（2026-12-05）。
+  原句在 `research/2026-11-08-news-body-enrichment/data/reference-quotes.json`（gitignored）。T017 要挑原句、判 `event`，是判斷，不是轉錄：自成一個要審的 unit，排在定位實作（T018～T021）之前；
+  審過之後，定位的 executor 只讀它、不改它（已定 2026-12-05）。
 - Q: 資料庫只有標題的文章怎麼定位？ → A: 先抓原文，抓得到就從內文定位（已定 2026-12-05）；資料庫只有標題、原文也抓不到，才是定位不到、原因是只有標題。
   依據：參考集 21 篇裡 10 篇資料庫只有標題，11-08 都是抓原文定到的。
 - Q: 新聞沒寫比對要用的某一項（例：車種、死傷）時，比對結果算哪一種？ → A: 維持四種結果，算對不上（已定 2026-12-05）；SC-003 的對不上拆成「有欄位不符」與「只有欄位未知」兩個數。
