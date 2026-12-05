@@ -24,6 +24,12 @@ SIX_CLASS_LINE = ("交織度分布：[工程主導] __篇 ／ [雙因交織] __�
                   " ／ [工程資料未載] __篇 ／ [非事故] __篇")
 SIX_CLASSES = ("[工程主導]", "[雙因交織]", "[人因主導]", "[工程未見放大]", "[工程資料未載]", "[非事故]")
 HUMAN_FACTOR_LINE = "- [人因主導]：有直接證據顯示個體行為是充分條件，但必須追問：「此行為為何在台灣路網允許普遍化？」"
+PROTECTIVE_LINE = ("來源寫到的保護性條件（例如速限 30 以下、實體分隔、照明開啟）不能當放大機制；來源沒寫它在哪裡中斷或終止，"
+                   "也不得自行推出它在路口中斷、再拿中斷當放大機制。來源寫到的工程條件都是保護性的，就是說不出放大機制，"
+                   "照下面第 2 步判定：有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程未見放大]。")
+DECISION_STEPS = ("1. 歸 [工程主導] 或 [雙因交織] 時，須寫出來源寫到的哪一個工程條件、怎麼放大這件事的人因動作；"
+                  "車種間質量落差這類每件混合車種事故都有的條件，不能單獨當放大機制。",
+                  "2. 說不出放大機制時：有直接證據顯示個體行為是充分條件，歸 [人因主導]；否則歸 [工程未見放大]。")
 REAL_B = "台中市自下月起在三處路口啟用科技執法設備，取締闖紅燈與未禮讓行人。" + "市府表示將視成效逐步擴大到其他路口。" * 30
 REAL_D = "立法委員在交通委員會質詢交通部，要求說明行人路權改善計畫的進度與經費來源。"
 REAL_E = "某縣市道安會報討論校園周邊人行道改善，決議下個月由工務局提出具體工程規劃與預算需求。"
@@ -357,12 +363,65 @@ def test_hot_template_no_road_data_beats_human_factor():
     assert "即使有個體行為的直接證據" in no_data and "不歸入 [人因主導]" in no_data
 
 
+def test_hot_template_decision_rule_only_stated_conditions():
+    """判定規則先限定只用來源寫到的條件，有部分工程資料時也一樣，不從事故的經過或結果推設施狀態（021 FR-001，research R1 第 1 處）。"""
+    axis_a = _between(HOT_TOPIC_PROMPT_TEMPLATE, "▌ A", "▌ B")
+    rule = _between(axis_a, "- [非事故]：", "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：")
+    assert "只評估來源寫到的道路條件" in rule
+    lines = rule.splitlines()
+    line = next(x for x in lines if x.startswith("只評估來源寫到的道路條件"))
+    for phrase in ("有部分工程資料時也一樣", "放大機制、工程變數與對照標準都只用來源寫到的條件",
+                   "「沒有某種設施」「沒做某種工程」不能當放大機制", "不得用「未落實」「缺乏」「未設置」斷言",
+                   "不得從事故的經過或結果推出來源沒寫的設施狀態", "（例如車撞進待轉區，就寫成待轉區沒有防護、是開放空間）"):
+        assert phrase in line
+    assert lines.index(line) < lines.index("來源寫到這件事的工程條件時，依序判定：")
+    assert axis_a.count("只評估來源寫到的道路條件") == 1
+    assert axis_a.count("不得用「未落實」「缺乏」「未設置」斷言") == 1
+
+
+def test_hot_template_facility_name_only_is_not_engineering_data():
+    """來源只寫到設施名稱、沒寫它的幾何、狀態或配置時，不算寫到工程條件、不進依序判定（021 FR-002，research R1 第 2 處）。"""
+    axis_a = _between(HOT_TOPIC_PROMPT_TEMPLATE, "▌ A", "▌ B")
+    assert axis_a.count("來源只寫到設施的名稱") == 1
+    rule = _between(axis_a, "- [非事故]：", "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：")
+    lines = rule.splitlines()
+    line = next(x for x in lines if x.startswith("來源只寫到設施的名稱"))
+    for phrase in ("（例如「機車待轉區」）", "沒寫它的幾何、狀態或配置時，不算寫到工程條件", "不進下面的依序判定", "不得自行補寫它的幾何、狀態或配置",
+                   "有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程資料未載]",
+                   "這跟來源完全沒寫道路條件不同，那種即使有個體行為的直接證據也歸 [工程資料未載]"):
+        assert phrase in line
+    first = next(x for x in lines if x.startswith("只評估來源寫到的道路條件"))
+    assert lines.index(first) < lines.index(line) < lines.index("來源寫到這件事的工程條件時，依序判定：")
+
+
+def test_hot_template_protective_conditions_not_amplifying():
+    """保護性條件不當放大機制，不自行推出它在路口中斷；工程條件全是保護性的照第 2 步判定（021 FR-003，research R1 第 3 處）。"""
+    axis_a = _between(HOT_TOPIC_PROMPT_TEMPLATE, "▌ A", "▌ B")
+    assert axis_a.count("來源寫到的保護性條件") == 1
+    rule = _between(axis_a, "- [非事故]：", "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：")
+    lines = rule.splitlines()
+    line = next(x for x in lines if x.startswith("來源寫到的保護性條件"))
+    for phrase in ("（例如速限 30 以下、實體分隔、照明開啟）不能當放大機制",
+                   "來源沒寫它在哪裡中斷或終止，也不得自行推出它在路口中斷、再拿中斷當放大機制",
+                   "來源寫到的工程條件都是保護性的，就是說不出放大機制，照下面第 2 步判定",
+                   "有直接證據顯示個體行為是充分條件時歸 [人因主導]，否則歸 [工程未見放大]"):
+        assert phrase in line
+    facility = next(x for x in lines if x.startswith("來源只寫到設施的名稱"))
+    decision = lines.index("來源寫到這件事的工程條件時，依序判定：")
+    assert lines.index(facility) < lines.index(line) < decision
+    assert decision - lines.index(line) == 1
+    assert line == PROTECTIVE_LINE
+    assert lines[decision + 1:decision + 3] == list(DECISION_STEPS)
+
+
 def test_hot_template_engineering_standards_only_on_stated_conditions():
-    """「評估工程缺陷必須對照具體標準」那一段限定只評估來源寫到的道路條件（FR-005b）。"""
+    """「只評估來源寫到的道路條件」從對照標準那一段搬到判定規則，也涵蓋對照標準（021 FR-001，research R1 第 1 處）。"""
     axis_a = _between(HOT_TOPIC_PROMPT_TEMPLATE, "▌ A", "▌ B")
     block = _between(axis_a, "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：", "引用外國原則時的轉譯紀律")
-    assert "只評估來源寫到的道路條件" in block
-    assert "不得用「未落實」「缺乏」「未設置」斷言" in block
+    assert "只評估來源寫到的道路條件" not in block
+    rule = _between(axis_a, "- [非事故]：", "評估工程缺陷必須對照具體標準（禁止空洞泛稱「設計不良」）：")
+    line = next(x for x in rule.splitlines() if x.startswith("只評估來源寫到的道路條件"))
+    assert "放大機制、工程變數與對照標準都只用來源寫到的條件" in line
 
 
 def test_hot_template_interweave_note_has_exit():

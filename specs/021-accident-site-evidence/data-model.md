@@ -1,0 +1,72 @@
+# Data Model: 事故現場的證據（spec 021）
+
+都是量測工具在記憶體與輸出檔裡的形狀，不新增資料表（FR-013）。欄位名是輸出 JSON 的鍵。
+
+## 事故（accident）
+
+三軸報告裡的一件交通事故；可能對到好幾篇新聞（例 09-28 的 [1][2]）。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `report_id` | int | `hot_topic_reports.id` |
+| `article_ids` | list[int] | 報告裡的 `[i]`，1 起算 |
+| `links` | list[str] | 對應的文章連結 |
+| `date` | str \| null | 事故日期 `YYYY-MM-DD`；推不出是 null |
+| `time` | str \| null | `HH:MM`，或時段（「傍晚」「深夜」）；沒寫是 null |
+| `vehicles` | list[str] | 新聞寫到的車種詞（原詞） |
+| `deaths`、`injuries` | int \| null | 沒寫是 null |
+| `location` | 地點 | 見下 |
+
+規則：一篇寫到不只一件事故、分不開時，`location.level` 是 `none`，原因 `multiple_events`。
+
+## 地點（location）
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `level` | `intersection` \| `segment` \| `none` | 路口、路段、定位不到 |
+| `city`、`district` | str \| null | 取不到就 null，不猜 |
+| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯） |
+| `quote` | str \| null | 依據的原句 |
+| `source` | `body` \| `title_summary` | 用的是內文，還是退回標題＋摘要 |
+| `reason` | str \| null | 退回或定位不到的原因：`title_only`、`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`no_location_in_text`、`multiple_events` |
+
+## 警方紀錄（police_event）
+
+警政署逐案資料裡的一件事故，由每個當事者一列併成（鍵：發生日期＋發生時間＋發生地點）。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `dataset` | `a1_realtime` \| `a2_monthly` \| `yearly` | 12818、13139、177136 |
+| `period` | str | 那一份資料的期別（年、年月） |
+| `date`、`time` | str | 發生日期、發生時間 |
+| `place` | str | 發生地點原文（路口寫法「A / B」、路段門牌） |
+| `lat`、`lon` | float | WGS84 |
+| `fields` | dict[str, str] | A 軸用得到的現場欄位原值（道路型態、事故位置、號誌種類與動作、速限、分向設施、分道設施、路面、視距、光線） |
+| `parties` | list[{`kind`, `action`, `cause`}] | 每個當事者的車種、行動狀態、個別肇因 |
+| `main_cause` | str | 主要肇因研判 |
+| `deaths`、`injuries` | int | 死亡、受傷人數 |
+
+驗證：讀檔時缺任何一個要用的欄位就拒讀那一份，錯誤寫出缺了哪一欄（FR-012）。
+
+## 比對結果（match）
+
+一件事故對一份資料。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `dataset` | 同上 | |
+| `status` | `matched` \| `mismatched` \| `multiple` \| `no_record` | 對上、對不上、找到多件、尚無紀錄 |
+| `checks` | dict[`date`\|`road`\|`vehicle`\|`casualty`, `ok`\|`differs`\|`unknown`] | 逐項的結果 |
+| `candidates` | int | 日期與路名縮小之後的候選件數 |
+| `event` | 警方紀錄 \| null | 只有 `matched` 有 |
+
+狀態怎麼來：
+
+- 日期晚於這份資料最新的一期 → `no_record`。
+- 日期與路名縮小之後 0 件 → `mismatched`，`checks` 寫出是日期還是路名沒有。
+- 1 件，四項都 `ok` → `matched`；有 `differs` 或 `unknown` → `mismatched`（`unknown` 不能當相符，Gate 是不接錯）。
+- 2 件以上 → `multiple`，不接。
+
+## 量測紀錄（measurement）
+
+`scripts/measure_accident_site.py` 每次執行寫一份 JSON 加一份 `.md`，形狀見 `contracts/measure-cli.md`。`evaluation.md` 只摘數字與逐件判讀，原始輸出不進 repo。
