@@ -13,11 +13,13 @@ _B = re.compile(rf"((?:(?![與及、/岔叉路街的在於到])[{_CJK}]){{2,4}}?
 _ROAD_END = re.compile(rf"{_SUFFIX}{_TAIL}$")
 _CHUNK_END = re.compile(rf"[{_CJK}0-9]*$")
 _EDGE = re.compile(r"[0-9]+[日時分點許]*|[區鄉鎮縣]")
-_CUT_WORDS = re.compile(r"昨天|今天|前天|當天|當時|今日|昨日|今晚|昨晚|當晚|上午|下午|中午|晚間|凌晨|清晨|傍晚|深夜|"
-                        r"經過|通過|路過|行經|途經|位於|前往|行駛|駛入|進入|轉入|左轉|右轉|直行")
+_CUT_WORDS = re.compile(r"昨天|今天|前天|當天|今日|昨日|今晚|昨晚|當晚|上午|下午|中午|晚間|凌晨|清晨|傍晚|深夜|"
+                        r"經過|通過|路過|行經|途經|前往|行駛|駛入|進入|轉入|左轉|右轉|直行")
 # 單字的介詞與動詞也可能是路名的第一個字（沿海路、經國路、行善路）：只當候選的切點，切出不只一個合格的路名就不定位
-_CUT_CHARS = set("在於經沿往至到從由近位向的之時許分日指稱為是入轉行")
+_CUT_CHARS = set("在於經沿往至到從由近向的時許分日指稱為是入轉行")
 _NOT_IN_NAME = set("該此這那其個騎男女警名輛在於的")
+# 不論左邊界是什麼，邊界到路尾之間要剛好是路名的形狀：兩個字，後面只能接方位與數字（民族一、中山北、文心南五）
+_SHAPE = re.compile(rf"[{_CJK}]{{2}}[東西南北]?[一二三四五六七八九十]*")
 _HOUSE_NUMBER = re.compile(r"[0-9]+(?:之[0-9]+)?號(?!誌)")
 _MILEAGE = re.compile(r"(國道[0-9一二三四五六七八九十]+號|台[0-9]+[甲乙丙]?線|[縣鄉]道[0-9]+(?:之[0-9]+)?[線號]?)"
                       r"[^0-9，,。！？；;\n]{0,12}?[0-9]+(?:\.[0-9]+)?(?:公里|[kK])")
@@ -83,7 +85,8 @@ def _name(head: str, bare: bool):
     cuts = [start] if admin else [start] + [start + k + 1 for k, c in enumerate(head[start:]) if c in _CUT_CHARS]
     # 緊接標點、前面沒有任何邊界時，四個字多半是動詞加路名（「指九如二路」），只信三個字以內
     valid = [c for c in cuts if 2 <= len(head) - c <= (4 if c > 0 else 3) and not _NOT_IN_NAME & set(head[c:])]
-    if len(valid) != 1:
+    # 多出形狀以外的字＝規則不認得的左邊文字（「晚上」「指出」的「出」），定位不到，不把它吃進路名
+    if len(valid) != 1 or not _SHAPE.fullmatch(head[valid[0]:]):
         return None
     return head[valid[0]:], head[:valid[0]]
 

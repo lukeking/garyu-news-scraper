@@ -125,8 +125,65 @@ def test_four_characters_right_after_punctuation_are_not_trusted_as_a_road_name(
     assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text")
 
 
-def test_three_characters_right_after_punctuation_are_a_road_name():
-    assert roads("羅斯福路與新生南路口發生車禍。") == ["羅斯福路", "新生南路"]
+@pytest.mark.parametrize("text, want", [
+    ("民族一路與民生路口發生車禍。", ["民族一路", "民生路"]),
+    ("中山北路與民生路口發生車禍。", ["中山北路", "民生路"]),
+])
+def test_three_characters_right_after_punctuation_in_a_road_name_shape(text, want):
+    assert roads(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "羅斯福路與新生南路口發生車禍。",
+    "事故原因待查，但中山路與民生路口的號誌正常。",
+])
+def test_three_characters_after_punctuation_outside_the_shape_are_not_trusted(text):
+    loc = locate(text)
+    assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text")
+
+
+# ── f6ed5b0-1：規則不認得的左邊文字只能讓它定位不到，不能讓路名變長 ──────────
+
+def no_wrong_road(text, level, want):
+    loc = locate(text)
+    assert loc["level"] == "none" or (loc["level"], loc["roads"]) == (level, want), loc
+
+
+@pytest.mark.parametrize("text", [
+    "今天晚上中山路與民生路口發生車禍。",
+    "昨天早上中山路與民生路口發生車禍。",
+    "警方指出中山路與民生路口發生車禍。",
+    "夜間中山路與民生路口發生車禍。",
+    "昨天夜間中山路與民生路口發生車禍。",
+    "早晨中山路與民生路口發生車禍。",
+    "昨天早晨中山路與民生路口發生車禍。",
+    "日前中山路與民生路口發生車禍。",
+    "下午3時多中山路與民生路口發生車禍。",
+    "周日晚上中山路與民生路口發生車禍。",
+    "日間中山路與民生路口發生車禍。",
+    "警方指出中山北路與民生路口發生車禍。",
+    "今天晚上民族一路與民生路口發生車禍。",
+    "高雄市苓雅區晚上中山路與民生路口發生車禍。",
+    "台南市日前中山路與民生路口發生車禍。",
+    "新北市三重區但中山北路與民生路口的號誌正常。",
+    "今天晚上東南路與民生路口發生車禍。",
+])
+def test_unrecognised_left_context_never_lengthens_the_intersection_road(text):
+    road = next(r for r in ("中山路", "中山北路", "民族一路", "東南路") if r in text)
+    no_wrong_road(text, "intersection", [road, "民生路"])
+
+
+def test_unrecognised_left_context_never_lengthens_the_segment_road():
+    no_wrong_road("昨天晚上中山路100號前發生車禍。", "segment", ["中山路"])
+
+
+@pytest.mark.parametrize("text", [
+    "昨天晚上，中山路與民生路口發生車禍。",
+    "昨晚中山路與民生路口發生車禍。",
+    "中山路與民生路口發生車禍。",
+])
+def test_recognised_left_context_still_locates(text):
+    assert roads(text) == ["中山路", "民生路"]
 
 
 def test_four_characters_after_an_admin_unit_are_a_road_name():
@@ -152,9 +209,129 @@ def test_a_demonstrative_after_the_connector_is_not_a_road():
     assert (loc["level"], loc["reason"]) == ("none", "no_location_in_text")
 
 
-def test_jiaocha_is_not_swallowed_into_a_road_name():
-    loc = locate("中山路/民生交岔路口發生車禍。")
+@pytest.mark.parametrize("crossing", ["岔", "叉"])
+def test_the_crossing_word_is_not_swallowed_into_a_road_name(crossing):
+    loc = locate(f"中山路/民生交{crossing}路口發生車禍。")
     assert loc["level"] == "none"
+
+
+# ── f6ed5b0-2：集合的每個成員各有一句，拿掉它那一句就變 ─────────────────
+
+def located_as(text):
+    loc = locate(text)
+    return loc["level"], loc["roads"]
+
+
+AT = ("intersection", ["中山路", "民生路"])
+NONE = ("none", [])
+
+
+@pytest.mark.parametrize("text, want", [
+    pytest.param("一名騎士在中山路與民生路口被撞。", AT, id="在"),
+    pytest.param("事故發生於中山路與民生路口。", AT, id="於"),
+    pytest.param("機車經中山路與民生路口時被撞。", AT, id="經"),
+    pytest.param("機車沿中山路100號前的慢車道行駛時摔車。", ("segment", ["中山路"]), id="沿"),
+    pytest.param("機車往中山路與民生路口方向駛去時被撞。", AT, id="往"),
+    pytest.param("騎士騎車至中山路與民生路口時被撞。", AT, id="至"),
+    pytest.param("騎士騎車到中山路與民生路口時被撞。", AT, id="到"),
+    pytest.param("轎車從中山路與民生路口右轉時撞上機車。", AT, id="從"),
+    pytest.param("轎車由中山路與民生路口左轉時撞上機車。", AT, id="由"),
+    pytest.param("事故地點靠近中山路與民生路口。", AT, id="近"),
+    pytest.param("機車向中山路與民生路口駛去時被撞。", AT, id="向"),
+    pytest.param("事發在學校附近的中山路與民生路口。", AT, id="的"),
+    pytest.param("事發時中山路與民生路口的號誌正常運作。", AT, id="時"),
+    pytest.param("晚間九點許中山路與民生路口發生車禍。", AT, id="許"),
+    pytest.param("晚間九點四十分中山路與民生路口發生車禍。", AT, id="分"),
+    pytest.param("週日中山路與民生路口發生車禍。", AT, id="日"),
+    pytest.param("警方接獲報案，指民族一路與民生路口有車禍。", ("intersection", ["民族一路", "民生路"]), id="指"),
+    pytest.param("警方稱中山路與民生路口的號誌正常。", AT, id="稱"),
+    pytest.param("事故地點為中山路與民生路口。", AT, id="為"),
+    pytest.param("事故地點是中山路與民生路口。", AT, id="是"),
+    pytest.param("機車切入中山路與民生路口時被撞。", AT, id="入"),
+    pytest.param("機車迴轉中山路與民生路口時被撞。", AT, id="轉"),
+    pytest.param("車輛通行中山路與民生路口時擦撞。", AT, id="行"),
+])
+def test_each_cut_character_has_a_sentence_of_its_own(text, want):
+    assert located_as(text) == want
+
+
+@pytest.mark.parametrize("word", ["昨天", "今天", "前天", "當天", "今晚", "昨晚", "當晚", "上午", "下午", "中午",
+                                  "晚間", "凌晨", "清晨", "傍晚", "深夜"])
+def test_each_time_word_has_a_sentence_of_its_own(word):
+    assert located_as(f"{word}中山路與民生路口發生車禍。") == AT
+
+
+@pytest.mark.parametrize("word", ["經過", "通過", "路過", "行駛", "左轉", "右轉", "直行"])
+def test_each_verb_word_has_a_sentence_of_its_own(word):
+    assert located_as(f"機車{word}中山路與民生路口時被撞。") == AT
+
+
+@pytest.mark.parametrize("word", ["行經", "途經", "前往", "駛入", "進入", "轉入", "左轉", "右轉", "直行"])
+def test_a_verb_ending_in_a_cut_character_after_a_time_word_has_a_sentence_of_its_own(word):
+    assert located_as(f"騎士昨天{word}中山路與民生路口時被撞。") == AT
+
+
+@pytest.mark.parametrize("word", ["今日", "昨日"])
+def test_a_day_word_right_after_a_city_has_a_sentence_of_its_own(word):
+    assert located_as(f"台中市{word}中山路與民生路口發生車禍。") == AT
+
+
+@pytest.mark.parametrize("text", [
+    "事發當時中山路與民生路口的號誌正常運作。",
+    "事故地點位於中山路與民生路口。",
+])
+def test_a_word_whose_last_character_already_cuts_needs_no_entry_of_its_own(text):
+    assert located_as(text) == AT
+
+
+@pytest.mark.parametrize("text, want", [
+    pytest.param("中山路與該處路口的號誌已修復。", NONE, id="該"),
+    pytest.param("中山路與此一路口的號誌已修復。", NONE, id="此"),
+    pytest.param("中山路與這處路口的號誌已修復。", NONE, id="這"),
+    pytest.param("中山路與那處路口的號誌已修復。", NONE, id="那"),
+    pytest.param("中山路與其他路口相比，車流量較大。", NONE, id="其"),
+    pytest.param("警方在中山路與各個路口加強取締。", NONE, id="個"),
+    pytest.param("騎士昨天騎經中山路與民生路口時被撞。", AT, id="騎"),
+    pytest.param("騎士昨天在中山路與民生路口被撞。", AT, id="在"),
+    pytest.param("一名騎士昨日於中山路與民生路口被撞。", AT, id="於"),
+    pytest.param("當晚的中山路與民生路口車流很多。", AT, id="的"),
+    pytest.param("中山路與男子路口的事故仍在調查。", NONE, id="男"),
+    pytest.param("中山路與女子路口的事故仍在調查。", NONE, id="女"),
+    pytest.param("中山路與警方路口的事故仍在調查。", NONE, id="警"),
+    pytest.param("中山路與知名路口的事故仍在調查。", NONE, id="名"),
+    pytest.param("中山路與一輛路口的事故仍在調查。", NONE, id="輛"),
+])
+def test_each_character_kept_out_of_a_name_has_a_sentence_of_its_own(text, want):
+    assert located_as(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "一名男子騎機車在中山路與民生路口被撞。",
+    "女騎士行經中山路與民生路口時被撞。",
+    "員警在中山路與民生路口攔下一輛機車。",
+])
+def test_a_subject_before_the_road_does_not_get_in_the_way(text):
+    assert located_as(text) == AT
+
+
+def test_the_written_and_is_a_connector():
+    assert located_as("中山路及民生路口發生車禍。") == AT
+
+
+@pytest.mark.parametrize("end", ["交叉路口", "交岔口", "交叉口"])
+def test_each_crossing_word_ends_an_intersection(end):
+    assert located_as(f"文化路與民生路{end}昨天發生車禍。") == ("intersection", ["文化路", "民生路"])
+
+
+@pytest.mark.parametrize("road", ["忠孝東", "中華西", "建國南", "中山北"])
+def test_each_direction_fits_the_road_name_shape(road):
+    assert located_as(f"機車在{road}路與民生路口被撞。") == ("intersection", [f"{road}路", "民生路"])
+
+
+@pytest.mark.parametrize("road", ["民族一", "九如二", "七賢三", "中華四", "中華五", "崇德六", "崇德七", "崇德八", "崇德九",
+                                  "崇德十"])
+def test_each_numeral_fits_the_road_name_shape(road):
+    assert located_as(f"機車在{road}路與民生路口被撞。") == ("intersection", [f"{road}路", "民生路"])
 
 
 # ── 正規化：台／臺、段的中文數字 ──────────────────────────────
