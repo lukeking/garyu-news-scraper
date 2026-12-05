@@ -120,12 +120,13 @@ def db(*articles, rid=RID, topic=TOPIC, extra_reports=(), extra_articles=()):
 
 @pytest.fixture(autouse=True)
 def net(monkeypatch):
-    state = SimpleNamespace(gn={}, pages={}, decodes=[], gets=[], posts=[], header_ok=[], sleeps=[])
+    state = SimpleNamespace(gn={}, pages={}, decodes=[], gets=[], posts=[], header_ok=[], timeouts=[], sleeps=[])
 
     class Session:
         def get(self, url, headers=None, timeout=None):
             state.gets.append(url)
             state.header_ok.append(headers == _HEADERS)
+            state.timeouts.append(timeout)
             r = state.pages.get(url, requests.ConnectionError("測試沒準備這個網址"))
             if isinstance(r, Exception):
                 raise r
@@ -207,7 +208,7 @@ def test_title_only_article_still_fetches_the_body_and_locates_from_it(monkeypat
     loc = located(tmp_path)
     assert (loc["level"], loc["roads"], loc["source"], loc["reason"]) == (
         "intersection", ["光華二路", "建國街"], "body", None)
-    assert loc["quote"] == AT_CROSSING
+    assert (loc["quote"], loc["fallback_reason"]) == (AT_CROSSING, None)
     assert (net.decodes, net.gets) == ([GN], [GN_URL])
     assert not [x for x in lines(capsys) if x.startswith("定位：")]
 
@@ -233,10 +234,12 @@ def test_a_direct_link_is_fetched_without_gn_decoding(monkeypatch, tmp_path, net
 def test_fetch_failure_prints_the_reason_and_falls_back_to_title_and_summary(monkeypatch, tmp_path, net, capsys, setup, reason):
     setup(net)
     assert reports(monkeypatch, db(art(GN, "轎車失控撞樹", SUMMARY_AT_CROSSING)), tmp_path) == 0
-    assert f"定位：{RID} [1] 退回標題＋摘要：{reason}" in lines(capsys)
+    out = lines(capsys)
+    assert f"定位：{RID} [1] 退回標題＋摘要：{reason}" in out
+    assert not [x for x in out if x.startswith(f"定位：{RID} [1] 定位不到")]
     loc = located(tmp_path)
-    assert (loc["level"], loc["roads"], loc["source"], loc["reason"]) == (
-        "intersection", ["中正路", "成功街"], "title_summary", reason)
+    assert (loc["level"], loc["roads"], loc["source"], loc["reason"], loc["fallback_reason"]) == (
+        "intersection", ["中正路", "成功街"], "title_summary", None, reason)
     assert loc["quote"] == SUMMARY_AT_CROSSING
 
 
@@ -247,13 +250,17 @@ def test_fallback_strips_html_tags_from_the_summary(monkeypatch, tmp_path, net):
     assert located(tmp_path)["roads"] == ["中正路", "成功街"]
 
 
-def test_fallback_without_a_place_prints_unlocated_with_the_fetch_reason(monkeypatch, tmp_path, net, capsys):
+@pytest.mark.parametrize("summary, reason", [(SUMMARY_NOWHERE, "no_location_in_text"), (TWO_CROSSINGS, "multiple_events")])
+def test_fallback_without_a_place_prints_the_locating_cause_and_keeps_the_fetch_reason(
+        monkeypatch, tmp_path, net, capsys, summary, reason):
     net.pages[THIRD] = resp(status=404)
-    assert reports(monkeypatch, db(NO_PLACE_SUMMARY), tmp_path) == 0
+    assert reports(monkeypatch, db(art(THIRD, "男子騎車路口遭撞", summary)), tmp_path) == 0
     out = lines(capsys)
     assert f"定位：{RID} [1] 退回標題＋摘要：http_404" in out
-    assert f"定位：{RID} [1] 定位不到：http_404" in out
-    assert (located(tmp_path)["level"], located(tmp_path)["source"]) == ("none", "title_summary")
+    assert f"定位：{RID} [1] 定位不到：{reason}" in out
+    assert f"定位：{RID} [1] 定位不到：http_404" not in out
+    loc = located(tmp_path)
+    assert (loc["level"], loc["source"], loc["reason"], loc["fallback_reason"]) == ("none", "title_summary", reason, "http_404")
 
 
 def test_title_only_and_no_body_is_unlocated_title_only_without_guessing_from_the_title(monkeypatch, tmp_path, net, capsys):
@@ -263,7 +270,7 @@ def test_title_only_and_no_body_is_unlocated_title_only_without_guessing_from_th
     assert f"定位：{RID} [1] 退回標題＋摘要：gn_decode_failed" in out
     assert f"定位：{RID} [1] 定位不到：title_only" in out
     assert located(tmp_path) == {"level": "none", "city": None, "district": None, "roads": [], "quote": None,
-                                 "source": "title_summary", "reason": "title_only"}
+                                 "source": "title_summary", "reason": "title_only", "fallback_reason": "gn_decode_failed"}
 
 
 @pytest.mark.parametrize("body, reason", [(NOWHERE, "no_location_in_text"), (TWO_CROSSINGS, "multiple_events")])
@@ -272,7 +279,7 @@ def test_body_without_one_place_prints_unlocated(monkeypatch, tmp_path, net, cap
     assert reports(monkeypatch, db(WITH_SUMMARY), tmp_path) == 0
     assert f"定位：{RID} [1] 定位不到：{reason}" in lines(capsys)
     loc = located(tmp_path)
-    assert (loc["level"], loc["source"], loc["reason"]) == ("none", "body", reason)
+    assert (loc["level"], loc["source"], loc["reason"], loc["fallback_reason"]) == ("none", "body", reason, None)
 
 
 # ── 內文：<p> 段落 15 字以上 ─────────────────────────────────
@@ -342,6 +349,12 @@ def test_pages_are_fetched_with_the_gn_resolver_headers(monkeypatch, tmp_path, n
     assert net.header_ok == [True]
 
 
+def test_pages_are_fetched_with_a_timeout(monkeypatch, tmp_path, net):
+    net.pages[DIRECT] = resp(page(AT_CROSSING))
+    assert reports(monkeypatch, db(WITH_SUMMARY), tmp_path) == 0
+    assert len(net.timeouts) == 1 and net.timeouts[0] is not None
+
+
 # ── --cache 不在 gitignored 的路徑底下就拒跑（T016） ─────────────────
 
 def test_cache_outside_a_gitignored_path_is_refused_before_anything_runs(monkeypatch, tmp_path, net, capsys, env_loads):
@@ -352,6 +365,19 @@ def test_cache_outside_a_gitignored_path_is_refused_before_anything_runs(monkeyp
     assert reports(monkeypatch, fake, tmp_path) == 1
     assert asked == [str(tmp_path / "cache")]
     assert "拒跑" in capsys.readouterr().err
+    assert (fake.selects, net.gets, env_loads) == ([], [], [])
+    assert not (tmp_path / "out").exists() and not (tmp_path / "cache").exists()
+
+
+def test_out_outside_a_gitignored_path_is_refused_before_anything_runs(monkeypatch, tmp_path, net, capsys, env_loads):
+    asked = []
+    monkeypatch.setattr(m, "is_gitignored", lambda path: asked.append(path) or path != str(tmp_path / "out"))
+    fake = db(WITH_SUMMARY)
+    net.pages[DIRECT] = resp(page(AT_CROSSING))
+    assert reports(monkeypatch, fake, tmp_path) == 1
+    assert asked == [str(tmp_path / "cache"), str(tmp_path / "out")]
+    err = capsys.readouterr().err
+    assert "--out" in err and "拒跑" in err and "原句" in err
     assert (fake.selects, net.gets, env_loads) == ([], [], [])
     assert not (tmp_path / "out").exists() and not (tmp_path / "cache").exists()
 
@@ -474,6 +500,12 @@ def test_agree_normalises_the_expected_roads():
     assert m.agree({"level": "intersection", "roads": ["文心路", "臺灣大道三段"]}, got) is True
 
 
+@pytest.mark.parametrize("expected, got", [(["中山路", "民生路"], ["中山路"]), (["中山路"], ["中山路", "民生路"])])
+def test_one_road_more_or_less_on_the_same_level_is_wrong(expected, got):
+    exp, loc = {"level": "intersection", "roads": expected}, {"level": "intersection", "roads": got}
+    assert (m.agree(exp, loc), m.verdict(exp, loc)) == (False, "wrong")
+
+
 def test_agree_when_both_sides_are_unlocated():
     assert m.agree({"level": "none", "roads": []}, {"level": "none", "roads": []}) is True
 
@@ -490,6 +522,41 @@ def test_articles_of_one_event_are_one_accident(monkeypatch, tmp_path, net, caps
     assert (acc["report_id"], acc["article_ids"], acc["event"], acc["links"]) == (RID, [2, 3], "e1", [DIRECT, THIRD])
     assert acc["location"]["roads"] == ["光華二路", "建國街"]
     assert lines(capsys)[-1].startswith("量測完成：事故 1 件、2 篇；路口 1、路段 0、定位不到 1；")
+
+
+def reference_with_a_digest_row(monkeypatch, tmp_path, net):
+    net.pages[DIRECT] = resp(page(AT_CROSSING))
+    net.pages[THIRD] = resp(page(ON_SEGMENT))
+    fake = db(WITH_SUMMARY, extra_articles=[NO_PLACE_SUMMARY],
+              extra_reports=[report_row("rep-digest", DIGEST, [THIRD], week="2026-10-05")])
+    rows = [ref_row(THIRD, "segment", ["中山路2段"], "e9", rid="rep-digest"),
+            ref_row(DIRECT, "intersection", ["光華二路", "建國街"], "e1")]
+    return reference(monkeypatch, fake, tmp_path, rows)
+
+
+def test_reference_prints_a_line_for_a_digest_report(monkeypatch, tmp_path, net, capsys):
+    assert reference_with_a_digest_row(monkeypatch, tmp_path, net) == 0
+    assert f"報告：2026-10-05「{DIGEST}」是彙整，不定位（只量三軸）" in lines(capsys)
+
+
+def test_reference_measures_none_of_a_digest_reports_rows(monkeypatch, tmp_path, net):
+    assert reference_with_a_digest_row(monkeypatch, tmp_path, net) == 0
+    data = output(tmp_path)
+    assert [(r["report_id"], r["event"]) for r in data["reference"]] == [(RID, "e1")]
+    assert [a["report_id"] for a in data["accidents"]] == [RID]
+    assert (net.gets, data["run"]["reports"]) == ([DIRECT], [RID])
+
+
+def test_one_event_across_two_reports_stops_the_run(monkeypatch, tmp_path, net, capsys):
+    other = art("https://news.example.com/b/1", "另一篇", SUMMARY_NOWHERE)
+    net.pages[DIRECT] = resp(page(AT_CROSSING))
+    net.pages[other["link"]] = resp(page(AT_CROSSING))
+    fake = db(WITH_SUMMARY, extra_articles=[other], extra_reports=[report_row("rep-hot-2", TOPIC, [other["link"]])])
+    rows = [ref_row(DIRECT, "intersection", ["光華二路", "建國街"], "e1"),
+            ref_row(other["link"], "intersection", ["光華二路", "建國街"], "e1", rid="rep-hot-2")]
+    assert reference(monkeypatch, fake, tmp_path, rows) == 1
+    assert "event e1 跨了不只一份報告" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
 
 
 def test_reference_link_that_is_not_the_reports_index_stops_the_run(monkeypatch, tmp_path, capsys):
@@ -523,9 +590,19 @@ def test_output_files_and_shape(monkeypatch, tmp_path, net, capsys):
     assert data["run"] == {"started_at": "2026-12-05T08:00:00+00:00", "reports": [RID], "police": {}}
     assert data["summary"]["match"] == {}
     assert set(data["accidents"][0]) == {"report_id", "article_ids", "event", "links", "location"}
+    assert set(data["accidents"][0]["location"]) == {
+        "level", "city", "district", "roads", "quote", "source", "reason", "fallback_reason"}
     out = lines(capsys)
     assert out[-2] == f"輸出：{stem}.json、{stem}.md"
     assert out[-1].startswith("量測完成：")
+
+
+def test_md_row_shows_the_locating_cause_and_the_fetch_reason(monkeypatch, tmp_path, net):
+    net.pages[THIRD] = resp(status=404)
+    assert reports(monkeypatch, db(NO_PLACE_SUMMARY), tmp_path) == 0
+    md = open(glob.glob(str(tmp_path / "out" / "*.md"))[0], encoding="utf-8").read()
+    assert "| 原因 | 退回原因 |" in md
+    assert "| no_location_in_text | http_404 |" in md
 
 
 def test_md_marks_each_reference_row(monkeypatch, tmp_path, net):
@@ -567,7 +644,10 @@ def test_loads_the_repo_env_file(monkeypatch, tmp_path, net, env_loads):
 
 # ── 正式管線不 import 定位模組（FR-007，靜態） ─────────────────────────
 
-PIPELINE_FILES = ["main.py", "src/main.py", "scripts/traffic_weekly_analysis.py", "src/analyzer.py", "src/storage.py"]
+def pipeline_files() -> list:
+    src = [p for p in glob.glob(os.path.join(_REPO, "src", "*.py")) if os.path.basename(p) != "accident_site.py"]
+    return sorted(src + glob.glob(os.path.join(_REPO, "src", "pipeline", "*.py"))) + [
+        os.path.join(_REPO, "main.py"), os.path.join(_REPO, "scripts", "traffic_weekly_analysis.py")]
 
 
 def mentions_accident_site(source: str) -> bool:
@@ -580,9 +660,14 @@ def test_the_pipeline_check_bites():
     assert not mentions_accident_site("from src import analyzer\n")
 
 
+def test_the_pipeline_list_covers_every_src_module_but_accident_site():
+    names = {os.path.relpath(p, _REPO) for p in pipeline_files()}
+    assert {"src/topic_scoring.py", "src/publisher.py", "src/filter.py", "src/main.py", "src/pipeline/traffic.py",
+            "main.py", "scripts/traffic_weekly_analysis.py"} <= names
+    assert "src/accident_site.py" not in names
+
+
 def test_the_production_pipeline_never_imports_accident_site():
-    pipeline = sorted(glob.glob(os.path.join(_REPO, "src", "pipeline", "*.py")))
-    assert pipeline
-    for path in [os.path.join(_REPO, f) for f in PIPELINE_FILES] + pipeline:
+    for path in pipeline_files():
         with open(path, encoding="utf-8") as f:
             assert not mentions_accident_site(f.read()), path

@@ -51,6 +51,10 @@ A 軸（工程還是人因）因此多半落在 [工程資料未載]。2026-11-0
 - Q: FR-007（內文不交給模型）怎麼斷言？ → A: 靜態測試（已定 2026-12-05）：正式管線的模組（週報跑的腳本、`src/` 的分析與儲存模組）都不 import `accident_site`，在 T020。
 - Q: FR-013（量測工具不改正式週報）怎麼斷言？ → A: T020 斷言整次執行不寫資料庫、讀的表只有 `hot_topic_reports` 與 `articles`、沒有呼叫 Gemini
   （照 `tests/unit/test_replay_report_review.py` 唯讀那一節的寫法），Unit 5 加「多一筆寫入要紅」的突變；T028 接上 `--police` 之後同樣斷言（已定 2026-12-05）。
+- Q: 原文抓不到、退回標題＋摘要之後也定位不到時，地點記哪個原因？ → A: 兩個都記（已定 2026-12-05，Unit 5 審核 finding `f6ed5b0-3`）：`reason` 只放定位不到的原因，
+  新欄 `fallback_reason` 放抓原文失敗的原因；T022 從紀錄就列得出重抓失敗的篇與原因（data-model.md「地點」）。
+- Q: 量測工具的 `--out` 輸出帶新聞原句，要不要像 `--cache` 一樣檢查？ → A: 要（已定 2026-12-05，Unit 5 審核 finding `f6ed5b0-5`）：不在 gitignored 的路徑底下就拒跑；
+  `check-ignore` 對 repo 外的路徑也拒，所以輸出放 repo 內 gitignored 的目錄（`contracts/measure-cli.md` 的 `--out`）。
 
 ## User Scenarios & Testing *(mandatory)*
 

@@ -16,6 +16,7 @@ python scripts/measure_accident_site.py --reports <週次:主題>[,…] | --refe
 - `--police`：`a1_realtime=`、`a2_monthly=`、`yearly=` 各給一個 CSV、ZIP 或目錄；沒給就只定位。
 - `--cache`：原文 HTML 與下載檔的快取目錄，要在 gitignored 的路徑底下，不是就拒跑。原文 HTML 的鍵是資料庫存的 `link` 原字串（GN 解碼之前）的 SHA-256 十六進位：
   `<快取目錄>/html/<sha256>.html`；命中就不做 GN 解碼、不抓網頁（已定 2026-12-05：SC-002 先把 11-08 存下的頁面照這個鍵放進來再量，見 research R4）。
+- `--out`：輸出目錄，要在 gitignored 的路徑底下，不是就拒跑：輸出的 JSON 與 `.md` 帶新聞原句。跟 `--cache` 一樣在讀 `.env` 與資料庫之前檢查，stderr 印一行寫明是 `--out`、為什麼拒跑（已定 2026-12-05）。
 
 ## 輸出
 
@@ -45,6 +46,8 @@ python scripts/measure_accident_site.py --reports <週次:主題>[,…] | --refe
 警方資料：<資料集> <期別>，<列數> 列併成 <件數> 件
 比對：<報告 id> [<i…>] <資料集> <狀態>：<逐項結果>
 ```
+
+退回那一行的原因是地點的 `fallback_reason`（抓原文失敗的原因），定位不到那一行的原因是 `reason`（定位不到的原因）；退回之後還是定位不到時兩行都印（data-model.md「地點」，已定 2026-12-05）。
 
 最後一行固定是摘要：
 

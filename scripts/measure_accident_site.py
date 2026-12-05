@@ -142,17 +142,18 @@ def fetch_body(session, link: str, cache: str) -> tuple:
 
 def locate_article(session, cache: str, report_id: str, i: int, article: dict) -> dict:
     body, failure = fetch_body(session, article["link"], cache)
+    fallback = None
     if failure is None and body:
         loc = locate(body)
     else:
-        reason = failure or "empty_body"
-        print(f"定位：{report_id} [{i}] 退回標題＋摘要：{reason}")
+        fallback = failure or "empty_body"
+        print(f"定位：{report_id} [{i}] 退回標題＋摘要：{fallback}")
         title, summary = article.get("title") or "", article.get("summary") or ""
         if is_title_only(title, summary):
             loc = unlocated("title_only", "title_summary")
         else:
             loc = locate(title + "\n" + html.unescape(_TAG.sub("", summary)), source="title_summary")
-            loc["reason"] = reason
+    loc["fallback_reason"] = fallback
     if loc["level"] == "none":
         print(f"定位：{report_id} [{i}] 定位不到：{loc['reason']}")
     return loc
@@ -284,11 +285,11 @@ def _roads(loc: dict) -> str:
 
 def render_md(result: dict, line: str) -> str:
     lines = [f"# 事故現場定位量測（{result['run']['started_at']}）", "", f"- 報告：{'、'.join(result['run']['reports'])}",
-             "", "| 報告 id | [i] | event | 層級 | 路名 | 來源 | 原因 | 依據 |", "|---|---|---|---|---|---|---|---|"]
+             "", "| 報告 id | [i] | event | 層級 | 路名 | 來源 | 原因 | 退回原因 | 依據 |", "|---|---|---|---|---|---|---|---|---|"]
     for a in result["accidents"]:
         loc = a["location"]
         lines.append(f"| {a['report_id']} | {a['article_ids']} | {a['event'] or '—'} | {loc['level']} | {_roads(loc)} "
-                     f"| {loc['source']} | {loc['reason'] or '—'} | {loc['quote'] or '—'} |")
+                     f"| {loc['source']} | {loc['reason'] or '—'} | {loc['fallback_reason'] or '—'} | {loc['quote'] or '—'} |")
     if "reference" in result:
         lines += ["", "## 對照參考集", "", "| 報告 id | [i] | event | 參考 | 系統 | 判定 |", "|---|---|---|---|---|---|"]
         for r in result["reference"]:
@@ -331,11 +332,14 @@ def main(argv=None) -> int:
     which.add_argument("--reports", help="要量的報告：<週次:主題>[,…]，例 2026-09-28:機車事故 · UDN；每篇都定位，不判事故")
     which.add_argument("--reference", help="SC-002 的參考集 JSON：只量它列出的篇，逐篇對照")
     parser.add_argument("--cache", required=True, help="原文 HTML 的快取目錄，要在 gitignored 的路徑底下")
-    parser.add_argument("--out", required=True, help="輸出目錄：measure-<時間>.json 與同名 .md")
+    parser.add_argument("--out", required=True, help="輸出目錄：measure-<時間>.json 與同名 .md，要在 gitignored 的路徑底下")
     args = parser.parse_args(argv)
 
     if not is_gitignored(args.cache):
         print(f"[量測] --cache {args.cache} 不在 gitignored 的路徑底下，拒跑：快取的是新聞原文，不能進 repo", file=sys.stderr)
+        return 1
+    if not is_gitignored(args.out):
+        print(f"[量測] --out {args.out} 不在 gitignored 的路徑底下，拒跑：輸出帶新聞原句，不能進 repo", file=sys.stderr)
         return 1
     from dotenv import load_dotenv
     load_dotenv(os.path.join(_REPO_ROOT, ".env"))

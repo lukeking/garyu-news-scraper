@@ -31,7 +31,12 @@
 | `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯）；照內文字面取，不展開共用的字尾、不補一路或二路（「八德、復興路口」是 `八德`、`復興路`，已定 2026-12-05） |
 | `quote` | str \| null | 依據的原句 |
 | `source` | `body` \| `title_summary` | 用的是內文，還是退回標題＋摘要 |
-| `reason` | str \| null | 退回或定位不到的原因：`title_only`（資料庫只有標題、原文也抓不到）、`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`no_location_in_text`、`multiple_events` |
+| `reason` | str \| null | 定位不到的原因：`title_only`（資料庫只有標題、原文也抓不到）、`no_location_in_text`、`multiple_events`；定位到是 null（已定 2026-12-05） |
+| `fallback_reason` | str \| null | 退回標題＋摘要時抓原文失敗的原因：`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`empty_body`（頁面抓到了或快取命中，卻沒有 15 字以上的 `<p>` 段落）；沒有退回是 null。退回之後定位到時 `reason` 是 null，這一欄照樣記抓取的原因（已定 2026-12-05） |
+
+規則：沒有路、街字尾的路名 A（「八德、復興路口」的 `八德`）只在它前面緊接著行政區（縣市、區鄉鎮）時才收；前面不是行政區就定位不到，寧可漏定、不定錯（提案，2026-12-05，Unit 5 審核 finding `f6ed5b0-4`）。
+
+規則：路名 A 從左邊界到路、街字尾之間要剛好是路名的形狀——兩個字，後面只能接方位（東西南北）與中文數字（民族一、中山北、文心南五）；多出形狀以外的字就是規則不認得的左邊文字（「晚上中山路」的「晚上」），定位不到，不把它吃進路名。代價是三個字以上、不合這個形狀的路名 A（羅斯福路）一律漏定（提案，2026-12-05，Unit 5 審核 finding `f6ed5b0-1`）。
 
 ## 警方紀錄（police_event）
 
