@@ -8,8 +8,9 @@
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
-| `report_id` | int | `hot_topic_reports.id` |
-| `article_ids` | list[int] | 報告裡的 `[i]`，1 起算 |
+| `report_id` | str | `hot_topic_reports.id`（UUID 字串） |
+| `article_ids` | list[int] | 報告裡的 `[i]`，1 起算；一篇要用報告 id＋`[i]` 才認得出來 |
+| `event` | str \| null | 參考集的事件鍵（人工判讀，同一件事故同一個鍵）；`--reports` 時是 null |
 | `links` | list[str] | 對應的文章連結 |
 | `date` | str \| null | 事故日期 `YYYY-MM-DD`；推不出是 null |
 | `time` | str \| null | `HH:MM`，或時段（「傍晚」「深夜」）；沒寫是 null |
@@ -19,16 +20,26 @@
 
 規則：一篇寫到不只一件事故、分不開時，`location.level` 是 `none`，原因 `multiple_events`。
 
+怎麼來（已定 2026-12-05）：`--reference` 時只取參考集列出的篇，同一個 `event` 的篇併成一件；`--reports` 時不判一篇是不是事故，每篇各一筆，`event` 是 null。
+
 ## 地點（location）
 
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `level` | `intersection` \| `segment` \| `none` | 路口、路段、定位不到 |
 | `city`、`district` | str \| null | 取不到就 null，不猜 |
-| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯） |
+| `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯）；照內文字面取，不展開共用的字尾、不補一路或二路（「八德、復興路口」是 `八德`、`復興路`，已定 2026-12-05） |
 | `quote` | str \| null | 依據的原句 |
 | `source` | `body` \| `title_summary` | 用的是內文，還是退回標題＋摘要 |
-| `reason` | str \| null | 退回或定位不到的原因：`title_only`、`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`no_location_in_text`、`multiple_events` |
+| `reason` | str \| null | 定位不到的原因：`title_only`（資料庫只有標題、原文也抓不到）、`no_location_in_text`（內文沒寫地點，或寫了但規則不收：路名不合形狀、左邊界不只一個；分不開的兩種由 T022 逐篇標，已定 2026-12-05，Unit 5 審核 finding `c88ee5a-4`）、`multiple_events`；定位到是 null（已定 2026-12-05） |
+| `fallback_reason` | str \| null | 退回標題＋摘要時抓原文失敗的原因：`gn_decode_failed`、`http_<狀態碼>`、`fetch_error`、`empty_body`（頁面抓到了或快取命中，卻沒有 15 字以上的 `<p>` 段落）；沒有退回是 null。退回之後定位到時 `reason` 是 null，這一欄照樣記抓取的原因（已定 2026-12-05） |
+
+規則：沒有路、街字尾的路名 A（「八德、復興路口」的 `八德`）只在它前面緊接著行政區（縣市、區鄉鎮）時才收；前面不是行政區就定位不到，寧可漏定、不定錯（已定 2026-12-05，Unit 5 審核 finding `f6ed5b0-4`）。
+
+規則：路名 A 從左邊界到路、街字尾之間要剛好是路名的形狀——兩個字，後面只能接方位（東西南北）與中文數字（民族一、中山北、文心南五）；多出形狀以外的字就是規則不認得的左邊文字（「晚上中山路」的「晚上」），定位不到，不把它吃進路名。代價是三個字以上、不合這個形狀的路名 A（羅斯福路）一律漏定（已定 2026-12-05，Unit 5 審核 finding `f6ed5b0-1`）。
+連接詞後面的路名 B 套同一個形狀（「中山路與附近民生路口」的 `附近民生路` 不收）；代價是三個字以上、不合形狀的 B（羅斯福路、哈爾濱街）一律漏定，11-08 頁面的參考集一致從 15 篇降到 12 篇、定錯維持 0（已定 2026-12-05）。
+已知限制（A 與 B 都有）：路名本體是兩字、第二字是方位或數字（東一、河南、環南）時，左邊多出規則不認得的字也合形狀，會定錯——A 是多一個字（「出東一路」），方位接數字的（東一）連兩個字都會（「稍早東一路」）；B 左邊沒有邊界可切，多出的字照收（「附近東一路」「前方北一路」）。
+形狀上分不開（「附近東一」跟「文心南五」同一個形狀），程式改不掉；常見的詞（指出、表示、說、晚上、早上、夜間、早晨、日前）列進切詞清單擋 A，沒列到的仍會。參考集的 `環南路` 在這一類，T022 的 Gate 會量到它（接受為已知限制，已定 2026-12-05，Unit 5 審核 finding `c88ee5a-1`；`test_known_limit_…` 鎖住一例）。
 
 ## 警方紀錄（police_event）
 
@@ -65,6 +76,7 @@
 - 日期晚於這份資料最新的一期 → `no_record`。
 - 日期與路名縮小之後 0 件 → `mismatched`，`checks` 寫出是日期還是路名沒有。
 - 1 件，四項都 `ok` → `matched`；有 `differs` 或 `unknown` → `mismatched`（`unknown` 不能當相符，Gate 是不接錯）。
+  `mismatched` 在量測紀錄分兩個數（SC-003，已定 2026-12-05）：`checks` 有 `differs` 的是「有欄位不符」；沒有 `differs`、只有 `unknown` 的是「只有欄位未知」。
 - 2 件以上 → `multiple`，不接。
 
 ## 量測紀錄（measurement）
