@@ -106,12 +106,12 @@
 **Goal**: 三份警政署資料併成件，定位到的事故逐件比對，量對中率。
 **Independent Test**: 定位得到的事故逐件比對（SC-003）。
 
-- [ ] T023 [US3] [FR-008] 在 `docs/external-services.md` 加警政署開放資料一列（免費、不用 key、各資料集下載量、間隔）；查 `opdadm.moi.gov.tw` 的 `robots.txt`，結果寫在那一列
-- [ ] T024 [P] [US3] [FR-008, FR-012] 先寫會紅的測試：讀警政署 CSV、每個當事者一列用「發生日期＋發生時間＋發生地點」併成一件、缺要用的欄位時拒讀並說出缺哪一欄；fixture 是從公開資料取的幾列，放 `tests/fixtures/accident_site/police_*.csv`；在 `tests/unit/test_accident_site.py`
-- [ ] T025 [US3] [FR-008, FR-012] 在 `src/accident_site.py` 實作讀檔與併件（data-model.md「警方紀錄」）
-- [ ] T026 [P] [US3] [FR-009] 先寫會紅的測試：新聞事故的日期（發布時間加「今天」「昨（21）日」）、時段、車種、死傷的抽取；比對的四種結果——四項都相符且只有一件才對上、任一項未知不算相符、兩件以上是找到多件、日期晚於資料最新一期是尚無紀錄、對不上時 `checks` 寫出是哪一項；在 `tests/unit/test_accident_site.py`
-- [ ] T027 [US3] [FR-009] 在 `src/accident_site.py` 實作抽取與比對（research R6、data-model.md「比對結果」）
-- [ ] T028 [US3] [FR-008, FR-009, FR-012, FR-013] `scripts/measure_accident_site.py` 接上 `--police`，印 `contracts/measure-cli.md` 的「警方資料」「比對」各行與摘要（比對那一半，含對不上的兩個數）；測試加在 `tests/unit/test_measure_accident_site.py`，
+- [-] T023 [US3] [FR-008] 在 `docs/external-services.md` 加警政署開放資料一列（免費、不用 key、各資料集下載量、間隔）；查 `opdadm.moi.gov.tw` 的 `robots.txt`，結果寫在那一列
+- [-] T024 [P] [US3] [FR-008, FR-012] 先寫會紅的測試：讀警政署 CSV、每個當事者一列用「發生日期＋發生時間＋發生地點」併成一件、缺要用的欄位時拒讀並說出缺哪一欄；fixture 是從公開資料取的幾列，放 `tests/fixtures/accident_site/police_*.csv`；在 `tests/unit/test_accident_site.py`
+- [-] T025 [US3] [FR-008, FR-012] 在 `src/accident_site.py` 實作讀檔與併件（data-model.md「警方紀錄」）
+- [-] T026 [P] [US3] [FR-009] 先寫會紅的測試：新聞事故的日期（發布時間加「今天」「昨（21）日」）、時段、車種、死傷的抽取；比對的四種結果——四項都相符且只有一件才對上、任一項未知不算相符、兩件以上是找到多件、日期晚於資料最新一期是尚無紀錄、對不上時 `checks` 寫出是哪一項；在 `tests/unit/test_accident_site.py`
+- [-] T027 [US3] [FR-009] 在 `src/accident_site.py` 實作抽取與比對（research R6、data-model.md「比對結果」）
+- [-] T028 [US3] [FR-008, FR-009, FR-012, FR-013] `scripts/measure_accident_site.py` 接上 `--police`，印 `contracts/measure-cli.md` 的「警方資料」「比對」各行與摘要（比對那一半，含對不上的兩個數）；測試加在 `tests/unit/test_measure_accident_site.py`，
   並照 T020 的 [FR-013] 那條：接上 `--police` 之後整次執行仍沒有寫入、讀的表只有 `hot_topic_reports` 與 `articles`、沒有呼叫 Gemini
 - [ ] T029 [US3] [SC-003] 驗證型：下載三份資料到快取，跑參考集裡定位得到的事故；判成對上的每一件逐欄對原始列核一次；把分資料集的件數、對不上的欄位（分「有欄位不符」「只有欄位未知」兩個數）、找到多件與尚無紀錄寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-003」；T003 的上架延遲用這次的檔再對一次
 

@@ -1,13 +1,18 @@
-"""spec 021 Unit 5（T018）：`locate()` 從內文定位路口、路段或定位不到。句子都是測試自己寫的字面值，
-不讀參考集；路名照字面、不展開共用的字尾（已定 2026-12-05）。錯的地點比沒有地點更糟（SC-002 的 Gate）。"""
+"""spec 021 Unit 5（T018）與 Unit 7（T024、T026）：定位、讀警政署資料、抽取與比對。新聞句子都是測試自己寫的字面值，
+不讀參考集；警政署的列取自公開資料（tests/fixtures/accident_site/police_*.csv）。錯的地點、接錯的紀錄比沒有更糟。"""
+import csv
+import io
 import os
 import sys
+import zipfile
 
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from src.accident_site import locate, normalize_road, unlocated  # noqa: E402
+from src.accident_site import (VEHICLE_KINDS, PoliceRefused, accident_date, accident_facts,  # noqa: E402
+                               accident_time, casualties_in, casualty_check, compare, locate, mismatch_kind,
+                               normalize_road, place_has, read_police, unlocated, vehicle_check, vehicles_in)
 
 
 def roads(text):
@@ -420,6 +425,61 @@ def test_no_admin_unit_gives_null_city_and_district():
     assert (loc["city"], loc["district"]) == (None, None)
 
 
+# c88ee5a-5：縣市只認 22 個縣市，區要緊接在縣市後面；路名與層級不因此改變
+@pytest.mark.parametrize("text, level, want_roads, admin", [
+    pytest.param("一名騎士在社區中山路100號前摔車。", "segment", ["中山路"], (None, None), id="社區不是區"),
+    pytest.param("苓雅區光華二路與建國街口今天下午發生車禍。", "intersection", ["光華二路", "建國街"], (None, None),
+                 id="區前面沒有縣市"),
+    pytest.param("新竹縣竹北市中正路與光明路口發生車禍。", "intersection", ["中正路", "光明路"], ("新竹縣", "竹北市"),
+                 id="縣後面的縣轄市是區"),
+    pytest.param("竹北市中正路與光明路口發生車禍。", "intersection", ["中正路", "光明路"], (None, None), id="縣轄市不是縣市"),
+    pytest.param("高雄市那瑪夏區民生路與民權路口發生車禍。", "intersection", ["民生路", "民權路"], ("高雄市", "那瑪夏區"),
+                 id="三個字的區"),
+    pytest.param("苗栗縣三灣鄉中山路與民生路口發生車禍。", "intersection", ["中山路", "民生路"], ("苗栗縣", "三灣鄉"), id="縣與鄉"),
+    pytest.param("彰化縣溪湖鎮中山路與民生路口發生車禍。", "intersection", ["中山路", "民生路"], ("彰化縣", "溪湖鎮"), id="縣與鎮"),
+    pytest.param("台中市中山路與民生路口發生車禍。", "intersection", ["中山路", "民生路"], ("台中市", None), id="只有縣市"),
+    pytest.param("一名騎士在高雄市三民區中山路與民生路口被撞。", "intersection", ["中山路", "民生路"], ("高雄市", "三民區"),
+                 id="縣市前面有介詞"),
+    pytest.param("臺中市西屯區臺灣大道三段與文心路口發生車禍。", "intersection", ["台灣大道3段", "文心路"], ("台中市", "西屯區"),
+                 id="臺寫成台"),
+    pytest.param("台中市南屯區公益路二段100號前發生車禍。", "segment", ["公益路2段"], ("台中市", "南屯區"), id="路段也一樣"),
+])
+def test_city_is_one_of_the_22_and_district_must_follow_it(text, level, want_roads, admin):
+    loc = locate(text)
+    assert (loc["level"], loc["roads"], (loc["city"], loc["district"])) == (level, want_roads, admin)
+
+
+@pytest.mark.parametrize("city", [
+    "台北市", "新北市", "桃園市", "台中市", "台南市", "高雄市", "基隆市", "新竹市", "嘉義市", "新竹縣", "苗栗縣",
+    "彰化縣", "南投縣", "雲林縣", "嘉義縣", "屏東縣", "宜蘭縣", "花蓮縣", "台東縣", "澎湖縣", "金門縣", "連江縣",
+])
+def test_each_of_the_22_cities_has_a_sentence_of_its_own(city):
+    loc = locate(f"{city}中山路與民生路口發生車禍。")
+    assert (loc["roads"], loc["city"], loc["district"]) == (["中山路", "民生路"], city, None)
+
+
+@pytest.mark.parametrize("text, admin", [
+    pytest.param("高雄市六合夜市中山路與民生路口發生車禍。", (None, None), id="市只能接在縣後面"),
+    pytest.param("台中市市區中山路與民生路口發生車禍。", ("台中市", None), id="市區不是區"),
+])
+def test_a_common_noun_after_a_city_is_not_a_district(text, admin):
+    loc = locate(text)
+    assert (loc["roads"], (loc["city"], loc["district"])) == (["中山路", "民生路"], admin)
+
+
+@pytest.mark.parametrize("noun", ["市區", "社區", "園區", "校區", "山區", "郊區", "轄區", "地區", "鬧區", "特區", "營區", "學區",
+                                  "景區", "商區", "災區"])
+def test_each_noun_kept_out_of_the_district_has_a_sentence_of_its_own(noun):
+    loc = locate(f"台中市{noun}中山路與民生路口發生車禍。")
+    assert (loc["roads"], loc["city"], loc["district"]) == (["中山路", "民生路"], "台中市", None)
+
+
+# 已知限制：縣市後面三個字加「區」的名詞不在清單上，照樣當成區
+def test_known_limit_a_longer_noun_ending_in_qu_after_a_city_is_taken_as_the_district():
+    loc = locate("新竹市科學園區中山路與民生路口發生車禍。")
+    assert (loc["city"], loc["district"]) == ("新竹市", "科學園區")
+
+
 # ── 路段：一條路名加門牌、里程或「路段」 ───────────────────────
 
 @pytest.mark.parametrize("text, want", [
@@ -499,3 +559,552 @@ def test_unlocated_carries_the_reason_and_source():
     assert unlocated("title_only", "title_summary") == {
         "level": "none", "city": None, "district": None, "roads": [], "quote": None,
         "source": "title_summary", "reason": "title_only"}
+
+
+# ── 警政署資料：每個當事者一列，用發生日期＋發生時間＋發生地點併成一件（T024，FR-008、FR-012） ──────
+
+FIXTURES = os.path.join(os.path.dirname(__file__), "..", "fixtures", "accident_site")
+A1, A2, YEARLY = (os.path.join(FIXTURES, f"police_{n}.csv") for n in ("a1_realtime", "a2_monthly", "yearly"))
+
+# 讀檔要用的欄位，照字面列：拿掉任何一欄都要拒讀
+REQUIRED = [
+    "發生日期", "發生時間", "發生地點", "經度", "緯度", "死亡受傷人數", "肇因研判子類別名稱-主要",
+    "當事者區分-類別-大類別名稱-車種", "當事者區分-類別-子類別名稱-車種", "當事者行動狀態子類別名稱", "肇因研判子類別名稱-個別",
+    "道路型態大類別名稱", "道路型態子類別名稱", "事故位置大類別名稱", "事故位置子類別名稱", "號誌-號誌種類名稱", "號誌-號誌動作名稱",
+    "速限-第1當事者", "車道劃分設施-分向設施大類別名稱", "車道劃分設施-分向設施子類別名稱",
+    "車道劃分設施-分道設施-快車道或一般車道間名稱", "車道劃分設施-分道設施-快慢車道間名稱", "車道劃分設施-分道設施-路面邊線名稱",
+    "路面狀況-路面鋪裝名稱", "路面狀況-路面狀態名稱", "路面狀況-路面缺陷名稱", "道路障礙-視距品質名稱", "道路障礙-視距名稱", "光線名稱",
+]
+FIELD_KEYS = REQUIRED[11:]
+
+
+def rows_of(path):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.reader(f))
+
+
+def variant(tmp_path, src, drop=(), change=None, name="variant.csv"):
+    """src 拿掉 drop 的欄、第一筆資料列照 change 改值，寫成同樣的 UTF-8 BOM。"""
+    rows = rows_of(src)
+    keep = [i for i, h in enumerate(rows[0]) if h not in drop]
+    for col, value in (change or {}).items():
+        rows[1][rows[0].index(col)] = value
+    path = tmp_path / name
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows([[r[i] for i in keep] for r in rows])
+    return str(path)
+
+
+def jiuru(data):
+    return next(e for e in data["records"] if "九如二路" in e["place"])
+
+
+def test_each_party_row_is_merged_into_one_event_by_date_time_and_place():
+    data = read_police("a1_realtime", A1)
+    assert (data["dataset"], data["period"], data["latest"], data["rows"], data["events"]) == (
+        "a1_realtime", "2026-09-22～2026-10-26", "2026-10-26", 6, 3)
+    ev = jiuru(data)
+    assert ev["parties"] == [
+        {"kind": "機車/普通重型", "action": "向左變換車道", "cause": "變換車道不當"},
+        {"kind": "大客車/遊覽車", "action": "向前直行中", "cause": "未保持行車安全間隔"}]
+    assert (ev["dataset"], ev["period"], ev["date"], ev["time"], ev["place"]) == (
+        "a1_realtime", "2026-09-22～2026-10-26", "2026-09-22", "17:18:00", "高雄市三民區九如二路 / 高雄市三民區哈爾濱街")
+    assert (ev["lat"], ev["lon"], ev["deaths"], ev["injuries"], ev["main_cause"]) == (22.64145, 120.2992, 1, 0, "變換車道不當")
+
+
+def test_the_event_keeps_the_site_fields_with_their_raw_values():
+    fields = jiuru(read_police("a1_realtime", A1))["fields"]
+    assert list(fields) == FIELD_KEYS
+    assert (fields["光線名稱"], fields["速限-第1當事者"], fields["號誌-號誌種類名稱"], fields["道路型態子類別名稱"]) == (
+        "有照明未開啟或故障", "50", "行車管制號誌(附設行人專用號誌)", "四岔路")
+
+
+def test_the_footer_rows_are_skipped_not_refused():
+    assert len(rows_of(A1)) == 9  # 表頭、6 列資料、2 列頁尾（資料提供日期、事故類別）
+    assert read_police("a1_realtime", A1)["rows"] == 6
+
+
+def test_a_party_without_a_kind_keeps_an_empty_kind():
+    ev = next(e for e in read_police("a1_realtime", A1)["records"] if e["date"] == "2026-10-26")
+    assert [p["kind"] for p in ev["parties"]] == ["機車/普通重型", ""]
+
+
+@pytest.mark.parametrize("path, dataset, want", [
+    (A2, "a2_monthly", ("2026-09-01～2026-09-02", "2026-09-02", 6, 3)),
+    (YEARLY, "yearly", ("2025-12-31～2025-12-31", "2025-12-31", 6, 2)),
+])
+def test_period_and_latest_come_from_the_rows(path, dataset, want):
+    data = read_police(dataset, path)
+    assert (data["period"], data["latest"], data["rows"], data["events"]) == want
+
+
+def test_the_yearly_file_has_one_more_column_and_reads_the_same_way():
+    assert len(rows_of(YEARLY)[0]) == 52 and len(rows_of(A1)[0]) == 51
+    ev = next(e for e in read_police("yearly", YEARLY)["records"] if "軍福十三路" in e["place"])
+    assert [p["kind"] for p in ev["parties"]] == ["機車/普通重型", "大貨車/自用", "人/乘客", "人/乘客"]
+    assert (ev["deaths"], ev["injuries"]) == (1, 2)
+
+
+@pytest.mark.parametrize("column", REQUIRED)
+def test_a_file_missing_any_required_column_is_refused_and_names_it(tmp_path, column):
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", variant(tmp_path, A1, drop=[column]))
+    assert str(e.value) == f"缺欄位 {column}"
+
+
+def test_two_missing_columns_are_both_named(tmp_path):
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", variant(tmp_path, A1, drop=["經度", "光線名稱"]))
+    assert str(e.value) == "缺欄位 經度、光線名稱"
+
+
+@pytest.mark.parametrize("column", ["當事者事故發生時年齡", "事故類別名稱"])
+def test_a_column_the_reader_does_not_use_may_be_missing(tmp_path, column):
+    assert read_police("a1_realtime", variant(tmp_path, A1, drop=[column]))["events"] == 3
+
+
+def test_the_yearly_footer_is_one_field_short_and_still_a_footer():
+    assert [len(r) for r in rows_of(YEARLY)[-2:]] == [51, 51] and len(rows_of(YEARLY)[0]) == 52
+    assert read_police("yearly", YEARLY)["rows"] == 6
+
+
+@pytest.mark.parametrize("column, value", [
+    ("發生日期", "2026/09/22"), ("發生時間", "17:18"), ("死亡受傷人數", "死亡1受傷0"),
+])
+def test_a_malformed_value_is_refused_with_the_column_and_value(tmp_path, column, value):
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", variant(tmp_path, A1, change={column: value}))
+    assert column in str(e.value) and value in str(e.value) and "variant.csv" in str(e.value)
+
+
+def cut(tmp_path, src, keep_fields, name="cut.csv"):
+    """第一筆資料列只留前 keep_fields 欄（下載中斷、檔案截斷的樣子）。"""
+    rows = rows_of(src)
+    rows[1] = rows[1][:keep_fields]
+    path = tmp_path / name
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(rows)
+    return str(path)
+
+
+@pytest.mark.parametrize("keep_fields", [10, 3])
+def test_a_row_shorter_than_the_header_is_refused_not_skipped(tmp_path, keep_fields):
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", cut(tmp_path, A1, keep_fields))
+    assert str(e.value) == f"cut.csv 第 2 列有 {keep_fields} 欄，表頭有 51 欄"
+
+
+def test_a_row_longer_than_the_header_is_refused(tmp_path):
+    rows = rows_of(A1)
+    rows[1].append("多出來的欄")
+    path = tmp_path / "long.csv"
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(rows)
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", str(path))
+    assert str(e.value) == "long.csv 第 2 列有 52 欄，表頭有 51 欄"
+
+
+def test_a_coordinate_that_is_not_a_number_becomes_none(tmp_path):
+    ev = jiuru(read_police("a1_realtime", variant(tmp_path, A1, change={"經度": ""})))
+    assert (ev["lon"], ev["lat"]) == (None, 22.64145)
+
+
+def test_a_path_that_cannot_be_read_is_refused(tmp_path):
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", str(tmp_path / "no-such.csv"))
+    assert str(e.value).startswith("讀不了 ")
+
+
+def test_a_file_that_is_not_utf8_is_refused(tmp_path):
+    path = tmp_path / "big5.csv"
+    path.write_bytes(open(A1, encoding="utf-8-sig").read().encode("big5", errors="replace"))
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", str(path))
+    assert str(e.value).startswith("讀不了 big5.csv")
+
+
+def test_a_broken_zip_is_refused(tmp_path):
+    path = tmp_path / "a2.zip"
+    path.write_bytes(b"not a zip")
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a2_monthly", str(path))
+    assert str(e.value).startswith("讀不了 ")
+
+
+def test_a_file_without_data_rows_is_refused(tmp_path):
+    path = tmp_path / "empty.csv"
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerow(rows_of(A1)[0])
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", str(path))
+    assert str(e.value) == "沒有資料列"
+
+
+# data.gov.tw 的下載檔：ZIP 裡是資料 CSV 加三個說明檔（file.csv、manifest.csv、schema-file.csv）
+PACKAGING = {"file.csv": "name,description\r\n", "manifest.csv": "name,schema,description\r\n",
+             "schema-file.csv": "name,title\r\n"}
+
+
+def zip_of(path, members):
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    return str(path)
+
+
+def raw(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def test_a_zip_reads_its_data_csv_and_skips_the_packaging_files(tmp_path):
+    path = zip_of(tmp_path / "a2.zip", {**PACKAGING, "NPA_TMA2_9.csv": raw(A2)})
+    data = read_police("a2_monthly", path)
+    assert (data["rows"], data["events"], data["latest"]) == (6, 3, "2026-09-02")
+
+
+def test_a_directory_of_zips_and_csvs_reads_them_all(tmp_path):
+    zip_of(tmp_path / "m9.zip", {**PACKAGING, "NPA_TMA2_9.csv": raw(A2)})
+    (tmp_path / "NPA_TMA1.csv").write_bytes(raw(A1))
+    (tmp_path / "file.csv").write_text(PACKAGING["file.csv"], encoding="utf-8")
+    data = read_police("a2_monthly", str(tmp_path))
+    assert (data["rows"], data["events"], data["period"]) == (12, 6, "2026-09-01～2026-10-26")
+
+
+def test_a_directory_is_searched_below_its_top_level(tmp_path):
+    (tmp_path / "115-09").mkdir()
+    zip_of(tmp_path / "115-09" / "a2.zip", {**PACKAGING, "NPA_TMA2_9.csv": raw(A2)})
+    assert read_police("a2_monthly", str(tmp_path))["events"] == 3
+
+
+def test_the_same_data_file_twice_in_a_directory_is_refused(tmp_path):
+    # 11-08 下載的目錄長這樣：解開的 CSV 跟原本的 ZIP 放在一起，讀兩次就是每一列算兩次
+    (tmp_path / "NPA_TMA2_9.csv").write_bytes(raw(A2))
+    zip_of(tmp_path / "a2.zip", {**PACKAGING, "NPA_TMA2_9.csv": raw(A2)})
+    for name, text in PACKAGING.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a2_monthly", str(tmp_path))
+    assert str(e.value) == "同一個檔讀到兩次：NPA_TMA2_9.csv"
+
+
+def test_a_directory_without_data_files_is_refused(tmp_path):
+    (tmp_path / "manifest.csv").write_text(PACKAGING["manifest.csv"], encoding="utf-8")
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a2_monthly", str(tmp_path))
+    assert str(e.value).startswith("沒有資料檔")
+
+
+def test_keep_limits_the_kept_events_but_not_the_counts_or_the_period():
+    data = read_police("a1_realtime", A1, keep=lambda place: "九如二路" in place)
+    assert [e["place"] for e in data["records"]] == ["高雄市三民區九如二路 / 高雄市三民區哈爾濱街"]
+    assert (data["rows"], data["events"], data["latest"]) == (6, 3, "2026-10-26")
+
+
+# ── 新聞事故的日期、時段、車種、死傷（T026，FR-009；research R6） ───────────────────
+
+PUB = "2026-09-22T09:30:00+00:00"  # 台北 2026-09-22 17:30
+
+
+@pytest.mark.parametrize("published, want", [
+    pytest.param(PUB, "2026-09-22", id="有時區"),
+    pytest.param("2026-09-21T16:30:00+00:00", "2026-09-22", id="UTC 前一天、台北已是當天"),
+    pytest.param("2026-09-21T16:30:00Z", "2026-09-22", id="Z"),
+    pytest.param("2026-09-21T15:59:00+00:00", "2026-09-21", id="台北還沒過午夜"),
+    pytest.param("2026-09-21T16:30:00", "2026-09-22", id="沒有時區當成 UTC"),
+    pytest.param(None, None, id="沒有發布時間"),
+    pytest.param("不是時間", None, id="讀不懂的發布時間"),
+])
+def test_today_is_the_publication_day_in_taipei(published, want):
+    assert accident_date("中山路與民生路口今天發生車禍。", None, published) == want
+
+
+@pytest.mark.parametrize("word, want", [
+    ("今天", "2026-09-22"), ("今日", "2026-09-22"), ("今晚", "2026-09-22"), ("今早", "2026-09-22"), ("今晨", "2026-09-22"),
+    ("昨天", "2026-09-21"), ("昨日", "2026-09-21"), ("昨晚", "2026-09-21"), ("昨夜", "2026-09-21"), ("昨早", "2026-09-21"),
+    ("昨晨", "2026-09-21"), ("前天", "2026-09-20"),
+])
+def test_each_relative_day_word_has_a_sentence_of_its_own(word, want):
+    assert accident_date(f"中山路與民生路口{word}發生車禍。", None, PUB) == want
+
+
+@pytest.mark.parametrize("text, published, want", [
+    pytest.param("騎士昨（21）日晚間被撞。", PUB, "2026-09-21", id="全形括號"),
+    pytest.param("騎士昨(21)日晚間被撞。", PUB, "2026-09-21", id="半形括號"),
+    pytest.param("騎士今（22）日下午被撞。", PUB, "2026-09-22", id="今"),
+    pytest.param("騎士前（20）日下午被撞。", PUB, "2026-09-20", id="前"),
+    pytest.param("騎士昨（30）日晚間被撞。", "2026-10-01T02:00:00+00:00", "2026-09-30", id="跨月"),
+    pytest.param("騎士昨（31）日晚間被撞。", "2026-10-01T02:00:00+00:00", None, id="上個月沒有 31 號"),
+    pytest.param("騎士昨（19）日晚間被撞。", PUB, "2026-09-19", id="號數為準、不看昨"),
+])
+def test_the_day_number_in_brackets_wins(text, published, want):
+    assert accident_date(text, None, published) == want
+
+
+def test_the_quote_sentence_wins_over_the_rest_of_the_text():
+    quote = "中山路與民生路口昨天發生車禍。"
+    assert accident_date(f"騎士今天仍在加護病房。{quote}", quote, PUB) == "2026-09-21"
+
+
+def test_without_a_date_in_the_quote_the_whole_text_must_agree():
+    assert accident_date("中山路與民生路口發生車禍。騎士昨天下班途中。昨晚送醫。", "中山路與民生路口發生車禍。", PUB) == "2026-09-21"
+    assert accident_date("中山路與民生路口發生車禍。騎士昨天被撞，今天不治。", "中山路與民生路口發生車禍。", PUB) is None
+
+
+def test_two_dates_in_the_quote_are_unknown():
+    quote = "中山路與民生路口昨天發生車禍，騎士今天不治。"
+    assert accident_date(quote, quote, PUB) is None
+
+
+def test_no_day_word_is_unknown():
+    assert accident_date("中山路與民生路口發生車禍。", None, PUB) is None
+
+
+def test_a_bare_day_number_without_jin_or_zuo_is_unknown():
+    assert accident_date("中山路與民生路口22日發生車禍。", None, PUB) is None
+
+
+@pytest.mark.parametrize("text, want", [
+    ("今天傍晚5時18分許發生車禍。", "17:18"), ("今天17時18分發生車禍。", "17:18"), ("晚間9點發生車禍。", "21:00"),
+    ("下午3時半發生車禍。", "15:30"), ("凌晨2時10分發生車禍。", "02:10"), ("中午12時發生車禍。", "12:00"),
+    ("下午12時30分發生車禍。", "12:30"), ("晚上8時發生車禍。", "20:00"), ("上午8時發生車禍。", "08:00"),
+    ("今天傍晚發生車禍。", "傍晚"), ("昨天深夜發生車禍。", "深夜"), ("昨天發生車禍。", None),
+])
+def test_time_is_a_clock_or_a_part_of_the_day(text, want):
+    assert accident_time(text, None) == want
+
+
+@pytest.mark.parametrize("word", ["凌晨", "清晨", "早上", "上午", "中午", "下午", "傍晚", "晚上", "晚間", "深夜", "半夜", "夜間"])
+def test_each_part_of_the_day_has_a_sentence_of_its_own(word):
+    assert accident_time(f"昨天{word}發生車禍。", None) == word
+
+
+def test_a_number_before_dian_that_is_not_a_clock_falls_back_to_the_part_of_the_day():
+    assert accident_time("駕駛違規累計50點，今天傍晚發生車禍。", None) == "傍晚"
+
+
+def test_time_from_the_quote_first():
+    quote = "中山路與民生路口今天傍晚發生車禍。"
+    assert accident_time(f"記者8時趕到。{quote}", quote) == "傍晚"
+
+
+# 新聞的車種詞 → 警方當事者的車種（大類別，或「大類別/子類別」）；不在表上的詞不抽
+VEHICLE_TABLE = {
+    "機車": {"機車"}, "摩托車": {"機車"}, "重機": {"機車"},
+    "汽車": {"小客車(含客、貨兩用)", "小貨車", "大貨車", "大客車", "曳引車", "半聯結車", "全聯結車", "特種車"},
+    "轎車": {"小客車(含客、貨兩用)"}, "小客車": {"小客車(含客、貨兩用)"}, "自小客": {"小客車(含客、貨兩用)"},
+    "休旅車": {"小客車(含客、貨兩用)"}, "計程車": {"小客車(含客、貨兩用)"}, "小黃": {"小客車(含客、貨兩用)"},
+    "貨車": {"小貨車", "大貨車", "曳引車", "半聯結車", "全聯結車"}, "小貨車": {"小貨車"}, "大貨車": {"大貨車"},
+    "聯結車": {"曳引車", "半聯結車", "全聯結車"}, "曳引車": {"曳引車"}, "砂石車": {"大貨車", "曳引車", "半聯結車", "全聯結車"},
+    "大客車": {"大客車"}, "遊覽車": {"大客車"}, "公車": {"大客車"}, "客運": {"大客車"}, "巴士": {"大客車"},
+    "自行車": {"慢車"}, "腳踏車": {"慢車"}, "單車": {"慢車"}, "電動自行車": {"慢車"}, "微型電動二輪車": {"慢車"},
+    "行人": {"人/行人"},
+}
+
+
+def test_the_vehicle_table():
+    assert {w: set(k) for w, k in VEHICLE_KINDS.items()} == VEHICLE_TABLE
+
+
+@pytest.mark.parametrize("word", list(VEHICLE_TABLE))
+def test_each_vehicle_word_is_found(word):
+    assert vehicles_in(f"現場有一輛{word}停著。") == [word]
+
+
+@pytest.mark.parametrize("text, want", [
+    pytest.param("機車與遊覽大客車碰撞，機車騎士送醫。", ["機車", "大客車"], id="最長的詞、重複只算一次"),
+    pytest.param("一輛自小客車撞上路樹。", ["自小客"], id="自小客車"),
+    pytest.param("騎士停在機車待轉區時被轎車撞上。", ["轎車"], id="機車待轉區不是機車"),
+    pytest.param("警方呼籲汽機車駕駛注意。", [], id="汽機車"),
+    pytest.param("機車道上一輛公車。", ["公車"], id="機車道"),
+    pytest.param("騎經機車優先道時摔車。", [], id="機車優先道"),
+    pytest.param("騎士騎機車行經中山路時被撞。", ["機車"], id="機車行經"),
+    pytest.param("機車行駛中山路時被撞。", ["機車"], id="機車行駛"),
+    pytest.param("司機車速過快撞上路樹。", [], id="司機車速"),
+    pytest.param("轎車停在公車站旁。", ["轎車"], id="公車站"),
+    pytest.param("公車專用道上的轎車。", ["轎車"], id="公車專用道"),
+    pytest.param("客運站前的轎車。", ["轎車"], id="客運站"),
+    pytest.param("自行車道旁的轎車。", ["轎車"], id="自行車道"),
+    pytest.param("腳踏車道旁的轎車。", ["轎車"], id="腳踏車道"),
+    pytest.param("轎車駛過行人穿越道。", ["轎車"], id="行人穿越道"),
+    pytest.param("救護車將騎士送醫。", [], id="不在表上"),
+])
+def test_vehicles_in_text(text, want):
+    assert vehicles_in(text) == want
+
+
+@pytest.mark.parametrize("text, want", [
+    ("車禍釀1死2傷。", (1, 2)), ("車禍造成2死。", (2, None)), ("車禍3人受傷。", (None, 3)),
+    ("車禍1人死亡、2人受傷。", (1, 2)), ("車禍死亡1人，受傷2人。", (1, 2)), ("車禍一死一傷。", (1, 1)),
+    ("車禍兩人受傷。", (None, 2)), ("車禍十二人受傷。", (None, 12)), ("車禍1死1重傷。", (1, 1)),
+    ("車禍3人輕重傷。", (None, 3)), ("車禍2人輕傷。", (None, 2)), ("車禍2人重傷。", (None, 2)), ("車禍2輕傷。", (None, 2)),
+    ("車禍2人身亡。", (2, None)), ("車禍2人喪命。", (2, None)), ("車禍2人罹難。", (2, None)), ("車禍2人不治。", (2, None)),
+    ("車禍3人傷亡。", (None, None)), ("車禍1死，另有3人傷亡。", (1, None)),
+])
+def test_numeric_deaths_and_injuries(text, want):
+    assert casualties_in(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "騎士送醫不治。", "騎士當場身亡。", "騎士不幸喪命。", "騎士不幸罹難。", "這起死亡車禍。", "騎士當場死亡。", "騎士宣告死亡。",
+])
+def test_each_death_word_without_a_number_is_one_death(text):
+    assert casualties_in(text) == (1, None)
+
+
+@pytest.mark.parametrize("text, want", [
+    pytest.param("所幸未造成人員死亡。", (None, None), id="死亡兩字不算"),
+    pytest.param("騎士受傷送醫。", (None, None), id="受傷沒有數字不算"),
+    pytest.param("車禍釀2死，其中乘客送醫不治。", (2, None), id="有數字就不看詞"),
+    pytest.param("車禍釀1死，晚間增為2死。", (None, None), id="兩個不同的數不猜"),
+    pytest.param("車禍1人受傷，另2人受傷。", (None, None), id="受傷也一樣"),
+    pytest.param("車禍1死1傷，警方說這起1死1傷的車禍。", (1, 1), id="同一個數重複"),
+    pytest.param("車禍送醫。", (None, None), id="沒寫"),
+])
+def test_casualty_edge_cases(text, want):
+    assert casualties_in(text) == want
+
+
+def test_accident_facts_puts_the_five_together():
+    text = "高雄市三民區中山路與民生路口今天傍晚5時18分發生車禍，機車與大客車碰撞，騎士送醫不治。"
+    assert accident_facts(text, text, PUB) == {"date": "2026-09-22", "time": "17:18", "vehicles": ["機車", "大客車"],
+                                               "deaths": 1, "injuries": None}
+
+
+# ── 比對：四項都相符且只有一件才對上（T026，FR-009；data-model.md「比對結果」） ─────────────────
+
+AT_JIURU = {"level": "intersection", "city": "高雄市", "district": "三民區", "roads": ["九如二路", "哈爾濱街"]}
+JIURU_PLACE = "高雄市三民區九如二路 / 高雄市三民區哈爾濱街"
+
+
+def police_event(date="2026-09-22", place=JIURU_PLACE, kinds=("機車/普通重型", "大客車/遊覽車"), deaths=1, injuries=0):
+    return {"dataset": "a1_realtime", "date": date, "place": place, "deaths": deaths, "injuries": injuries,
+            "parties": [{"kind": k, "action": "", "cause": ""} for k in kinds]}
+
+
+def police(*events, latest="2026-10-26"):
+    return {"dataset": "a1_realtime", "latest": latest, "records": list(events)}
+
+
+def accident(date="2026-09-22", location=AT_JIURU, vehicles=("機車", "大客車"), deaths=1, injuries=None):
+    return {"date": date, "location": location, "vehicles": list(vehicles), "deaths": deaths, "injuries": injuries}
+
+
+ALL_OK = {"date": "ok", "road": "ok", "vehicle": "ok", "casualty": "ok"}
+
+
+def test_four_ok_and_one_candidate_is_matched():
+    ev = police_event()
+    m = compare(accident(), police(ev, police_event(place="高雄市三民區九如二路100號前")))
+    assert m == {"dataset": "a1_realtime", "status": "matched", "checks": ALL_OK, "candidates": 1, "event": ev}
+
+
+@pytest.mark.parametrize("acc, checks", [
+    pytest.param(accident(vehicles=()), {**ALL_OK, "vehicle": "unknown"}, id="車種未知"),
+    pytest.param(accident(deaths=None), {**ALL_OK, "casualty": "unknown"}, id="死傷未知"),
+    pytest.param(accident(vehicles=("機車", "轎車")), {**ALL_OK, "vehicle": "differs"}, id="車種不符"),
+    pytest.param(accident(deaths=2), {**ALL_OK, "casualty": "differs"}, id="死亡不符"),
+    pytest.param(accident(injuries=1), {**ALL_OK, "casualty": "differs"}, id="受傷不符"),
+])
+def test_unknown_or_differs_is_never_matched(acc, checks):
+    m = compare(acc, police(police_event()))
+    assert (m["status"], m["checks"], m["candidates"], m["event"]) == ("mismatched", checks, 1, None)
+
+
+def test_two_candidates_that_both_fit_are_multiple():
+    m = compare(accident(), police(police_event(), police_event()))
+    assert m == {"dataset": "a1_realtime", "status": "multiple", "checks": {"date": "ok", "road": "ok"}, "candidates": 2,
+                 "event": None}
+
+
+def test_unknown_date_is_mismatched_without_searching():
+    m = compare(accident(date=None), police(police_event()))
+    assert m == {"dataset": "a1_realtime", "status": "mismatched", "checks": {"date": "unknown"}, "candidates": 0,
+                 "event": None}
+
+
+def test_a_date_after_the_latest_is_no_record():
+    m = compare(accident(date="2026-10-27"), police(police_event(date="2026-10-27"), latest="2026-10-26"))
+    assert m == {"dataset": "a1_realtime", "status": "no_record", "checks": {}, "candidates": 0, "event": None}
+
+
+def test_the_latest_day_itself_is_searched():
+    m = compare(accident(date="2026-10-26"), police(police_event(date="2026-10-26"), latest="2026-10-26"))
+    assert m["status"] == "matched"
+
+
+def test_no_candidate_says_whether_the_date_or_the_road_is_missing():
+    on_other_day = compare(accident(), police(police_event(date="2026-09-21")))
+    nowhere = compare(accident(), police(police_event(place="高雄市三民區九如二路 / 高雄市三民區民族一路")))
+    assert (on_other_day["status"], on_other_day["checks"], on_other_day["candidates"]) == (
+        "mismatched", {"date": "differs", "road": "ok"}, 0)
+    assert (nowhere["status"], nowhere["checks"], nowhere["candidates"]) == ("mismatched", {"road": "differs"}, 0)
+
+
+def test_city_and_district_narrow_the_candidates_when_known():
+    elsewhere = police_event(place="台中市北區九如二路 / 台中市北區哈爾濱街")
+    assert compare(accident(), police(police_event(), elsewhere))["status"] == "matched"
+    no_admin = {**AT_JIURU, "city": None, "district": None}
+    assert compare(accident(location=no_admin), police(police_event(), elsewhere))["status"] == "multiple"
+
+
+# 已知限制：「八德、復興路口」的 A 沒有路尾（八德），也含在區名「八德區」裡
+def test_known_limit_a_bare_road_name_also_matches_inside_a_district_name():
+    assert place_has("桃園市八德區介壽路 / 桃園市八德區復興路", {"city": None, "district": None, "roads": ["八德", "復興路"]})
+
+
+@pytest.mark.parametrize("place, location, want", [
+    pytest.param(JIURU_PLACE, AT_JIURU, True, id="路口兩條"),
+    pytest.param("桃園市新屋區高鐵南路六段口 / 桃園市新屋區梅高路口",
+                 {"city": "桃園市", "district": "新屋區", "roads": ["高鐵南路6段", "梅高路"]}, True, id="警方寫中文段"),
+    pytest.param("新北市土城區明德路1段 / 新北市土城區青雲路",
+                 {"city": None, "district": None, "roads": ["明德路1段", "青雲路"]}, True, id="警方寫數字段"),
+    pytest.param("臺中市南屯區惠中里公益路二段 / 臺中市南屯區惠中里大英街",
+                 {"city": "台中市", "district": "南屯區", "roads": ["公益路2段"]}, True, id="臺與台、路段一條"),
+    pytest.param("臺北市士林區承德路五段 / 臺北市士林區中正路",
+                 {"city": None, "district": None, "roads": ["承德路", "中正路"]}, True, id="新聞沒寫段"),
+    pytest.param("臺北市士林區承德路 / 臺北市士林區中正路",
+                 {"city": None, "district": None, "roads": ["承德路5段", "中正路"]}, False, id="警方沒寫段"),
+    pytest.param("高雄市苓雅區文化二路18巷口 / 高雄市苓雅區文化二路",
+                 {"city": None, "district": None, "roads": ["文化二路", "文化二路18巷"]}, True, id="巷"),
+    pytest.param(JIURU_PLACE, {**AT_JIURU, "roads": ["九如二路", "民族一路"]}, False, id="少一條路"),
+    pytest.param(JIURU_PLACE, {**AT_JIURU, "city": "台中市"}, False, id="縣市不同"),
+    pytest.param(JIURU_PLACE, {**AT_JIURU, "district": "苓雅區"}, False, id="區不同"),
+])
+def test_place_has_every_road_and_the_known_admin_units(place, location, want):
+    assert place_has(place, location) is want
+
+
+@pytest.mark.parametrize("vehicles, kinds, want", [
+    pytest.param(["遊覽車"], ["大客車/遊覽車"], "ok", id="大類別對到子類別"),
+    pytest.param(["行人"], ["機車/普通重型", "人/行人"], "ok", id="行人"),
+    pytest.param(["行人"], ["機車/普通重型", "人/乘客"], "differs", id="乘客不是行人"),
+    pytest.param(["機車"], ["機車/普通重型", "大客車/遊覽車"], "ok", id="只核新聞寫到的"),
+    pytest.param(["推土機"], ["機車/普通重型"], "unknown", id="不在表上的詞"),
+    pytest.param(["推土機", "機車"], ["機車/普通重型"], "unknown", id="不在表上的詞加對得到的詞"),
+    pytest.param(["推土機", "轎車"], ["機車/普通重型"], "differs", id="不符優先於未知"),
+    pytest.param(["機車"], [""], "differs", id="沒有車種的當事者對不到"),
+    pytest.param(["機車"], ["機車人/普通"], "differs", id="大類別要整個相同"),
+    pytest.param([], ["機車/普通重型"], "unknown", id="沒寫車種"),
+])
+def test_vehicle_check(vehicles, kinds, want):
+    assert vehicle_check(vehicles, [{"kind": k} for k in kinds]) == want
+
+
+@pytest.mark.parametrize("deaths, injuries, want", [
+    (1, 0, "ok"), (1, None, "ok"), (None, 0, "ok"), (None, None, "unknown"), (2, None, "differs"), (None, 3, "differs"),
+    (1, 3, "differs"),
+])
+def test_casualty_check_only_checks_what_the_news_wrote(deaths, injuries, want):
+    assert casualty_check(deaths, injuries, {"deaths": 1, "injuries": 0}) == want
+
+
+@pytest.mark.parametrize("checks, want", [
+    ({"date": "unknown"}, "mismatched_unknown_only"),
+    ({**ALL_OK, "vehicle": "unknown", "casualty": "unknown"}, "mismatched_unknown_only"),
+    ({**ALL_OK, "vehicle": "unknown", "casualty": "differs"}, "mismatched_differs"),
+    ({"road": "differs"}, "mismatched_differs"),
+])
+def test_mismatched_splits_into_differs_and_unknown_only(checks, want):
+    assert mismatch_kind({"status": "mismatched", "checks": checks}) == want
