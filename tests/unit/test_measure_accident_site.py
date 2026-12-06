@@ -3,10 +3,12 @@
 新聞句子都是測試自己寫的字面值。"""
 import csv
 import glob
+import io
 import hashlib
 import json
 import os
 import sys
+import zipfile
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -667,10 +669,13 @@ def test_police_prints_each_dataset_and_each_comparison(monkeypatch, tmp_path, n
     out = lines(capsys)
     assert [x for x in out if x.startswith(("警方資料：", "比對："))] == [
         "警方資料：a1_realtime 2026-09-22～2026-10-26，6 列併成 3 件",
+        "警方資料：a1_realtime 略過 2 列頁尾",
         f"比對：{RID} [1] a1_realtime matched：date=ok、road=ok、vehicle=ok、casualty=ok",
         "警方資料：a2_monthly 2026-09-01～2026-09-02，6 列併成 3 件",
+        "警方資料：a2_monthly 略過 2 列頁尾",
         f"比對：{RID} [1] a2_monthly no_record：事故日期 2026-09-22 晚於資料最新的 2026-09-02",
         "警方資料：yearly 2025-12-31～2025-12-31，6 列併成 2 件",
+        "警方資料：yearly 略過 2 列頁尾",
         f"比對：{RID} [1] yearly no_record：事故日期 2026-09-22 晚於資料最新的 2025-12-31"]
     assert out[-1] == ("量測完成：1 篇（不判事故）；路口 1、路段 0、定位不到 0；"
                        "對上 1、對不上 0（有欄位不符 0、只有欄位未知 0）、找到多件 0、尚無紀錄 2")
@@ -684,8 +689,10 @@ def test_police_output_shape(monkeypatch, tmp_path, net):
     assert data["run"]["police"] == {"a1_realtime": {"period": "2026-09-22～2026-10-26", "rows": 6, "events": 3},
                                      "a2_monthly": {"period": "2026-09-01～2026-09-02", "rows": 6, "events": 3}}
     acc = data["accidents"][0]
-    assert {k: acc[k] for k in ("date", "time", "vehicles", "deaths", "injuries")} == {
-        "date": "2026-09-22", "time": "07:00", "vehicles": ["機車", "小貨車"], "deaths": 1, "injuries": None}
+    assert {k: acc[k] for k in ("date", "date_reason", "time", "vehicles", "deaths", "injuries")} == {
+        "date": "2026-09-22", "date_reason": None, "time": "07:00", "vehicles": ["機車", "小貨車"], "deaths": 1,
+        "injuries": None}
+    assert "match_skipped" not in acc and data["summary"]["match_skipped"] == {"segment": 0}
     a1, a2 = acc["matches"]
     assert (a1["dataset"], a1["status"], a1["candidates"], a2["dataset"], a2["status"]) == (
         "a1_realtime", "matched", 1, "a2_monthly", "no_record")
@@ -700,47 +707,102 @@ def test_police_output_shape(monkeypatch, tmp_path, net):
     assert "## 比對" in md and f"| {RID} | [1] | a1_realtime | matched |" in md
 
 
-# 每篇一筆（--reports），每一條放棄的路徑都印一行
-SEGMENTS = [
-    ("台中市南屯區公益路二段100號前昨天清晨發生車禍，機車與行人碰撞，行人受傷。", "2026-09-03T01:00:00+00:00"),
-    ("台中市太平區中山路一段100號前發生車禍，轎車撞上行人。", None),
-    ("台中市太平區中山路一段200號前今天下午發生事故。", "2026-09-01T07:00:00+00:00"),
-    ("台中市太平區中山路一段200號前今天下午發生車禍，機車騎士2人受傷。", "2026-09-01T07:00:00+00:00"),
-    ("台中市南屯區公益路二段300號前今天上午發生車禍，機車撞上行人。", "2026-09-05T01:00:00+00:00"),
-    ("台中市南屯區民生路300號前今天上午發生車禍，機車撞上行人。", "2026-09-02T01:00:00+00:00"),
+# 每篇一筆（--reports），每一條放棄的路徑都印一行；路段不比對（已定 2026-12-06）
+WAYS = [
+    ("台中市南屯區公益路二段與大英街口昨天清晨發生車禍，機車與行人碰撞。", "2026-09-03T01:00:00+00:00"),
+    ("台中市南屯區公益路二段與大英街口發生車禍，轎車撞上行人。", None),
+    ("台中市南屯區惠中路二段與公益路二段口今天下午發生事故。", "2026-09-02T07:00:00+00:00"),
+    ("台中市南屯區惠中路二段與公益路二段口今天下午發生車禍，機車騎士2人受傷。", "2026-09-02T07:00:00+00:00"),
+    ("台中市南屯區公益路二段與大英街口今天上午發生車禍，機車撞上行人。", "2026-09-05T01:00:00+00:00"),
+    ("台中市南屯區民生路與大英街口今天上午發生車禍，機車撞上行人。", "2026-09-02T01:00:00+00:00"),
+    ("台中市南屯區公益路二段與大英街口今天上午發生車禍，機車撞上行人。", "2026-09-01T01:00:00+00:00"),
+    ("台中市南屯區公益路二段與大英街口今天上午發生車禍，機車撞上行人。", "2026-08-30T01:00:00+00:00"),
+    ("台中市南屯區公益路二段與大英街口22日上午發生車禍，機車撞上行人。", "2026-09-02T01:00:00+00:00"),
+    ("台中市南屯區公益路二段100號前今天上午發生車禍。", "2026-09-02T01:00:00+00:00"),
     (NOWHERE, "2026-09-02T01:00:00+00:00"),
 ]
 
 
+def a2_with_a_second_event_at_dawn(tmp_path):
+    """A2 的 fixture 再加一件：公益路二段與大英街口同一天 06:00，兩件都對得上就是找到多件。"""
+    rows = list(csv.reader(open(A2, encoding="utf-8-sig", newline="")))
+    t = rows[0].index("發生時間")
+    rows[3:3] = [r[:t] + ["060000"] + r[t + 1:] for r in rows[1:3]]
+    path = tmp_path / "a2.csv"
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(rows)
+    return str(path)
+
+
 def test_each_way_of_not_matching_prints_its_reason(monkeypatch, tmp_path, net, capsys):
     articles = []
-    for n, (body, published) in enumerate(SEGMENTS, 1):
+    for n, (body, published) in enumerate(WAYS, 1):
         link = f"https://news.example.com/s/{n}"
         net.pages[link] = resp(page(body))
         articles.append(news(link, published))
-    assert run(monkeypatch, db(*articles), tmp_path, "--reports", f"{WEEK}:{TOPIC}", *police_args(a2_monthly=A2)) == 0
+    args = police_args(a2_monthly=a2_with_a_second_event_at_dawn(tmp_path))
+    assert run(monkeypatch, db(*articles), tmp_path, "--reports", f"{WEEK}:{TOPIC}", *args) == 0
     out = lines(capsys)
-    assert [x for x in out if x.startswith("比對：")] == [
+    assert [x for x in out if x.startswith(("警方資料：", "比對："))] == [
+        f"比對：{RID} [10] 路段不比對：公益路2段",
+        "警方資料：a2_monthly 2026-09-01～2026-09-02，8 列併成 4 件",
+        "警方資料：a2_monthly 略過 2 列頁尾",
         f"比對：{RID} [1] a2_monthly multiple：date=ok、road=ok；候選 2 件",
-        f"比對：{RID} [2] a2_monthly mismatched：date=unknown",
+        f"比對：{RID} [2] a2_monthly mismatched：date=unknown（沒有發布時間）",
         f"比對：{RID} [3] a2_monthly mismatched：date=ok、road=ok、vehicle=unknown、casualty=unknown",
         f"比對：{RID} [4] a2_monthly mismatched：date=ok、road=ok、vehicle=differs、casualty=differs",
         f"比對：{RID} [5] a2_monthly no_record：事故日期 2026-09-05 晚於資料最新的 2026-09-02",
-        f"比對：{RID} [6] a2_monthly mismatched：road=differs"]
-    assert f"定位：{RID} [7] 定位不到：no_location_in_text" in out
-    assert out[-1] == ("量測完成：7 篇（不判事故）；路口 0、路段 6、定位不到 1；"
-                       "對上 0、對不上 4（有欄位不符 2、只有欄位未知 2）、找到多件 1、尚無紀錄 1")
+        f"比對：{RID} [6] a2_monthly mismatched：road=differs",
+        f"比對：{RID} [7] a2_monthly mismatched：date=differs、road=ok",
+        f"比對：{RID} [8] a2_monthly mismatched：事故日期 2026-08-30 早於資料最早的 2026-09-01",
+        f"比對：{RID} [9] a2_monthly mismatched：date=unknown（有推不出的日期寫法）"]
+    assert f"定位：{RID} [11] 定位不到：no_location_in_text" in out
+    assert out[-1] == ("量測完成：11 篇（不判事故）；路口 9、路段 1、定位不到 1；"
+                       "對上 0、對不上 7（有欄位不符 3、只有欄位未知 4）、找到多件 1、尚無紀錄 1")
     data = output(tmp_path)
-    assert data["accidents"][6]["matches"] == []
-    assert data["summary"]["match"]["a2_monthly"] == {"matched": 0, "mismatched": 4, "mismatched_differs": 2,
-                                                      "mismatched_unknown_only": 2, "multiple": 1, "no_record": 1}
+    assert [a["date_reason"] for a in data["accidents"][:2]] == [None, "no_published"]
+    assert (data["accidents"][9]["matches"], data["accidents"][9]["match_skipped"]) == ([], "segment")
+    assert data["accidents"][10]["matches"] == [] and "match_skipped" not in data["accidents"][10]
+    assert data["summary"]["match"]["a2_monthly"] == {"matched": 0, "mismatched": 7, "mismatched_differs": 3,
+                                                      "mismatched_unknown_only": 4, "multiple": 1, "no_record": 1}
+    assert data["summary"]["match_skipped"] == {"segment": 1}
 
 
-def test_a_road_on_another_day_says_the_date_differs(monkeypatch, tmp_path, net, capsys):
-    net.pages[DIRECT] = resp(page("台中市南屯區公益路二段300號前今天上午發生車禍，機車撞上行人。"))
-    fake = db(news(DIRECT, "2026-09-01T01:00:00+00:00"))
-    assert run(monkeypatch, fake, tmp_path, "--reports", f"{WEEK}:{TOPIC}", *police_args(a2_monthly=A2)) == 0
-    assert f"比對：{RID} [1] a2_monthly mismatched：date=differs、road=ok" in lines(capsys)
+def test_a_segment_is_not_compared_with_any_dataset(monkeypatch, tmp_path, net, capsys):
+    net.pages[DIRECT] = resp(page("台中市南屯區公益路二段100號前今天上午發生車禍，機車撞上行人。"))
+    fake = db(news(DIRECT, "2026-09-02T01:00:00+00:00"))
+    assert run(monkeypatch, fake, tmp_path, "--reports", f"{WEEK}:{TOPIC}", *police_args(a1_realtime=A1, a2_monthly=A2)) == 0
+    out = lines(capsys)
+    assert [x for x in out if x.startswith("比對：")] == [f"比對：{RID} [1] 路段不比對：公益路2段"]
+    assert out[-1].endswith("；對上 0、對不上 0（有欄位不符 0、只有欄位未知 0）、找到多件 0、尚無紀錄 0")
+    data = output(tmp_path)
+    assert (data["accidents"][0]["matches"], data["accidents"][0]["match_skipped"]) == ([], "segment")
+    assert all(not any(c.values()) for c in data["summary"]["match"].values())
+
+
+def test_packaging_files_footers_and_disagreeing_rows_each_print_a_line(monkeypatch, tmp_path, net, capsys):
+    rows = list(csv.reader(open(A1, encoding="utf-8-sig", newline="")))
+    extra = list(rows[1])
+    extra[rows[0].index("死亡受傷人數")] = "死亡2;受傷0"
+    rows.insert(3, extra)
+    data = io.StringIO()
+    csv.writer(data).writerows(rows)
+    path = tmp_path / "a1.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("NPA_TMA1.csv", "\ufeff" + data.getvalue())
+        for name in ("file.csv", "manifest.csv", "schema-file.csv"):
+            z.writestr(name, "name,description\r\n")
+    net.pages[DIRECT] = resp(page(GAOTIE))
+    fake = db(news(DIRECT, "2026-09-22T00:30:00+00:00"))
+    assert run(monkeypatch, fake, tmp_path, "--reports", f"{WEEK}:{TOPIC}", *police_args(a1_realtime=str(path))) == 0
+    assert [x for x in lines(capsys) if x.startswith("警方資料：")] == [
+        "警方資料：a1_realtime 2026-09-22～2026-10-26，7 列併成 3 件",
+        "警方資料：a1_realtime 略過說明檔 a1.zip/file.csv",
+        "警方資料：a1_realtime 略過說明檔 a1.zip/manifest.csv",
+        "警方資料：a1_realtime 略過說明檔 a1.zip/schema-file.csv",
+        "警方資料：a1_realtime 略過 2 列頁尾",
+        "警方資料：a1_realtime 1 件併件時死傷或肇因不一致，取第一列"]
+    assert output(tmp_path)["accidents"][0]["matches"][0]["status"] == "matched"
 
 
 def test_the_comparison_line_lists_every_article_of_the_accident(monkeypatch, tmp_path, net, capsys):

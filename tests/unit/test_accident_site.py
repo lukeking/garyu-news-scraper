@@ -10,8 +10,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from src.accident_site import (VEHICLE_KINDS, PoliceRefused, accident_date, accident_facts,  # noqa: E402
-                               accident_time, casualties_in, casualty_check, compare, locate, mismatch_kind,
+from src.accident_site import (VEHICLE_KINDS, PoliceRefused, accident_date, accident_date_reason,  # noqa: E402
+                               accident_facts, accident_time, casualties_in, casualty_check, compare, locate, mismatch_kind,
                                normalize_road, place_has, read_police, unlocated, vehicle_check, vehicles_in)
 
 
@@ -619,9 +619,47 @@ def test_the_event_keeps_the_site_fields_with_their_raw_values():
         "有照明未開啟或故障", "50", "行車管制號誌(附設行人專用號誌)", "四岔路")
 
 
-def test_the_footer_rows_are_skipped_not_refused():
+def test_the_footer_rows_are_skipped_not_refused_and_counted():
     assert len(rows_of(A1)) == 9  # 表頭、6 列資料、2 列頁尾（資料提供日期、事故類別）
-    assert read_police("a1_realtime", A1)["rows"] == 6
+    data = read_police("a1_realtime", A1)
+    assert (data["rows"], data["footers"], data["earliest"]) == (6, 2, "2026-09-22")
+
+
+def test_a_row_with_only_the_year_left_is_a_truncated_row_not_a_footer(tmp_path):
+    with pytest.raises(PoliceRefused) as e:
+        read_police("a1_realtime", cut(tmp_path, A1, 1))
+    assert str(e.value) == "cut.csv 第 2 列有 1 欄，表頭有 51 欄"
+
+
+def same_key_rows(tmp_path, column, value):
+    """九如二路那件多一列當事者，同一個併件鍵，column 的值不同。"""
+    rows = rows_of(A1)
+    extra = list(rows[1])
+    extra[rows[0].index(column)] = value
+    rows.insert(3, extra)
+    path = tmp_path / "conflict.csv"
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(rows)
+    return str(path)
+
+
+@pytest.mark.parametrize("column, value", [("死亡受傷人數", "死亡2;受傷0"), ("肇因研判子類別名稱-主要", "未注意車前狀態")])
+def test_rows_of_one_key_that_disagree_keep_the_first_and_are_flagged(tmp_path, column, value):
+    data = read_police("a1_realtime", same_key_rows(tmp_path, column, value))
+    ev = jiuru(data)
+    assert (data["conflicts"], ev["conflict"], ev["deaths"], ev["main_cause"], len(ev["parties"])) == (
+        1, True, 1, "變換車道不當", 3)
+    assert [e.get("conflict") for e in data["records"] if e is not ev] == [None, None]
+
+
+def test_rows_of_one_key_that_agree_are_not_flagged():
+    data = read_police("a1_realtime", A1)
+    assert (data["conflicts"], "conflict" in jiuru(data)) == (0, False)
+
+
+def test_a_conflict_outside_the_kept_events_is_still_counted(tmp_path):
+    data = read_police("a1_realtime", same_key_rows(tmp_path, "死亡受傷人數", "死亡2;受傷0"), keep=lambda place: False)
+    assert (data["conflicts"], data["records"]) == (1, [])
 
 
 def test_a_party_without_a_kind_keeps_an_empty_kind():
@@ -762,6 +800,13 @@ def test_a_zip_reads_its_data_csv_and_skips_the_packaging_files(tmp_path):
     path = zip_of(tmp_path / "a2.zip", {**PACKAGING, "NPA_TMA2_9.csv": raw(A2)})
     data = read_police("a2_monthly", path)
     assert (data["rows"], data["events"], data["latest"]) == (6, 3, "2026-09-02")
+    assert data["skipped"] == ["a2.zip/file.csv", "a2.zip/manifest.csv", "a2.zip/schema-file.csv"]
+
+
+def test_a_loose_packaging_file_is_listed_as_skipped(tmp_path):
+    (tmp_path / "NPA_TMA1.csv").write_bytes(raw(A1))
+    (tmp_path / "manifest.csv").write_text(PACKAGING["manifest.csv"], encoding="utf-8")
+    assert read_police("a1_realtime", str(tmp_path))["skipped"] == ["manifest.csv"]
 
 
 def test_a_directory_of_zips_and_csvs_reads_them_all(tmp_path):
@@ -865,6 +910,72 @@ def test_a_bare_day_number_without_jin_or_zuo_is_unknown():
     assert accident_date("中山路與民生路口22日發生車禍。", None, PUB) is None
 
 
+TODAY_LATER = "，機車騎士送醫不治，警方今天表示仍在調查。"
+
+
+@pytest.mark.parametrize("vague", ["22日晚間", "二十二日晚間", "9月22日晚間", "前晚", "週日凌晨", "周日凌晨", "星期日凌晨", "上週",
+                                   "上周", "日前"])
+def test_each_date_form_that_cannot_be_worked_out_makes_the_date_unknown(vague):
+    quote = f"中山路與民生路口{vague}發生車禍{TODAY_LATER}"
+    assert accident_date_reason(quote, quote, PUB) == (None, "vague_date")
+
+
+def test_a_vague_date_in_the_quote_does_not_fall_back_to_the_text():
+    quote = "中山路與民生路口前晚發生車禍。"
+    assert accident_date_reason(f"{quote}騎士今天不治。", quote, PUB) == (None, "vague_date")
+
+
+def test_a_vague_date_in_the_quote_wins_over_a_day_word_in_the_same_quote():
+    quote = "中山路與民生路口前晚發生車禍，騎士今天不治。"
+    assert accident_date_reason(f"記者報導。{quote}", quote, PUB) == (None, "vague_date")
+
+
+def test_without_a_date_word_in_the_quote_a_vague_date_in_the_text_makes_it_unknown():
+    quote = "中山路與民生路口發生車禍。"
+    assert accident_date_reason(f"{quote}騎士22日送醫，今天不治。", quote, PUB) == (None, "vague_date")
+
+
+def test_the_media_name_after_the_title_is_not_a_date_word():
+    text = "男騎士自撞電桿不治 - NOWnews今日新聞\n中山路與民生路口發生車禍，機車騎士送醫不治。"
+    loc = locate(text, source="title_summary")
+    assert accident_date_reason(text, loc["quote"], "2026-09-24T02:00:00Z") == (None, "no_date_word")
+    title_only = "中山路與民生路口車禍 - NOWnews今日新聞"
+    assert accident_date_reason(title_only, title_only, PUB) == (None, "no_date_word")
+
+
+@pytest.mark.parametrize("text", [
+    pytest.param("中山路與民生路口發生車禍，機車騎士送醫不治。\n（圖／NOWnews今日新聞）", id="圖說"),
+    pytest.param("騎士自撞電桿不治\n騎士自撞電桿不治  NOWnews今日新聞\n中山路與民生路口發生車禍。", id="Google News 的摘要"),
+])
+def test_jinri_followed_by_xinwen_is_a_media_name_not_today(text):
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == (None, "no_date_word")
+
+
+def test_only_the_title_line_loses_what_follows_a_dash():
+    text = "中山路與民生路口發生車禍。\n警方表示 - 騎士22日送醫，今天不治。"
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == (None, "vague_date")
+
+
+# 已知限制：通訊社的電頭（「台北22日電」）在原句裡時，旁邊有「今天」也是未知
+def test_known_limit_a_wire_dateline_in_the_quote_makes_the_date_unknown():
+    text = "（記者王小明台北22日電）台北市中山路與民生路口今天上午發生車禍，機車騎士送醫不治。"
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == (None, "vague_date")
+
+
+@pytest.mark.parametrize("text, published, want", [
+    pytest.param("中山路與民生路口今天發生車禍。", PUB, ("2026-09-22", None), id="推得出"),
+    pytest.param("中山路與民生路口今天發生車禍。", None, (None, "no_published"), id="沒有發布時間"),
+    pytest.param("中山路與民生路口今天發生車禍。", "不是時間", (None, "bad_published"), id="讀不懂的發布時間"),
+    pytest.param("中山路與民生路口發生車禍。", PUB, (None, "no_date_word"), id="沒有日期詞"),
+    pytest.param("中山路與民生路口昨天發生車禍，今天不治。", PUB, (None, "conflicting_dates"), id="日期詞衝突"),
+    pytest.param("騎士昨（31）日晚間被撞。", "2026-10-01T02:00:00+00:00", (None, "no_such_day"), id="上個月沒有那一天"),
+    pytest.param("騎士昨（31）日被撞，今天不治。", "2026-10-01T02:00:00+00:00", (None, "no_such_day"), id="沒有那一天優先於衝突"),
+    pytest.param("中山路與民生路口22日發生車禍。", PUB, (None, "vague_date"), id="有推不出的日期寫法"),
+])
+def test_an_unknown_date_says_why(text, published, want):
+    assert accident_date_reason(text, text, published) == want
+
+
 @pytest.mark.parametrize("text, want", [
     ("今天傍晚5時18分許發生車禍。", "17:18"), ("今天17時18分發生車禍。", "17:18"), ("晚間9點發生車禍。", "21:00"),
     ("下午3時半發生車禍。", "15:30"), ("凌晨2時10分發生車禍。", "02:10"), ("中午12時發生車禍。", "12:00"),
@@ -966,10 +1077,66 @@ def test_casualty_edge_cases(text, want):
     assert casualties_in(text) == want
 
 
+@pytest.mark.parametrize("text, want", [
+    pytest.param("車內2人當場身亡。", (None, None), id="2人當場身亡"),
+    pytest.param("兩名騎士當場死亡。", (None, None), id="兩名騎士"),
+    pytest.param("2人送醫後不治。", (None, None), id="送醫後不治"),
+    pytest.param("機車上的兄弟雙雙不治。", (None, None), id="雙雙"),
+    pytest.param("3位乘客當場罹難。", (None, None), id="位"),
+    pytest.param("一名騎士送醫不治。", (1, None), id="沒緊貼的人數全是一還是算一"),
+    pytest.param("1名騎士送醫不治。", (1, None), id="1名"),
+    pytest.param("一位騎士送醫不治。", (1, None), id="一位"),
+    pytest.param("1位騎士送醫不治。", (1, None), id="1位"),
+    pytest.param("車上一人當場死亡。", (1, None), id="一人"),
+    pytest.param("車上1人當場死亡。", (1, None), id="1人"),
+    pytest.param("兩名騎士送醫不治。", (None, None), id="兩名送醫不治"),
+    pytest.param("一名騎士與兩名乘客送醫不治。", (None, None), id="有一個二以上就未知"),
+    pytest.param("一名騎士受傷送醫。", (None, 1), id="受傷也是全是一算一"),
+    pytest.param("兩名騎士受傷送醫。", (None, None), id="受傷有二以上未知"),
+    pytest.param("車禍釀2死，另一名乘客也不治。", (None, None), id="算一的人數跟緊貼的數不同就不猜"),
+    pytest.param("車禍釀1死1傷，另有2名乘客受傷。", (1, None), id="受傷也一樣"),
+    pytest.param("車禍釀1死1傷，另有2名乘客也死亡。", (None, 1), id="緊貼的數之外又有死亡的人數"),
+    pytest.param("65歲男子送醫不治。", (1, None), id="年齡不是人數"),
+    pytest.param("發生一起死亡車禍。", (1, None), id="一起不是人數"),
+    pytest.param("2名員警到場，騎士送醫不治。", (1, None), id="別的分句的人數不算"),
+    pytest.param("車禍釀1死2名乘客受傷。", (None, None), id="人數緊接在緊貼的數後面也算沒緊貼"),
+])
+def test_a_head_count_not_next_to_the_death_or_injury_word_is_unknown(text, want):
+    assert casualties_in(text) == want
+
+
+# 已知限制：沒緊貼的人數各是一、但不只一個人時照樣算一（估少，比對會是 differs，不會接錯）
+def test_known_limit_two_separate_ones_still_count_as_one():
+    assert casualties_in("一名騎士與一名乘客送醫不治。") == (1, None)
+
+
+# 已知限制：同一分句有受傷詞與死亡詞時，沒緊貼的「一名」兩邊都算（估多受傷，比對會是 differs，不會接錯）
+def test_known_limit_one_head_in_a_clause_with_both_words_counts_for_both():
+    assert casualties_in("一名騎士受傷送醫後不治。") == (1, 1)
+
+
+def test_jiu_si_yi_sheng_is_not_a_death():
+    assert casualties_in("騎士九死一生，送醫後已無大礙。") == (None, None)
+
+
+@pytest.mark.parametrize("marker", ["去年", "前年", "今年以來", "今年已", "累計", "歷年", "統計", "年來", "同期"])
+def test_each_statistics_marker_keeps_its_clause_out(marker):
+    assert casualties_in(f"騎士送醫不治。這個路口{marker}3人死亡、5人受傷。") == (1, None)
+
+
+# 已知限制：統計的詞在前一個分句（「今年以來，」）時，後面那個分句的人數照算
+def test_known_limit_a_statistics_marker_in_an_earlier_clause_is_not_seen():
+    assert casualties_in("騎士送醫不治。今年以來，該路口已有3人死亡。") == (3, None)
+
+
+def test_a_statistics_clause_does_not_count_its_death_words_either():
+    assert casualties_in("騎士受傷送醫。今年以來已發生30起死亡車禍。") == (None, None)
+
+
 def test_accident_facts_puts_the_five_together():
     text = "高雄市三民區中山路與民生路口今天傍晚5時18分發生車禍，機車與大客車碰撞，騎士送醫不治。"
-    assert accident_facts(text, text, PUB) == {"date": "2026-09-22", "time": "17:18", "vehicles": ["機車", "大客車"],
-                                               "deaths": 1, "injuries": None}
+    assert accident_facts(text, text, PUB) == {"date": "2026-09-22", "date_reason": None, "time": "17:18",
+                                               "vehicles": ["機車", "大客車"], "deaths": 1, "injuries": None}
 
 
 # ── 比對：四項都相符且只有一件才對上（T026，FR-009；data-model.md「比對結果」） ─────────────────
@@ -983,8 +1150,8 @@ def police_event(date="2026-09-22", place=JIURU_PLACE, kinds=("機車/普通重�
             "parties": [{"kind": k, "action": "", "cause": ""} for k in kinds]}
 
 
-def police(*events, latest="2026-10-26"):
-    return {"dataset": "a1_realtime", "latest": latest, "records": list(events)}
+def police(*events, latest="2026-10-26", earliest="2026-01-01"):
+    return {"dataset": "a1_realtime", "earliest": earliest, "latest": latest, "records": list(events)}
 
 
 def accident(date="2026-09-22", location=AT_JIURU, vehicles=("機車", "大客車"), deaths=1, injuries=None):
@@ -1029,6 +1196,17 @@ def test_a_date_after_the_latest_is_no_record():
     assert m == {"dataset": "a1_realtime", "status": "no_record", "checks": {}, "candidates": 0, "event": None}
 
 
+def test_a_date_before_the_earliest_is_mismatched_with_the_date_unknown():
+    m = compare(accident(date="2026-09-21"), police(police_event(date="2026-09-21"), earliest="2026-09-22"))
+    assert m == {"dataset": "a1_realtime", "status": "mismatched", "checks": {"date": "unknown"}, "candidates": 0,
+                 "event": None}
+
+
+def test_the_earliest_day_itself_is_searched():
+    m = compare(accident(date="2026-09-22"), police(police_event(date="2026-09-22"), earliest="2026-09-22"))
+    assert m["status"] == "matched"
+
+
 def test_the_latest_day_itself_is_searched():
     m = compare(accident(date="2026-10-26"), police(police_event(date="2026-10-26"), latest="2026-10-26"))
     assert m["status"] == "matched"
@@ -1049,9 +1227,68 @@ def test_city_and_district_narrow_the_candidates_when_known():
     assert compare(accident(location=no_admin), police(police_event(), elsewhere))["status"] == "multiple"
 
 
-# 已知限制：「八德、復興路口」的 A 沒有路尾（八德），也含在區名「八德區」裡
-def test_known_limit_a_bare_road_name_also_matches_inside_a_district_name():
-    assert place_has("桃園市八德區介壽路 / 桃園市八德區復興路", {"city": None, "district": None, "roads": ["八德", "復興路"]})
+def roads_at(place, roads):
+    return place_has(place, {"city": None, "district": None, "roads": roads})
+
+
+def test_a_bare_road_name_is_not_satisfied_by_a_district_name():
+    assert not roads_at("桃園市八德區介壽路 / 桃園市八德區復興路", ["八德", "復興路"])
+
+
+# 審核 aa3bd77 的重現：「信義、基隆路口」對到信義區松仁路與基隆路口那件，接錯
+def test_xinyi_and_jilong_is_not_the_songren_crossing_in_xinyi_district():
+    loc = locate("台北市信義區信義、基隆路口昨天上午發生車禍，轎車與機車碰撞，1人受傷。")
+    acc = {**accident_facts("台北市信義區信義、基隆路口昨天上午發生車禍，轎車與機車碰撞，1人受傷。", loc["quote"],
+                            "2026-09-22T01:00:00+00:00"), "location": loc}
+    ev = police_event(date="2026-09-21", place="臺北市信義區松仁路 / 臺北市信義區基隆路",
+                      kinds=("小客車(含客、貨兩用)/自用", "機車/普通重型"), deaths=0, injuries=1)
+    m = compare(acc, police(ev))
+    assert (m["status"], m["checks"]) == ("mismatched", {"road": "differs"})
+
+
+@pytest.mark.parametrize("place, roads, want", [
+    pytest.param("臺北市信義區松仁路 / 臺北市信義區基隆路", ["信義", "基隆路"], False, id="區名不算路名"),
+    pytest.param("臺北市信義區信義路五段 / 臺北市信義區基隆路一段", ["信義", "基隆路"], True, id="沒有路尾的路名後面接路尾"),
+    pytest.param("臺中市南屯區公益里文心路 / 臺中市南屯區公益里五權西路", ["公益", "文心路"], False, id="里名不算路名"),
+    pytest.param("臺中市南屯區公益路二段 / 臺中市南屯區文心路", ["公益", "文心路"], True, id="公益路二段"),
+    pytest.param("臺北市中山區中山北路二段 / 臺北市中山區民生東路三段", ["中山", "民生東路"], True, id="方位與數字可以接在後面"),
+    pytest.param("高雄市三民區九如二路 / 高雄市三民區哈爾濱街", ["九如", "哈爾濱街"], True, id="數字接路"),
+    pytest.param("臺中市西屯區臺灣大道三段 / 臺中市西屯區文心路", ["台灣", "文心路"], True, id="大道"),
+    pytest.param("新北市中和區中和街 / 新北市中和區永和路", ["中和", "永和路"], True, id="街"),
+    pytest.param("臺北市中山區新民生路 / 臺北市中山區松江路", ["民生路", "松江路"], False, id="新民生路不是民生路"),
+    pytest.param("民生路 / 松江路", ["民生路", "松江路"], True, id="字串開頭與斜線之後"),
+])
+def test_a_road_in_the_place_needs_a_left_edge_and_a_bare_name_needs_a_road_tail(place, roads, want):
+    assert roads_at(place, roads) is want
+
+
+@pytest.mark.parametrize("prefix", ["金門縣", "台中市", "臺中市南屯區", "苗栗縣三灣鄉", "彰化縣溪湖鎮", "臺中市南屯區公益里",
+                                    "雲林縣莿桐鄉大美村"])
+def test_each_left_edge_character_has_a_place_of_its_own(prefix):
+    assert roads_at(f"{prefix}民生路 / {prefix}松江路", ["民生路", "松江路"])
+
+
+# 已知限制：一條路是另一條巷的開頭時（文化二路、文化二路18巷），巷那一邊就同時滿足兩條
+def test_known_limit_a_road_is_found_inside_its_own_lane():
+    assert roads_at("高雄市苓雅區文化二路18巷 / 高雄市苓雅區光華一路", ["文化二路", "文化二路18巷"])
+
+
+# 警方有些路口寫成「A與B路口」（11-08 下載的檔約 7～8% 的件）：與之後也算左邊界（提案，2026-12-06）
+@pytest.mark.parametrize("place, roads", [
+    pytest.param("高雄市三民區九如二路與哈爾濱街口", ["九如二路", "哈爾濱街"], id="與之後的路名"),
+    pytest.param("嘉義縣民雄鄉中樂村164線與文化路路口", ["文化路"], id="164線與文化路"),
+])
+def test_a_road_right_after_yu_in_the_police_place_is_found(place, roads):
+    assert roads_at(place, roads)
+
+
+@pytest.mark.parametrize("place, roads", [
+    pytest.param("臺北市信義區松仁路與信義區界", ["信義", "松仁路"], id="與之後的區名"),
+    pytest.param("臺中市南屯區文心路與公益里交界", ["公益", "文心路"], id="與之後的里名"),
+    pytest.param("臺北市中山區松江路與新民生路口", ["民生路", "松江路"], id="與之後的新民生路"),
+])
+def test_yu_does_not_let_a_district_or_village_name_stand_for_a_bare_road(place, roads):
+    assert not roads_at(place, roads)
 
 
 @pytest.mark.parametrize("place, location, want", [

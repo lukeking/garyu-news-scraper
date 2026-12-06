@@ -20,8 +20,8 @@ sys.path.insert(0, _REPO_ROOT)
 import requests  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 
-from src.accident_site import (POLICE_DATASETS, PoliceRefused, accident_facts, compare, locate,  # noqa: E402
-                               mismatch_kind, normalize_road, place_has, read_police, unlocated)
+from src.accident_site import (DATE_REASONS, POLICE_DATASETS, PoliceRefused, accident_facts, compare,  # noqa: E402
+                               locate, mismatch_kind, normalize_road, place_has, read_police, unlocated)
 from src.gn_resolver import _HEADERS, _declared_charset, is_gn_article_link, resolve_gn_link  # noqa: E402
 from src.report_review import is_title_only  # noqa: E402
 
@@ -290,18 +290,38 @@ def _ids(acc: dict) -> str:
     return ",".join(str(i) for i in acc["article_ids"])
 
 
-def match_detail(acc: dict, match: dict, latest: str) -> str:
+def match_detail(acc: dict, match: dict, data: dict) -> str:
     if match["status"] == "no_record":
-        return f"事故日期 {acc['date']} 晚於資料最新的 {latest}"
+        return f"事故日期 {acc['date']} 晚於資料最新的 {data['latest']}"
+    if match["checks"] == {"date": "unknown"}:
+        if acc["date"] is not None:
+            return f"事故日期 {acc['date']} 早於資料最早的 {data['earliest']}"
+        return f"date=unknown（{DATE_REASONS[acc['date_reason']]}）"
     detail = "、".join(f"{k}={v}" for k, v in match["checks"].items())
     return detail + (f"；候選 {match['candidates']} 件" if match["status"] == "multiple" else "")
 
 
+def police_lines(name: str, data: dict) -> list:
+    """讀進來的那份資料：期別與件數，加上略過的說明檔、頁尾與併件不一致的件（有才印）。"""
+    out = [f"警方資料：{name} {data['period']}，{data['rows']} 列併成 {data['events']} 件"]
+    out += [f"警方資料：{name} 略過說明檔 {f}" for f in data["skipped"]]
+    if data["footers"]:
+        out.append(f"警方資料：{name} 略過 {data['footers']} 列頁尾")
+    if data["conflicts"]:
+        out.append(f"警方資料：{name} {data['conflicts']} 件併件時死傷或肇因不一致，取第一列")
+    return out
+
+
 def compare_police(accidents: list, police: dict) -> tuple:
-    """每份資料讀一次、逐件比對定位得到的事故；讀不了的那份印原因、不接，其他照常（FR-012）。回 (run.police, summary.match)。"""
-    located = [a for a in accidents if a["location"]["level"] != "none"]
+    """每份資料讀一次、逐件比對定位到路口的事故（路段不比對，已定 2026-12-06）；讀不了的那份印原因、不接，其他照常（FR-012）。
+    回 (run.police, summary.match, 不比對的路段件數)。"""
+    located = [a for a in accidents if a["location"]["level"] == "intersection"]
     for a in accidents:
         a["matches"] = []
+    segments = [a for a in accidents if a["location"]["level"] == "segment"]
+    for a in segments:
+        a["match_skipped"] = "segment"
+        print(f"比對：{a['report_id']} [{_ids(a)}] 路段不比對：{_roads(a['location'])}")
     run, summary = {}, {}
     for name in (n for n in POLICE_DATASETS if n in police):
         try:
@@ -310,7 +330,7 @@ def compare_police(accidents: list, police: dict) -> tuple:
             print(f"警方資料：{name} 不讀：{e}")
             run[name] = {"refused": str(e)}
             continue
-        print(f"警方資料：{name} {data['period']}，{data['rows']} 列併成 {data['events']} 件")
+        print("\n".join(police_lines(name, data)))
         run[name] = {k: data[k] for k in ("period", "rows", "events")}
         counts = dict.fromkeys(MATCH_KEYS, 0)
         for a in located:
@@ -319,9 +339,9 @@ def compare_police(accidents: list, police: dict) -> tuple:
             counts[match["status"]] += 1
             if match["status"] == "mismatched":
                 counts[mismatch_kind(match)] += 1
-            print(f"比對：{a['report_id']} [{_ids(a)}] {name} {match['status']}：{match_detail(a, match, data['latest'])}")
+            print(f"比對：{a['report_id']} [{_ids(a)}] {name} {match['status']}：{match_detail(a, match, data)}")
         summary[name] = counts
-    return run, summary
+    return run, summary, len(segments)
 
 
 def summary_line(records: list, by_event: bool, match=None) -> str:
@@ -407,8 +427,9 @@ def measure(args, police: dict) -> tuple:
     result = build_result(records, accidents_of(records, facts=bool(police)), report_ids, started, by_event)
     match = None
     if police:
-        result["run"]["police"], match = compare_police(result["accidents"], police)
+        result["run"]["police"], match, segments = compare_police(result["accidents"], police)
         result["summary"]["match"] = match
+        result["summary"]["match_skipped"] = {"segment": segments}
     line = summary_line(records, by_event, match)
     return write_outputs(args.out, started.strftime("measure-%Y%m%dT%H%M%SZ"), result, line), line
 

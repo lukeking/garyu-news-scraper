@@ -186,6 +186,7 @@ _FIELDS = ("道路型態大類別名稱", "道路型態子類別名稱", "事故
            "道路障礙-視距品質名稱", "道路障礙-視距名稱", "光線名稱")
 POLICE_COLUMNS = (*_KEY, "經度", "緯度", "死亡受傷人數", "肇因研判子類別名稱-主要", *_PARTY, *_FIELDS)
 _PACKAGING = {"file.csv", "manifest.csv", "schema-file.csv"}  # data.gov.tw 打包附的說明檔，不是資料
+_YEAR = re.compile(r"[0-9]{4}")  # 只剩第一欄、又是發生年度的列是截斷，不是頁尾
 _FORMATS = {"發生日期": re.compile(r"[0-9]{8}"), "發生時間": re.compile(r"[0-9]{6}"),
             "死亡受傷人數": re.compile(r"死亡([0-9]+);受傷([0-9]+)")}
 
@@ -194,21 +195,23 @@ class PoliceRefused(Exception):
     """這一份資料不接（FR-012）；訊息就是印出來的原因。"""
 
 
-def _police_files(path: str) -> list:
-    """[(檔名, 開檔函式)]：目錄往下找 .csv 與 .zip，ZIP 讀裡面的 .csv；說明檔略過，同名的資料檔出現兩次就拒讀。"""
+def _police_files(path: str) -> tuple:
+    """([(檔名, 開檔函式)], [略過的說明檔])：目錄往下找 .csv 與 .zip，ZIP 讀裡面的 .csv；同名的資料檔出現兩次就拒讀。"""
     paths = sorted(os.path.join(d, f) for d, _, fs in os.walk(path) for f in fs) if os.path.isdir(path) else [path]
     found = []
     for p in paths:
         if p.lower().endswith(".zip"):
             z = zipfile.ZipFile(p)
-            found += [(n, lambda z=z, n=n: io.TextIOWrapper(z.open(n), encoding="utf-8-sig", newline=""))
+            found += [(n, f"{os.path.basename(p)}/{n}", lambda z=z, n=n: io.TextIOWrapper(z.open(n), encoding="utf-8-sig",
+                                                                                          newline=""))
                       for n in z.namelist() if n.lower().endswith(".csv")]
         elif p.lower().endswith(".csv"):
-            found.append((p, lambda p=p: open(p, encoding="utf-8-sig", newline="")))
-    files, seen = [], set()
-    for name, opener in found:
+            found.append((p, os.path.basename(p), lambda p=p: open(p, encoding="utf-8-sig", newline="")))
+    files, skipped, seen = [], [], set()
+    for name, shown, opener in found:
         name = os.path.basename(name)
         if name in _PACKAGING:
+            skipped.append(shown)
             continue
         if name in seen:
             raise PoliceRefused(f"同一個檔讀到兩次：{name}")
@@ -216,7 +219,7 @@ def _police_files(path: str) -> list:
         files.append((name, opener))
     if not files:
         raise PoliceRefused(f"沒有資料檔（.csv 或 .zip）：{path}")
-    return files
+    return files, skipped
 
 
 def _float(s: str):
@@ -240,15 +243,16 @@ def _party(row: dict) -> dict:
             "cause": row["肇因研判子類別名稱-個別"]}
 
 
-def _rows(name: str, f):
+def _rows(name: str, f, tally: dict):
     reader = csv.DictReader(f)
     missing = [c for c in POLICE_COLUMNS if c not in (reader.fieldnames or [])]
     if missing:
         raise PoliceRefused(f"缺欄位 {'、'.join(missing)}")
     for n, row in enumerate(reader, 2):
         rest = [row[k] for k in reader.fieldnames[1:]] + row.get(None, [])
-        if not any(rest):
-            continue  # 頁尾（資料提供日期、事故類別）只有第一欄有值；年度檔的頁尾比表頭少一欄
+        if not any(rest) and not _YEAR.fullmatch(row[reader.fieldnames[0]] or ""):
+            tally["footers"] += 1  # 頁尾（資料提供日期、事故類別）只有第一欄有值；年度檔的頁尾比表頭少一欄
+            continue
         if None in rest or None in row:
             width = len(reader.fieldnames) + len(row.get(None, [])) - rest.count(None)
             raise PoliceRefused(f"{name} 第 {n} 列有 {width} 欄，表頭有 {len(reader.fieldnames)} 欄")
@@ -260,21 +264,25 @@ def _rows(name: str, f):
 
 def read_police(dataset: str, path: str, keep=None) -> dict:
     """每個當事者一列，用發生日期＋發生時間＋發生地點併成一件；keep(發生地點) 為假的件只計數、不留。
-    最新一期是資料裡最晚的發生日期（11-08 下載的 A2 10 月檔只到 10-18，期別看不出來）。"""
+    最新一期是資料裡最晚的發生日期（11-08 下載的 A2 10 月檔只到 10-18，期別看不出來）。同一件的死傷或主要肇因不一致時取第一列。"""
     try:
-        files = _police_files(path)
+        files, skipped = _police_files(path)
     except (OSError, zipfile.BadZipFile) as e:
         raise PoliceRefused(f"讀不了 {path}：{e}") from e
-    rows, dates, events = 0, set(), {}
+    rows, dates, events, firsts, conflicts, tally = 0, set(), {}, {}, set(), {"footers": 0}
     for name, opener in files:
         try:
             with opener() as f:
-                for row in _rows(name, f):
+                for row in _rows(name, f, tally):
                     rows += 1
                     dates.add(row["發生日期"])
                     key = tuple(row[k] for k in _KEY)
+                    first = (row["死亡受傷人數"], row["肇因研判子類別名稱-主要"])
                     if key not in events:
                         events[key] = _event(dataset, row) if keep is None or keep(row["發生地點"]) else None
+                        firsts[key] = first
+                    elif firsts[key] != first:
+                        conflicts.add(key)
                     if events[key] is not None:
                         events[key]["parties"].append(_party(row))
         except (OSError, UnicodeDecodeError, csv.Error, zipfile.BadZipFile, zlib.error, EOFError) as e:
@@ -282,12 +290,15 @@ def read_police(dataset: str, path: str, keep=None) -> dict:
     if not rows:
         raise PoliceRefused("沒有資料列")
     first, last = (f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in (min(dates), max(dates)))
+    for key in conflicts:
+        if events[key] is not None:
+            events[key]["conflict"] = True
     records = [e for e in events.values() if e is not None]
     for e in records:
         e["period"] = f"{first}～{last}"
-    return {"dataset": dataset, "period": f"{first}～{last}", "latest": last, "rows": rows, "events": len(events),
-            "records": records}
-
+    return {"dataset": dataset, "period": f"{first}～{last}", "earliest": first, "latest": last, "rows": rows,
+            "events": len(events), "records": records, "footers": tally["footers"], "skipped": skipped,
+            "conflicts": len(conflicts)}
 
 
 # ── 新聞事故的日期、時段、車種、死傷（research R6） ───────────────────────────
@@ -295,7 +306,10 @@ def read_police(dataset: str, path: str, keep=None) -> dict:
 _TAIPEI = timezone(timedelta(hours=8))  # articles.published 存 UTC；台灣沒有日光節約
 _DAY_WORDS = {"今天": 0, "今日": 0, "今晚": 0, "今早": 0, "今晨": 0, "昨天": 1, "昨日": 1, "昨晚": 1, "昨夜": 1, "昨早": 1,
               "昨晨": 1, "前天": 2}
-_DAY = re.compile(r"[今昨前]\(([0-9]{1,2})\)日|" + "|".join(_DAY_WORDS))
+_DAY = re.compile(r"[今昨前]\(([0-9]{1,2})\)日|" + "|".join(_DAY_WORDS).replace("今日", "今日(?!新聞)"))  # 今日新聞是媒體名
+# 推不出日期的寫法：數字加「日」（今／昨／前（N）日除外）、N月N日、前晚、週X、星期X、上週、日前
+_VAGUE = re.compile(r"[0-9一二三四五六七八九十]+日|前晚|[週周][一二三四五六日末]|星期[一二三四五六日天]|上[週周]|日前")
+
 _PARTS = ("凌晨", "清晨", "早上", "上午", "中午", "下午", "傍晚", "晚上", "晚間", "深夜", "半夜", "夜間")
 _PM = ("下午", "傍晚", "晚上", "晚間")
 _CLOCK = re.compile(rf"({'|'.join(_PARTS)})?([0-9]{{1,2}})[時點](?:([0-9]{{1,2}})分|(半))?")
@@ -317,9 +331,14 @@ _NOT_VEHICLES = ("汽機車", "司機車", "機車道", "機車待轉區", "機�
                  "腳踏車道", "行人穿越道")
 _VEHICLE = re.compile("|".join(sorted((*VEHICLE_KINDS, *_NOT_VEHICLES), key=len, reverse=True)))
 _N = "([0-9]+|[一二兩三四五六七八九十]{1,3})"
-_DEATHS = re.compile(rf"{_N}死|{_N}人(?:死亡|身亡|喪命|罹難|不治)|死亡{_N}人")
+_DEATHS = re.compile(rf"{_N}死(?!一生)|{_N}人(?:死亡|身亡|喪命|罹難|不治)|死亡{_N}人")
 _INJURIES = re.compile(rf"{_N}(?:人)?(?:輕重|輕|重|受)?傷(?!亡)|受傷{_N}人")
 _DIED = re.compile("不治|身亡|喪命|罹難|死亡車禍|當場死亡|宣告死亡")
+_CLAUSE = re.compile(r"[^，,。；;！!？?\n]+")
+_HEADS = re.compile(rf"{_N}[人名位]|雙雙")
+_DEATH_WORD = re.compile(r"死亡|身亡|喪命|罹難|不治|[0-9一二兩三四五六七八九十]死(?!一生)")
+_INJURY_WORD = re.compile("傷(?!亡)")
+_STATS = re.compile("去年|前年|今年以來|今年已|累計|歷年|統計|年來|同期")  # 統計的分句不是這件事故
 
 
 def _published_day(published):
@@ -343,18 +362,39 @@ def _day_of_month(day: date, n: int):
     return None
 
 
-def accident_date(text: str, quote, published):
-    """發布日（台北）加「今天」「昨（21）日」；先看依據的原句，沒有才看全文。推出不只一個日期就是未知，不猜。"""
-    day = _published_day(published) if published else None
+DATE_REASONS = {"no_published": "沒有發布時間", "bad_published": "發布時間讀不懂", "no_date_word": "沒有日期詞",
+                "conflicting_dates": "日期詞衝突", "no_such_day": "上個月沒有那一天", "vague_date": "有推不出的日期寫法"}
+
+
+def _without_media(norm: str) -> str:
+    """第一行是標題時，Google News 的「標題 - 媒體」去掉媒體名；其他行不動。"""
+    head, newline, rest = norm.partition("\n")
+    return (head.rpartition(" - ")[0] if " - " in head else head) + newline + rest
+
+
+def accident_date_reason(text: str, quote, published) -> tuple:
+    """(日期, 推不出的原因)：發布日（台北）加「今天」「昨（21）日」。先看原句，原句沒有日期詞才看全文；
+    看的那段有推不出的寫法、或推出不只一個日期，就是未知，不猜。標題尾巴的媒體名先去掉。"""
+    if not published:
+        return None, "no_published"
+    day = _published_day(published)
     if day is None:
-        return None
+        return None, "bad_published"
     for source in (quote, text):
-        found = {_day_of_month(day, int(m.group(1))) if m.group(1) else day - timedelta(days=_DAY_WORDS[m.group()])
-                 for m in _DAY.finditer(_normalise_text(source))}
+        norm = _without_media(_normalise_text(source))
+        found = [_day_of_month(day, int(m.group(1))) if m.group(1) else day - timedelta(days=_DAY_WORDS[m.group()])
+                 for m in _DAY.finditer(norm)]
+        if _VAGUE.search(_DAY.sub("", norm)):
+            return None, "vague_date"
+        if None in found:
+            return None, "no_such_day"
         if found:
-            d = found.pop() if len(found) == 1 else None
-            return d.isoformat() if d else None
-    return None
+            return (found[0].isoformat(), None) if len(set(found)) == 1 else (None, "conflicting_dates")
+    return None, "no_date_word"
+
+
+def accident_date(text: str, quote, published):
+    return accident_date_reason(text, quote, published)[0]
 
 
 def accident_time(text: str, quote):
@@ -391,30 +431,64 @@ def _count(s: str):
         return None
 
 
-def _one(pattern, norm: str):
-    counts = {_count(next(g for g in m.groups() if g)) for m in pattern.finditer(norm)}
+def _single(counts: set):
     return counts.pop() if len(counts) == 1 else None
 
 
+def _settle(counts: set, loose: list, word: bool):
+    """沒緊貼的人數全是 1 時當成一個 1 併進緊貼的數；有 2 以上（或雙雙）就未知；都沒有時，有死亡詞算 1。"""
+    if any(n is None or n >= 2 for n in loose):
+        return None
+    counts = counts | ({1} if loose else set())
+    return _single(counts) if counts else (1 if word else None)
+
+
 def casualties_in(text: str) -> tuple:
-    """(死亡, 受傷)：全文寫到的數字都相同才算，不同就是未知；死亡沒有數字、但寫了「不治」這類詞算 1。"""
-    norm = _normalise_text(text)
-    deaths = _one(_DEATHS, norm) if _DEATHS.search(norm) else (1 if _DIED.search(norm) else None)
-    return deaths, _one(_INJURIES, norm)
+    """(死亡, 受傷)：緊貼死傷詞的數字都相同才算；同一分句另有沒緊貼的人數（2人、兩名、雙雙）就是未知，全是一名、1人時算 1；
+    死亡沒有數字、但寫了「不治」這類詞算 1。統計的分句（去年、累計…）不看。"""
+    found, loose, died = {"deaths": set(), "injuries": set()}, {"deaths": [], "injuries": []}, False
+    for clause in _CLAUSE.findall(_normalise_text(text)):
+        if _STATS.search(clause):
+            continue
+        spans = []
+        for kind, pattern in (("deaths", _DEATHS), ("injuries", _INJURIES)):
+            for m in pattern.finditer(clause):
+                found[kind].add(_count(next(g for g in m.groups() if g)))
+                spans.append(m.span())
+        heads = [2 if h.group() == "雙雙" else _count(h.group(1)) for h in _HEADS.finditer(clause)
+                 if not any(a <= h.start() < b for a, b in spans)]
+        for kind, word in (("deaths", _DEATH_WORD), ("injuries", _INJURY_WORD)):
+            if heads and word.search(clause):
+                loose[kind] += heads
+        died = died or bool(_DIED.search(clause))
+    return (_settle(found["deaths"], loose["deaths"], died),
+            _settle(found["injuries"], loose["injuries"], False))
 
 
 def accident_facts(text: str, quote, published) -> dict:
     deaths, injuries = casualties_in(text or "")
-    return {"date": accident_date(text or "", quote, published), "time": accident_time(text or "", quote),
+    day, reason = accident_date_reason(text or "", quote, published)
+    return {"date": day, "date_reason": reason, "time": accident_time(text or "", quote),
             "vehicles": vehicles_in(text or ""), "deaths": deaths, "injuries": injuries}
 
 
 # ── 比對（data-model.md「比對結果」） ───────────────────────────────────────
 
+_LEFT_EDGE = "(?:^|(?<= / )|(?<=[縣市區鄉鎮里村與]))"  # 與：警方有些路口寫成「A與B路口」
+_BARE_TAIL = rf"(?=[東西南北]?[0-9一二三四五六七八九十]*{_SUFFIX})"  # 沒有路尾的路名（八德、信義）後面要接著路尾
+
+
+def _road_in(road: str, norm: str) -> bool:
+    tail = "" if _ROAD_END.search(road) else _BARE_TAIL
+    return re.search(_LEFT_EDGE + re.escape(road) + tail, norm) is not None
+
+
 def place_has(place: str, location: dict) -> bool:
-    """發生地點含每一條路名；縣市、區取得到時也要含。兩邊都先正規化（台臺、段的數字）。"""
+    """發生地點含每一條路名，路名左邊是開頭、「 / 」、縣市區鄉鎮里村或「與」（區名、里名、新民生路不算）；縣市、區取得到時也要含。
+    兩邊都先正規化（台臺、段的數字）。"""
     norm = normalize_road(place)
-    return all(normalize_road(w) in norm for w in (*location["roads"], location["city"], location["district"]) if w)
+    admin = [normalize_road(w) for w in (location["city"], location["district"]) if w]
+    return all(_road_in(normalize_road(r), norm) for r in location["roads"]) and all(w in norm for w in admin)
 
 
 def vehicle_check(vehicles: list, parties: list) -> str:
@@ -445,6 +519,8 @@ def compare(accident: dict, police: dict) -> dict:
         return {**out, "checks": {"date": "unknown"}}
     if day > police["latest"]:
         return {**out, "status": "no_record"}
+    if day < police["earliest"]:
+        return {**out, "checks": {"date": "unknown"}}
     same_place = [e for e in police["records"] if place_has(e["place"], accident["location"])]
     found = [e for e in same_place if e["date"] == day]
     if not found:
