@@ -306,12 +306,15 @@ def read_police(dataset: str, path: str, keep=None) -> dict:
 _TAIPEI = timezone(timedelta(hours=8))  # articles.published 存 UTC；台灣沒有日光節約
 _DAY_WORDS = {"今天": 0, "今日": 0, "今晚": 0, "今早": 0, "今晨": 0, "昨天": 1, "昨日": 1, "昨晚": 1, "昨夜": 1, "昨早": 1,
               "昨晨": 1, "前天": 2}
-_DAY = re.compile(r"[今昨前]\(([0-9]{1,2})\)日|"  # 今日新聞是媒體名；大前天不是前天
-                  + "|".join(_DAY_WORDS).replace("今日", "今日(?!新聞)").replace("前天", "(?<!大)前天"))
+_DAY = re.compile(r"[今昨前]\(([0-9]{1,2})\)日|"  # 今日新聞是媒體名；大前天、前天氣、今日本、昨日本不讀成日期詞
+                  + "|".join(_DAY_WORDS).replace("今日", "今日(?!新聞|本)").replace("昨日", "昨日(?!本)")
+                  .replace("前天", "(?<!大)前天(?!氣)"))
+# 含報導用語的分句裡的日期詞是報導的時間，不是事故日期（已定 2026-12-06；詞表是提案）
+_REPORTING = re.compile("表示|指出|說明|說|調查|提醒|呼籲|了解|據悉|透露|證實|強調|發布|公布")
 # 推不出日期的寫法：數字加「日」（今／昨／前（N）日除外）、N月N日、N號、N天前、前晚、週X、星期X、上週、上星期、上（個）月、
-# 前日、日前、元旦、大前天（已定 2026-12-06；大前天是提案）
+# 前日、日前、元旦、大前天，與分不出是不是日期詞的前天氣、今日本、昨日本（已定 2026-12-06；大前天與後三個是提案）
 _VAGUE = re.compile(r"[0-9一二三四五六七八九十]+[日號]|[0-9一二兩三四五六七八九十]+天前|前晚|[週周][一二三四五六日末]|"
-                    r"星期[一二三四五六日天]|上[週周]|上星期|上個?月|前日|日前|元旦|大前天")
+                    r"星期[一二三四五六日天]|上[週周]|上星期|上個?月|前日|日前|元旦|大前天|前天氣|今日本|昨日本")
 
 _PARTS = ("凌晨", "清晨", "早上", "上午", "中午", "下午", "傍晚", "晚上", "晚間", "深夜", "半夜", "夜間")
 _PM = ("下午", "傍晚", "晚上", "晚間")
@@ -369,34 +372,47 @@ DATE_REASONS = {"no_published": "沒有發布時間", "bad_published": "發布�
                 "conflicting_dates": "日期詞衝突", "no_such_day": "上個月沒有那一天", "vague_date": "有推不出的日期寫法"}
 
 
-def _without_media(norm: str) -> str:
-    """第一行是標題時，Google News 的「標題 - 媒體」去掉媒體名；其他行不動。"""
-    head, newline, rest = norm.partition("\n")
-    return (head.rpartition(" - ")[0] if " - " in head else head) + newline + rest
+def _media_name(norm: str) -> str:
+    """標題行（第一行）最後一個「 - 」之後的字，就是 Google News 的媒體名；沒有「 - 」是空字串。"""
+    head = norm.partition("\n")[0].rstrip()
+    return head.rpartition(" - ")[2] if " - " in head else ""
+
+
+def _without_media(norm: str, media: str) -> str:
+    """每一行結尾（不看行尾空白）是媒體名的都去掉它：標題行，與摘要裡重複的標題（dea9c49-3，提案 2026-12-06）。"""
+    return "\n".join(line.rstrip()[:-len(media)] if media and line.rstrip().endswith(media) else line
+                     for line in norm.split("\n"))
+
+
+def _days(s: str, day: date) -> list:
+    return [_day_of_month(day, int(m.group(1))) if m.group(1) else day - timedelta(days=_DAY_WORDS[m.group()])
+            for m in _DAY.finditer(s)]
 
 
 def accident_date_reason(text: str, quote, published, source: str = "body") -> tuple:
-    """(日期, 推不出的原因)：發布日（台北）加原句裡的「今天」「昨（21）日」，原句沒有日期詞就是未知，不看別句；
-    全文任何地方有推不出的寫法、或原句推出不只一個日期，也是未知，不猜（aa3bd77-2）。
-    source 是 title_summary 時第一行是標題，尾巴的媒體名先去掉。"""
+    """(日期, 推不出的原因)：發布日（台北）加原句裡不含報導用語的分句的「今天」「昨（21）日」，沒有就是未知，不看別句；
+    全文與原句的日期詞（報導分句也算）要推出同一天，全文有推不出的寫法也是未知，不猜（aa3bd77-2）。
+    source 是 title_summary 時，標題行的媒體名在每一行的結尾都去掉；內文什麼都不去掉。"""
     if not published:
         return None, "no_published"
     day = _published_day(published)
     if day is None:
         return None, "bad_published"
     whole, norm = _normalise_text(text), _normalise_text(quote)
-    if source == "title_summary":  # 只有退回的標題＋摘要第一行是標題；抓到的內文什麼都不去掉（提案，2026-12-06）
-        whole = _without_media(whole)
-        norm = norm if norm in whole else _without_media(norm)  # 原句是標題行時，媒體名跟著去掉
+    if source == "title_summary":  # 只有退回的標題＋摘要第一行是標題（提案，2026-12-06）
+        media = _media_name(whole)
+        whole, norm = _without_media(whole, media), _without_media(norm, media)
     if any(_VAGUE.search(_DAY.sub("", s)) for s in (whole, norm)):  # 原句在第一行的「 - 」之後時不在 whole 裡
         return None, "vague_date"
-    found = [_day_of_month(day, int(m.group(1))) if m.group(1) else day - timedelta(days=_DAY_WORDS[m.group()])
-             for m in _DAY.finditer(norm)]
-    if not found:
-        return None, "no_date_word"
-    if None in found:
+    every = _days(whole, day) + _days(norm, day)
+    if None in every:
         return None, "no_such_day"
-    return (found[0].isoformat(), None) if len(set(found)) == 1 else (None, "conflicting_dates")
+    if len(set(every)) > 1:
+        return None, "conflicting_dates"
+    own = [d for clause in _CLAUSE.findall(norm) if not _REPORTING.search(clause) for d in _days(clause, day)]
+    if not own:
+        return None, "no_date_word"
+    return own[0].isoformat(), None
 
 
 def accident_date(text: str, quote, published):
@@ -484,7 +500,7 @@ _LEFT_EDGE = "(?:^|(?<= / )|(?<=[縣市區鄉鎮里村與]))"  # 與：警方有
 # 寧可漏接（8285921-3）：沒有路尾的路名（八德、信義）後面只能接方位加路尾，不能有數字（中正不是中正一路）；
 # 新聞的路名沒寫巷弄時，地點裡那條路後面緊接「數字＋巷／弄」是那條巷，不是這條路
 _BARE_TAIL = rf"[東西南北]?{_SUFFIX}"
-_LANE = rf"(?:{_NUM}+段)?[0-9一二三四五六七八九十百零〇]+[巷弄]"  # 中間隔一個段也算（承德路不是承德路5段18巷，提案）
+_LANE = rf"(?:{_NUM}+段)?(?:[0-9]+(?:之|-)[0-9]+|[0-9一二三四五六七八九十百零〇]+)[巷弄]"  # 隔一個段、之或連字號的巷也算（提案）
 
 
 def _road_in(road: str, norm: str) -> bool:

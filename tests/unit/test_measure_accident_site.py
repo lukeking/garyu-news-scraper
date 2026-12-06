@@ -837,6 +837,25 @@ def test_the_media_name_is_stripped_only_when_the_text_fell_back_to_the_title(mo
     assert got == [("title_summary", "2026-09-22", None), ("body", None, "vague_date")]
 
 
+# dea9c49-4：日期未知的每個原因在比對行都印成中文說明（沒有發布時間、推不出的寫法在上面那個測試）
+@pytest.mark.parametrize("body, published, reason", [
+    pytest.param("台中市南屯區公益路二段與大英街口發生車禍，機車撞上行人。", "2026-09-02T01:00:00+00:00", "沒有日期詞",
+                 id="no_date_word"),
+    pytest.param("台中市南屯區公益路二段與大英街口昨天發生車禍，騎士今天不治。", "2026-09-02T01:00:00+00:00", "日期詞衝突",
+                 id="conflicting_dates"),
+    pytest.param("台中市南屯區公益路二段與大英街口昨（31）日發生車禍。", "2026-10-01T02:00:00+00:00", "上個月沒有那一天",
+                 id="no_such_day"),
+    pytest.param("台中市南屯區公益路二段與大英街口今天發生車禍。", "不是時間", "發布時間讀不懂", id="bad_published"),
+])
+def test_each_unknown_date_reason_is_printed_on_the_comparison_line(monkeypatch, tmp_path, net, capsys, body, published,
+                                                                   reason):
+    net.pages[DIRECT] = resp(page(body))
+    assert run(monkeypatch, db(news(DIRECT, published)), tmp_path, "--reports", f"{WEEK}:{TOPIC}",
+               *police_args(a2_monthly=A2)) == 0
+    assert [x for x in lines(capsys) if x.startswith("比對：")] == [
+        f"比對：{RID} [1] a2_monthly mismatched：date=unknown（{reason}）"]
+
+
 # 略過頁尾、略過說明檔、併件不一致那三行，數是 0 或沒有時不印（契約 measure-cli.md）
 def test_zero_footers_skipped_files_and_conflicts_print_no_line():
     data = {"period": "2026-09-22～2026-10-26", "rows": 6, "events": 3, "skipped": [], "footers": 0, "conflicts": 0}

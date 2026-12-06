@@ -890,17 +890,88 @@ def test_the_day_number_in_brackets_wins(text, published, want):
     assert accident_date(text, text, published) == want
 
 
-def test_the_quote_sentence_wins_over_the_rest_of_the_text():
+# aa3bd77-2 第三輪（已定 2026-12-06）：全文的日期詞要推出同一天，原句的日期不再蓋過別句
+def test_a_different_day_word_in_another_sentence_makes_the_date_conflicting():
     quote = "中山路與民生路口昨天發生車禍。"
-    assert accident_date(f"騎士今天仍在加護病房。{quote}", quote, PUB) == "2026-09-21"
+    assert accident_date_reason(f"騎士今天仍在加護病房。{quote}", quote, PUB) == (None, "conflicting_dates")
 
 
-# aa3bd77-2（已定 2026-12-06）：日期只從原句推，原句沒有日期詞就是未知，不退到全文
-@pytest.mark.parametrize("rest", [pytest.param("騎士昨天下班途中。昨晚送醫。", id="別句的日期詞一致"),
-                                  pytest.param("騎士昨天被撞，今天不治。", id="別句的日期詞衝突")])
-def test_without_a_date_word_in_the_quote_the_rest_of_the_text_is_not_used(rest):
+# aa3bd77-2（已定 2026-12-06）：日期只從原句推，原句沒有日期詞就是未知，不退到全文；別句不一致時是衝突
+@pytest.mark.parametrize("rest, reason", [pytest.param("騎士昨天下班途中。昨晚送醫。", "no_date_word", id="別句的日期詞一致"),
+                                          pytest.param("騎士昨天被撞，今天不治。", "conflicting_dates", id="別句的日期詞衝突")])
+def test_without_a_date_word_in_the_quote_the_rest_of_the_text_is_not_used(rest, reason):
     quote = "中山路與民生路口發生車禍。"
-    assert accident_date_reason(f"{quote}{rest}", quote, PUB) == (None, "no_date_word")
+    assert accident_date_reason(f"{quote}{rest}", quote, PUB) == (None, reason)
+
+
+# 報導用語（詞表是提案）：含報導用語的分句裡的日期詞不算事故日期
+REPORTING_WORDS = ["表示", "指出", "說明", "說", "調查", "提醒", "呼籲", "了解", "據悉", "透露", "證實", "強調", "發布", "公布"]
+
+
+@pytest.mark.parametrize("word", REPORTING_WORDS)
+def test_a_day_word_in_a_reporting_clause_is_not_the_accident_date(word):
+    text = f"一名騎士在中山路與民生路口被撞，警方今天{word}此事。"
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == (None, "no_date_word")
+
+
+# 分句照死傷那套切：「，。；！？」與換行；報導用語只拿掉它所在的那個分句
+@pytest.mark.parametrize("sep", ["，", ",", "。", "；", ";", "！", "!", "？", "?", "\n"])
+def test_only_the_reporting_clause_is_set_aside(sep):
+    text = f"一名騎士今天上午在中山路與民生路口被撞{sep}警方表示仍在調查"
+    assert accident_date_reason(text, text, PUB) == ("2026-09-22", None)
+
+
+@pytest.mark.parametrize("text, want", [
+    pytest.param("一名騎士昨晚騎車外出。警方今天表示，事故在中山路與民生路口發生。", (None, "conflicting_dates"), id="別句的昨晚"),
+    pytest.param("一名騎士禮拜天凌晨在中山路與民生路口被撞，警方今天表示仍在調查。", (None, "no_date_word"), id="禮拜天凌晨"),
+    pytest.param("一名騎士今天上午在中山路與民生路口被撞。", ("2026-09-22", None), id="只有今天上午"),
+    pytest.param("一名騎士昨（21）日晚間在中山路與民生路口被撞，警方今（22）日表示仍在調查。", (None, "conflicting_dates"),
+                 id="報導日與事故日不同是代價"),
+    pytest.param("一名騎士今天上午在中山路與民生路口被撞，警方今天表示仍在調查。", ("2026-09-22", None), id="報導分句的日期一致"),
+    pytest.param("一名騎士昨晚在中山路與民生路口被撞，警方今天表示仍在調查。", (None, "conflicting_dates"), id="報導分句也要一致"),
+])
+def test_the_rulings_examples_for_reporting_clauses_and_agreement(text, want):
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == want
+
+
+# 原因的先後：推不出的寫法先於日期詞衝突與沒有那一天
+@pytest.mark.parametrize("text, published", [
+    pytest.param("騎士22日晚間外出。中山路與民生路口昨天發生車禍，騎士今天不治。", PUB, id="先於衝突"),
+    pytest.param("騎士22日晚間外出。中山路與民生路口昨（31）日發生車禍。", "2026-10-01T02:00:00+00:00", id="先於沒有那一天"),
+])
+def test_a_vague_date_comes_before_the_agreement_check(text, published):
+    assert accident_date_reason(text, locate(text)["quote"], published) == (None, "vague_date")
+
+
+def test_a_day_that_does_not_exist_in_another_sentence_wins_over_the_quote():
+    text = "騎士昨（31）日曾經過此地。中山路與民生路口今天發生車禍。"
+    assert accident_date_reason(text, locate(text)["quote"], "2026-10-01T02:00:00+00:00") == (None, "no_such_day")
+
+
+# 標題＋摘要時原句可能不在去掉媒體名的全文裡（第一行「 - 」之後的句子），它的日期詞也要跟全文一致
+def test_the_quote_takes_part_in_the_agreement_even_outside_the_whole_text():
+    text = "副題 - 記者報導。中山路與民生路口今天發生車禍。\n騎士昨晚騎車外出。"
+    loc = locate(text, source="title_summary")
+    assert loc["quote"] == "中山路與民生路口今天發生車禍。"
+    assert accident_date_reason(text, loc["quote"], PUB, source="title_summary") == (None, "conflicting_dates")
+
+
+# 提案 2026-12-06：前天氣、今日本、昨日本分不出是不是日期詞（「事發前天氣晴朗」不是，「昨日本人」是），算推不出的寫法
+@pytest.mark.parametrize("text", [
+    pytest.param("一名騎士今天上午在中山路與民生路口被撞，出發前天氣晴朗。", id="前天氣"),
+    pytest.param("一名騎士昨天在中山路與民生路口被撞，騎的是如今日本最常見的車款。", id="今日本"),
+    pytest.param("一名騎士今天在中山路與民生路口被撞，撞歪路旁的昨日本舖招牌。", id="昨日本"),
+    pytest.param("一名騎士昨日本人駕車行經中山路與民生路口時被撞，今天上午家屬到場。", id="昨日本人"),
+    pytest.param("事發前天氣晴朗，騎士在中山路與民生路口摔車。", id="事發前天氣晴朗"),
+    pytest.param("騎士今日本來要上班，在中山路與民生路口被撞。", id="今日本來"),
+])
+def test_a_day_word_inside_another_word_makes_the_date_unknown(text):
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == (None, "vague_date")
+
+
+def test_full_width_digits_in_another_sentence_are_normalised_before_the_vague_check():
+    text = "騎士２２日晚間外出。中山路與民生路口今天發生車禍。"
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == (None, "vague_date")
 
 
 def test_without_a_quote_the_date_is_unknown_even_if_the_text_has_a_day_word():
@@ -929,7 +1000,9 @@ def test_a_bare_day_number_without_jin_or_zuo_is_unknown():
 TODAY_LATER = "，機車騎士送醫不治，警方今天表示仍在調查。"
 # 第二輪審核之後補上的寫法（已定 2026-12-06）；大前天是提案
 VAGUE_FORMS = ["22日晚間", "二十二日晚間", "9月22日晚間", "前晚", "週日凌晨", "周日凌晨", "星期日凌晨", "上週", "上周", "日前",
-               "22號晚間", "二十二號晚間", "3天前", "三天前", "兩天前", "上星期", "上個月", "上月", "前日", "元旦", "大前天"]
+               "22號晚間", "二十二號晚間", "3天前", "三天前", "兩天前", "上星期", "上個月", "上月", "前日", "元旦", "大前天",
+               "週一凌晨", "週二凌晨", "週三凌晨", "週四凌晨", "週五凌晨", "週六凌晨", "週末", "星期一凌晨", "星期二凌晨", "星期三凌晨",
+               "星期四凌晨", "星期五凌晨", "星期六凌晨", "星期天凌晨"]
 
 
 @pytest.mark.parametrize("vague", VAGUE_FORMS)
@@ -1021,6 +1094,33 @@ def test_a_vague_date_in_a_quote_after_a_dash_on_the_first_line_is_still_seen(so
 def test_a_body_quote_keeps_what_follows_a_dash(source):
     text = "騎士送醫後不治\n中山路與民生路口昨天發生車禍 - 騎士今天不治。"
     assert accident_date_reason(text, locate(text)["quote"], PUB, source=source) == (None, "conflicting_dates")
+
+
+# 原句只在結尾是媒體名時才去掉它；內文句子裡別的「 - 」之後的日期詞照看
+@pytest.mark.parametrize("source", ["title_summary", "body"])
+def test_a_day_word_after_a_dash_that_is_not_the_media_name_is_kept(source):
+    text = "騎士送醫 - 好報\n中山路與民生路口發生車禍 - 騎士今天送醫。"
+    assert accident_date_reason(text, locate(text)["quote"], PUB, source=source) == ("2026-09-22", None)
+
+
+# dea9c49-3（提案 2026-12-06）：標題行最後一個「 - 」之後的媒體名，結尾在後面哪一行都去掉；內文不去
+@pytest.mark.parametrize("text, source, want", [
+    pytest.param("中山路與民生路口昨天車禍 - 今日快報\n中山路與民生路口昨天車禍 - 今日快報", "title_summary",
+                 ("2026-09-21", None), id="摘要重複標題"),
+    pytest.param("中山路與民生路口昨天車禍 - 今日快報\n中山路與民生路口昨天車禍 - 今日快報", "body",
+                 (None, "conflicting_dates"), id="內文不去"),
+    pytest.param("中山路與民生路口昨天車禍 - 今日快報\n中山路與民生路口昨天車禍  今日快報", "title_summary",
+                 ("2026-09-21", None), id="摘要用兩個空白接媒體名"),
+    pytest.param("騎士自撞送醫 - 今日快報\n中山路與民生路口昨天發生車禍 - 今日快報", "title_summary",
+                 ("2026-09-21", None), id="原句是後面那一行"),
+    pytest.param("騎士自撞送醫 - 今日快報\n中山路與民生路口昨天發生車禍，今日快報記者追蹤。", "title_summary",
+                 (None, "conflicting_dates"), id="不在行尾的不去"),
+    pytest.param("中山路與民生路口昨天車禍 - 今天快報 \n騎士送醫後不治。", "title_summary", ("2026-09-21", None),
+                 id="標題結尾有空白"),
+])
+def test_the_media_name_is_cut_wherever_it_ends_a_line(text, source, want):
+    loc = locate(text, source=source)
+    assert accident_date_reason(text, loc["quote"], PUB, source=source) == want
 
 
 # 提案 2026-12-06：抓到的內文第一段不是標題，「 - 」之後的推不出的寫法照看（不寫來源就是 body）
@@ -1350,6 +1450,24 @@ def test_xinyi_and_jilong_is_not_the_songren_crossing_in_xinyi_district():
     assert (m["status"], m["checks"]) == ("mismatched", {"road": "differs"})
 
 
+# 第三輪審核的重現：地點那句的「警方今天表示」讓別的日子的事故對上發布日當天同一路口的另一件
+@pytest.mark.parametrize("text", [
+    pytest.param("一名騎士昨晚騎車外出。警方今天表示，事故在高雄市三民區九如二路與民族一路口，機車與大客車碰撞，騎士送醫不治。",
+                 id="別句的昨晚"),
+    pytest.param("高雄市三民區九如二路與民族一路口禮拜天凌晨發生車禍，機車與大客車碰撞，騎士送醫不治，警方今天表示仍在調查。",
+                 id="禮拜天凌晨"),
+    pytest.param("高雄市三民區九如二路與民族一路口前一晚發生車禍，機車與大客車碰撞，騎士送醫不治，警方今天表示仍在調查。",
+                 id="前一晚"),
+])
+def test_a_reporting_today_does_not_match_a_decoy_on_the_publication_day(text):
+    loc = locate(text)
+    assert (loc["level"], loc["roads"]) == ("intersection", ["九如二路", "民族一路"])
+    acc = {**accident_facts(text, loc["quote"], PUB), "location": loc}
+    assert (acc["vehicles"], acc["deaths"]) == (["機車", "大客車"], 1)
+    m = compare(acc, police(police_event(date="2026-09-22", place="高雄市三民區九如二路 / 高雄市三民區民族一路")))
+    assert (m["status"], m["checks"]) == ("mismatched", {"date": "unknown"})
+
+
 @pytest.mark.parametrize("place, roads, want", [
     pytest.param("臺北市信義區松仁路 / 臺北市信義區基隆路", ["信義", "基隆路"], False, id="區名不算路名"),
     pytest.param("臺北市信義區信義路五段 / 臺北市信義區基隆路一段", ["信義", "基隆路"], True, id="沒有路尾的路名後面接路尾"),
@@ -1396,6 +1514,18 @@ def test_each_left_edge_character_has_a_place_of_its_own(prefix):
     pytest.param("臺北市士林區承德路五段18號 / 臺北市士林區中正路", ["承德路", "中正路"], True, id="段後面接門牌"),
     pytest.param("臺北市士林區承德路五段18巷 / 臺北市士林區中正路", ["承德路5段", "中正路"], False, id="新聞寫了段照舊"),
     pytest.param("臺北市士林區承德路五段 / 臺北市士林區中正路", ["承德路5段", "中正路"], True, id="新聞寫了段、地點只有段"),
+    # dea9c49-1：中文數字的百、零、〇各自一例
+    pytest.param("高雄市苓雅區文化二路一百巷 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], False, id="一百巷"),
+    pytest.param("高雄市苓雅區文化二路一百零八巷 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], False, id="一百零八巷"),
+    pytest.param("高雄市苓雅區文化二路一〇八巷 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], False, id="一〇八巷"),
+    # dea9c49-2：之與連字號的巷弄，段後面也一樣；門牌照樣算這條路
+    pytest.param("高雄市苓雅區文化二路18之1巷 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], False, id="之巷"),
+    pytest.param("高雄市苓雅區文化二路18-1巷 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], False, id="連字號巷"),
+    pytest.param("高雄市苓雅區文化二路18之1弄 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], False, id="之弄"),
+    pytest.param("臺北市士林區承德路五段18之1巷 / 臺北市士林區中正路", ["承德路", "中正路"], False, id="段後面的之巷"),
+    pytest.param("臺北市士林區承德路五段18-1巷 / 臺北市士林區中正路", ["承德路", "中正路"], False, id="段後面的連字號巷"),
+    pytest.param("高雄市苓雅區文化二路18之1號 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], True, id="之號是門牌"),
+    pytest.param("高雄市苓雅區文化二路18-1號 / 高雄市苓雅區光華一路", ["文化二路", "光華一路"], True, id="連字號的門牌"),
 ])
 def test_a_road_without_a_lane_is_not_found_inside_a_lane(place, roads, want):
     assert roads_at(place, roads) is want
