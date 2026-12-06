@@ -51,12 +51,12 @@
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `dataset` | `a1_realtime` \| `a2_monthly` \| `yearly` | 12818、13139、177136 |
-| `period` | str | 那一份資料的期別（年、年月） |
+| `period` | str | 資料裡最早到最晚的發生日期（`YYYY-MM-DD～YYYY-MM-DD`）；「最新的一期」是最晚的發生日期（提案，2026-12-06：月檔下載之後還會補齊，檔名看不出涵蓋到哪一天） |
 | `date`、`time` | str | 發生日期、發生時間 |
 | `place` | str | 發生地點原文（路口寫法「A / B」、路段門牌） |
 | `lat`、`lon` | float | WGS84 |
 | `fields` | dict[str, str] | A 軸用得到的現場欄位原值（道路型態、事故位置、號誌種類與動作、速限、分向設施、分道設施、路面、視距、光線） |
-| `parties` | list[{`kind`, `action`, `cause`}] | 每個當事者的車種、行動狀態、個別肇因 |
+| `parties` | list[{`kind`, `action`, `cause`}] | 每個當事者的車種（`大類別/子類別`，子類別空就只寫大類別，例 `機車/普通重型`、`人/行人`；提案，2026-12-06）、行動狀態、個別肇因 |
 | `main_cause` | str | 主要肇因研判 |
 | `deaths`、`injuries` | int | 死亡、受傷人數 |
 
@@ -89,6 +89,13 @@
 - 1 件，四項都 `ok` → `matched`；有 `differs` 或 `unknown` → `mismatched`（`unknown` 不能當相符，Gate 是不接錯）。
   `mismatched` 在量測紀錄分兩個數（SC-003，已定 2026-12-05）：`checks` 有 `differs` 的是「有欄位不符」；沒有 `differs`、只有 `unknown` 的是「只有欄位未知」。
 - 2 件以上 → `multiple`，不接；不看車種與死傷（已定 2026-12-06）。
+
+Unit 7 實作時定的寫法（提案，2026-12-06，送審）：
+- 定位不到的事故不比對，`matches` 是空的；原因已經在「定位不到」那一行。
+- `checks` 只寫核過的項：0 件時，地點含路名（與縣市、區）的件存在但日期不同是 `{"date": "differs", "road": "ok"}`，連路名都沒有是 `{"road": "differs"}`；
+  `multiple` 是 `{"date": "ok", "road": "ok"}`；`no_record` 是空的，`candidates` 是 0。
+- `date`、`time`、`vehicles`、`deaths`、`injuries` 只在給了 `--police` 時才抽，沒給時事故的形狀跟片 2 相同。
+- 被拒讀的那份資料不進 `matches` 與 `summary.match`，`run.police.<資料集>` 寫 `{"refused": "<原因>"}`。
 
 ## 量測紀錄（measurement）
 
