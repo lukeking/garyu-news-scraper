@@ -30,7 +30,7 @@
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `level` | `intersection` \| `segment` \| `none` | 路口、路段、定位不到 |
-| `city`、`district` | str \| null | 取不到就 null，不猜 |
+| `city`、`district` | str \| null | 取不到就 null，不猜。已知限制：縣市後面接三個字加「區」的名詞不在排除清單上時，仍當成區（「工業區」「科學園區」）；只會讓比對漏接、不會接錯（提案，2026-12-06，Unit 7 審核 finding `aa3bd77-7`） |
 | `roads` | list[str] | 路口兩條、路段一條，正規化後（臺→台的對照、段的數字一律阿拉伯）；照內文字面取，不展開共用的字尾、不補一路或二路（「八德、復興路口」是 `八德`、`復興路`，已定 2026-12-05） |
 | `quote` | str \| null | 依據的原句 |
 | `source` | `body` \| `title_summary` | 用的是內文，還是退回標題＋摘要 |
@@ -74,8 +74,12 @@
 | `candidates` | int | 日期與路名縮小之後的候選件數 |
 | `event` | 警方紀錄 \| null | 只有 `matched` 有 |
 
+路段不比對（已定 2026-12-06，Unit 7 審核 finding `aa3bd77-3`）：`location.level` 是 `segment` 的事故不比對任何資料，`matches` 是空的，事故記 `"match_skipped": "segment"`，不算進四種結果。
+
 縮小候選（已定 2026-12-06）：同一天，發生地點含 `location.roads` 的每一條（路口兩條、路段一條）；`location.city` 或 `location.district` 不是 null 時，發生地點也要含它（取不到就不限）。
 比對地名時台、臺視為同一個字（`roads` 已正規化成台，警政署資料寫臺）。
+路名在發生地點裡要有左邊界（字串開頭、` / ` 之後，或緊接在縣、市、區、鄉、鎮、里、村之後）；沒有路、街、大道字尾的路名（`八德`），後面還要接著路名的尾巴，
+不能是區名、里名的一部分（提案，2026-12-06，Unit 7 審核 finding `aa3bd77-1`：「信義、基隆路口」的 `信義` 被「信義區」滿足，接錯成另一個路口）。
 
 車種與死傷只核新聞寫到的部分（已定 2026-12-06）：
 - `casualty`：`deaths`、`injuries` 不是 null 的那幾個都跟紀錄相等是 `ok`，有一個不等是 `differs`，兩個都是 null 是 `unknown`。
@@ -96,6 +100,14 @@ Unit 7 實作時定的寫法（提案，2026-12-06，送審）：
   `multiple` 是 `{"date": "ok", "road": "ok"}`；`no_record` 是空的，`candidates` 是 0。
 - `date`、`time`、`vehicles`、`deaths`、`injuries` 只在給了 `--police` 時才抽，沒給時事故的形狀跟片 2 相同。
 - 被拒讀的那份資料不進 `matches` 與 `summary.match`，`run.police.<資料集>` 寫 `{"refused": "<原因>"}`。
+
+Unit 7 第一輪審核之後加的寫法（提案，2026-12-06）：
+- 日期：看的那段文字裡有推不出的日期寫法（「22日」這種不是「今／昨／前（N）日」的、「N月N日」、前晚、週X、上週、日前）就是未知，原句有這種寫法時不再退到全文；
+  標題行尾巴的「 - <媒體名>」先去掉再找日期詞（finding `aa3bd77-2`：媒體名「NOWnews今日新聞」的「今日」被當成日期）。事故記 `date_reason`，寫出日期未知的原因。
+- 事故日期早於那份資料最早的發生日期：那份記 `mismatched`，`checks` 只有 `date: unknown`，歸「只有欄位未知」（finding `aa3bd77-5`）。
+- 死傷：數字在同一個分句、但沒緊貼死亡或受傷詞時，那個數是未知，不算 1（finding `aa3bd77-4`）。
+- 頁尾：只有第一欄有值、而且第一欄不是四位數年度的列才是頁尾；只剩第一欄、第一欄是年度的列是截斷，照欄數不符拒讀（finding `aa3bd77-5`）。
+- 併件時同一件裡死傷或主要肇因不一致，取第一列，event 記 `"conflict": true`（finding `aa3bd77-6`）。
 
 ## 量測紀錄（measurement）
 
