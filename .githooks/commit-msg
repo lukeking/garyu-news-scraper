@@ -1,8 +1,14 @@
 #!/usr/bin/env sh
-# BACKLOG 範圍閘：分支上第一個 commit 要帶 `Backlog-scope`。邏輯、不檢查的情況與洞都在
-# `~/.agents/bin/backlog_trailers.py`（bare repo 的正本，GUB-017），這裡只轉接一行。
-# 找不到那份正本（cloud、新機器）就印一行說沒檢查，然後放行。
+# 兩個檢查，各轉接一行到 bare repo 的正本（邏輯、不檢查的情況與洞都在正本的檔頭）：agent session 的 commit 要帶自己的
+# co-author trailer（`check_commit_trailer.py`；這個 repo 設了 core.hooksPath，全域那組 hook 不會跑），以及分支上第一個
+# commit 要帶 `Backlog-scope`（`backlog_trailers.py`，GUB-017）。找不到正本（cloud、新機器）就印一行說沒檢查，然後放行。
 set -e
+trailer="$HOME/.agents/bin/check_commit_trailer.py"
+if [ -f "$trailer" ]; then
+  python3 "$trailer" "$1"
+else
+  echo "commit-msg: 找不到 $trailer，co-author trailer 沒有檢查。" >&2
+fi
 checker="$HOME/.agents/bin/backlog_trailers.py"
 if [ ! -f "$checker" ]; then
   echo "commit-msg: 找不到 $checker，BACKLOG 範圍沒有檢查。" >&2
