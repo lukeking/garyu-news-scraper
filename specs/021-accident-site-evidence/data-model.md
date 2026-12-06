@@ -22,6 +22,9 @@
 
 怎麼來（已定 2026-12-05）：`--reference` 時只取參考集列出的篇，同一個 `event` 的篇併成一件；`--reports` 時不判一篇是不是事故，每篇各一筆，`event` 是 null。
 
+好幾篇的事故（已定 2026-12-06）：`location`、`date`、`time`、`vehicles`、`deaths`、`injuries` 都取 `[i]` 順序第一篇定位得到（`level` 不是 `none`）的那篇，不混篇；
+都定位不到時取第一篇。`--reports` 每篇各一筆，比對也是每篇各一次。
+
 ## 地點（location）
 
 | 欄位 | 型別 | 說明 |
@@ -71,13 +74,17 @@
 | `candidates` | int | 日期與路名縮小之後的候選件數 |
 | `event` | 警方紀錄 \| null | 只有 `matched` 有 |
 
+縮小候選（已定 2026-12-06）：同一天，發生地點含 `location.roads` 的每一條（路口兩條、路段一條）；`location.city` 或 `location.district` 不是 null 時，發生地點也要含它（取不到就不限）。
+比對地名時台、臺視為同一個字（`roads` 已正規化成台，警政署資料寫臺）。
+
 狀態怎麼來：
 
+- 事故日期是 null → `mismatched`，不搜候選：`checks` 只有 `date: unknown`，`candidates` 是 0；歸「只有欄位未知」（已定 2026-12-06）。
 - 日期晚於這份資料最新的一期 → `no_record`。
 - 日期與路名縮小之後 0 件 → `mismatched`，`checks` 寫出是日期還是路名沒有。
 - 1 件，四項都 `ok` → `matched`；有 `differs` 或 `unknown` → `mismatched`（`unknown` 不能當相符，Gate 是不接錯）。
   `mismatched` 在量測紀錄分兩個數（SC-003，已定 2026-12-05）：`checks` 有 `differs` 的是「有欄位不符」；沒有 `differs`、只有 `unknown` 的是「只有欄位未知」。
-- 2 件以上 → `multiple`，不接。
+- 2 件以上 → `multiple`，不接；不看車種與死傷（已定 2026-12-06）。
 
 ## 量測紀錄（measurement）
 

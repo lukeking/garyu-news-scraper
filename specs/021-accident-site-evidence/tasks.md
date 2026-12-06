@@ -248,7 +248,8 @@
 - Tasks: T023, T024, T025, T026, T027, T028
 - Outcome: 三份資料併成件；新聞事故的抽取與四種比對結果；量測工具接上 `--police`；`docs/external-services.md` 那一列
 - Prerequisites: Unit 5（地點）。`locate()` 的縣市與區現在會猜（「在社區中山路…」的區記成 `社區`、「新竹縣竹北市」的市記成 `竹北市`，違反 data-model「取不到就 null，不猜」）：
-  比對要用縣市或區縮小候選時，先照 data-model 修成取不到就 null，附測試（Unit 5 審核 finding `c88ee5a-5`，移到這裡已定 2026-12-05）
+  比對要用縣市或區縮小候選時，先照 data-model 修成取不到就 null，附測試（Unit 5 審核 finding `c88ee5a-5`，移到這裡已定 2026-12-05）。
+  比對用縣市或區縮小候選已定 2026-12-06（spec Clarifications「Session 2026-12-06」），所以這一條要做
 - Verification: `tests/unit/test_accident_site.py`（併件、抽取、比對）、`tests/unit/test_measure_accident_site.py`；突變：未知當成相符、兩件以上仍判對上、缺欄位時照讀，都要紅
 - Review: `src/accident_site.py`、`scripts/measure_accident_site.py`、兩支測試、`tests/fixtures/accident_site/police_*.csv`、`docs/external-services.md`、`data-model.md`
 - Merge or split: 讀檔併件與比對合起來才是「一件事故 → 比對結果」；紀錄區塊（Unit 9）是另一個結果
