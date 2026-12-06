@@ -306,9 +306,12 @@ def read_police(dataset: str, path: str, keep=None) -> dict:
 _TAIPEI = timezone(timedelta(hours=8))  # articles.published 存 UTC；台灣沒有日光節約
 _DAY_WORDS = {"今天": 0, "今日": 0, "今晚": 0, "今早": 0, "今晨": 0, "昨天": 1, "昨日": 1, "昨晚": 1, "昨夜": 1, "昨早": 1,
               "昨晨": 1, "前天": 2}
-_DAY = re.compile(r"[今昨前]\(([0-9]{1,2})\)日|" + "|".join(_DAY_WORDS).replace("今日", "今日(?!新聞)"))  # 今日新聞是媒體名
-# 推不出日期的寫法：數字加「日」（今／昨／前（N）日除外）、N月N日、前晚、週X、星期X、上週、日前
-_VAGUE = re.compile(r"[0-9一二三四五六七八九十]+日|前晚|[週周][一二三四五六日末]|星期[一二三四五六日天]|上[週周]|日前")
+_DAY = re.compile(r"[今昨前]\(([0-9]{1,2})\)日|"  # 今日新聞是媒體名；大前天不是前天
+                  + "|".join(_DAY_WORDS).replace("今日", "今日(?!新聞)").replace("前天", "(?<!大)前天"))
+# 推不出日期的寫法：數字加「日」（今／昨／前（N）日除外）、N月N日、N號、N天前、前晚、週X、星期X、上週、上星期、上（個）月、
+# 前日、日前、元旦、大前天（已定 2026-12-06；大前天是提案）
+_VAGUE = re.compile(r"[0-9一二三四五六七八九十]+[日號]|[0-9一二兩三四五六七八九十]+天前|前晚|[週周][一二三四五六日末]|"
+                    r"星期[一二三四五六日天]|上[週周]|上星期|上個?月|前日|日前|元旦|大前天")
 
 _PARTS = ("凌晨", "清晨", "早上", "上午", "中午", "下午", "傍晚", "晚上", "晚間", "深夜", "半夜", "夜間")
 _PM = ("下午", "傍晚", "晚上", "晚間")
@@ -372,25 +375,28 @@ def _without_media(norm: str) -> str:
     return (head.rpartition(" - ")[0] if " - " in head else head) + newline + rest
 
 
-def accident_date_reason(text: str, quote, published) -> tuple:
-    """(日期, 推不出的原因)：發布日（台北）加「今天」「昨（21）日」。先看原句，原句沒有日期詞才看全文；
-    看的那段有推不出的寫法、或推出不只一個日期，就是未知，不猜。標題尾巴的媒體名先去掉。"""
+def accident_date_reason(text: str, quote, published, source: str = "body") -> tuple:
+    """(日期, 推不出的原因)：發布日（台北）加原句裡的「今天」「昨（21）日」，原句沒有日期詞就是未知，不看別句；
+    全文任何地方有推不出的寫法、或原句推出不只一個日期，也是未知，不猜（aa3bd77-2）。
+    source 是 title_summary 時第一行是標題，尾巴的媒體名先去掉。"""
     if not published:
         return None, "no_published"
     day = _published_day(published)
     if day is None:
         return None, "bad_published"
-    for source in (quote, text):
-        norm = _without_media(_normalise_text(source))
-        found = [_day_of_month(day, int(m.group(1))) if m.group(1) else day - timedelta(days=_DAY_WORDS[m.group()])
-                 for m in _DAY.finditer(norm)]
-        if _VAGUE.search(_DAY.sub("", norm)):
-            return None, "vague_date"
-        if None in found:
-            return None, "no_such_day"
-        if found:
-            return (found[0].isoformat(), None) if len(set(found)) == 1 else (None, "conflicting_dates")
-    return None, "no_date_word"
+    whole, norm = _normalise_text(text), _normalise_text(quote)
+    if source == "title_summary":  # 只有退回的標題＋摘要第一行是標題；抓到的內文什麼都不去掉（提案，2026-12-06）
+        whole = _without_media(whole)
+        norm = norm if norm in whole else _without_media(norm)  # 原句是標題行時，媒體名跟著去掉
+    if any(_VAGUE.search(_DAY.sub("", s)) for s in (whole, norm)):  # 原句在第一行的「 - 」之後時不在 whole 裡
+        return None, "vague_date"
+    found = [_day_of_month(day, int(m.group(1))) if m.group(1) else day - timedelta(days=_DAY_WORDS[m.group()])
+             for m in _DAY.finditer(norm)]
+    if not found:
+        return None, "no_date_word"
+    if None in found:
+        return None, "no_such_day"
+    return (found[0].isoformat(), None) if len(set(found)) == 1 else (None, "conflicting_dates")
 
 
 def accident_date(text: str, quote, published):
@@ -465,9 +471,9 @@ def casualties_in(text: str) -> tuple:
             _settle(found["injuries"], loose["injuries"], False))
 
 
-def accident_facts(text: str, quote, published) -> dict:
+def accident_facts(text: str, quote, published, source: str = "body") -> dict:
     deaths, injuries = casualties_in(text or "")
-    day, reason = accident_date_reason(text or "", quote, published)
+    day, reason = accident_date_reason(text or "", quote, published, source=source)
     return {"date": day, "date_reason": reason, "time": accident_time(text or "", quote),
             "vehicles": vehicles_in(text or ""), "deaths": deaths, "injuries": injuries}
 
@@ -475,20 +481,25 @@ def accident_facts(text: str, quote, published) -> dict:
 # ── 比對（data-model.md「比對結果」） ───────────────────────────────────────
 
 _LEFT_EDGE = "(?:^|(?<= / )|(?<=[縣市區鄉鎮里村與]))"  # 與：警方有些路口寫成「A與B路口」
-_BARE_TAIL = rf"(?=[東西南北]?[0-9一二三四五六七八九十]*{_SUFFIX})"  # 沒有路尾的路名（八德、信義）後面要接著路尾
+# 寧可漏接（8285921-3）：沒有路尾的路名（八德、信義）後面只能接方位加路尾，不能有數字（中正不是中正一路）；
+# 新聞的路名沒寫巷弄時，地點裡那條路後面緊接「數字＋巷／弄」是那條巷，不是這條路
+_BARE_TAIL = rf"[東西南北]?{_SUFFIX}"
+_LANE = rf"(?:{_NUM}+段)?[0-9一二三四五六七八九十百零〇]+[巷弄]"  # 中間隔一個段也算（承德路不是承德路5段18巷，提案）
 
 
 def _road_in(road: str, norm: str) -> bool:
     tail = "" if _ROAD_END.search(road) else _BARE_TAIL
-    return re.search(_LEFT_EDGE + re.escape(road) + tail, norm) is not None
+    lane = "" if re.search("[巷弄]", road) else f"(?!{_LANE})"
+    return re.search(f"{_LEFT_EDGE}{re.escape(road)}(?={tail}{lane})", norm) is not None
 
 
 def place_has(place: str, location: dict) -> bool:
     """發生地點含每一條路名，路名左邊是開頭、「 / 」、縣市區鄉鎮里村或「與」（區名、里名、新民生路不算）；縣市、區取得到時也要含。
-    兩邊都先正規化（台臺、段的數字）。"""
+    兩邊都先正規化（台臺、段的數字）。roads 是空的不算含任何地點（8285921-4）。"""
     norm = normalize_road(place)
     admin = [normalize_road(w) for w in (location["city"], location["district"]) if w]
-    return all(_road_in(normalize_road(r), norm) for r in location["roads"]) and all(w in norm for w in admin)
+    return (bool(location["roads"]) and all(_road_in(normalize_road(r), norm) for r in location["roads"])
+            and all(w in norm for w in admin))
 
 
 def vehicle_check(vehicles: list, parties: list) -> str:
@@ -512,7 +523,8 @@ def casualty_check(deaths, injuries, event: dict) -> str:
 
 
 def compare(accident: dict, police: dict) -> dict:
-    """一件事故對一份資料：日期與地點縮小候選，只有一件、四項都 ok 才是 matched。"""
+    """一件事故對一份資料：日期與地點縮小候選，只有一件、四項都 ok 才是 matched。
+    剩下的那一件是併件不一致（conflict）時跟 2 件以上一樣是 multiple，不看車種與死傷（已定 2026-12-06）。"""
     out = {"dataset": police["dataset"], "status": "mismatched", "checks": {}, "candidates": 0, "event": None}
     day = accident["date"]
     if day is None:
@@ -525,7 +537,7 @@ def compare(accident: dict, police: dict) -> dict:
     found = [e for e in same_place if e["date"] == day]
     if not found:
         return {**out, "checks": {"date": "differs", "road": "ok"} if same_place else {"road": "differs"}}
-    if len(found) > 1:
+    if len(found) > 1 or found[0].get("conflict"):
         return {**out, "status": "multiple", "checks": {"date": "ok", "road": "ok"}, "candidates": len(found)}
     event = found[0]
     checks = {"date": "ok", "road": "ok", "vehicle": vehicle_check(accident["vehicles"], event["parties"]),

@@ -805,6 +805,44 @@ def test_packaging_files_footers_and_disagreeing_rows_each_print_a_line(monkeypa
     assert output(tmp_path)["accidents"][0]["matches"][0]["status"] == "matched"
 
 
+# 已定 2026-12-06：縮小之後只剩併件不一致的那一件時記 multiple；那一行接「；候選 1 件，併件不一致」（提案）
+def test_one_candidate_whose_rows_disagree_prints_multiple_with_one_candidate(monkeypatch, tmp_path, net, capsys):
+    rows = list(csv.reader(open(A1, encoding="utf-8-sig", newline="")))
+    extra = list(next(r for r in rows if "高鐵南路六段" in "".join(r)))
+    extra[rows[0].index("死亡受傷人數")] = "死亡2;受傷0"
+    rows.insert(5, extra)
+    path = tmp_path / "a1.csv"
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(rows)
+    net.pages[DIRECT] = resp(page(GAOTIE))
+    fake = db(news(DIRECT, "2026-09-22T00:30:00+00:00"))
+    assert run(monkeypatch, fake, tmp_path, "--reports", f"{WEEK}:{TOPIC}", *police_args(a1_realtime=str(path))) == 0
+    out = lines(capsys)
+    assert [x for x in out if x.startswith("比對：")] == [
+        f"比對：{RID} [1] a1_realtime multiple：date=ok、road=ok；候選 1 件，併件不一致"]
+    assert out[-1].endswith("；對上 0、對不上 0（有欄位不符 0、只有欄位未知 0）、找到多件 1、尚無紀錄 0")
+    match = output(tmp_path)["accidents"][0]["matches"][0]
+    assert (match["status"], match["candidates"], match["event"]) == ("multiple", 1, None)
+
+
+# 提案 2026-12-06：媒體名只從退回的標題＋摘要去掉；抓到的內文第一段的「 - 」之後照看
+def test_the_media_name_is_stripped_only_when_the_text_fell_back_to_the_title(monkeypatch, tmp_path, net):
+    net.pages[DIRECT] = resp(status=404)
+    net.pages[THIRD] = resp(page("記者報導 - 騎士22日晚間騎車外出。中山路與民生路口發生車禍，警方今天表示仍在調查。"))
+    fake = db(news(DIRECT, "2026-09-22T00:30:00+00:00", title="騎士自撞送醫 - 週末快報",
+                   summary="中山路與民生路口今天發生車禍，騎士送醫後仍在觀察。"),
+              news(THIRD, "2026-09-22T00:30:00+00:00"))
+    assert run(monkeypatch, fake, tmp_path, "--reports", f"{WEEK}:{TOPIC}", *police_args(a1_realtime=A1)) == 0
+    got = [(a["location"]["source"], a["date"], a["date_reason"]) for a in output(tmp_path)["accidents"]]
+    assert got == [("title_summary", "2026-09-22", None), ("body", None, "vague_date")]
+
+
+# 略過頁尾、略過說明檔、併件不一致那三行，數是 0 或沒有時不印（契約 measure-cli.md）
+def test_zero_footers_skipped_files_and_conflicts_print_no_line():
+    data = {"period": "2026-09-22～2026-10-26", "rows": 6, "events": 3, "skipped": [], "footers": 0, "conflicts": 0}
+    assert m.police_lines("a1_realtime", data) == ["警方資料：a1_realtime 2026-09-22～2026-10-26，6 列併成 3 件"]
+
+
 def test_the_comparison_line_lists_every_article_of_the_accident(monkeypatch, tmp_path, net, capsys):
     net.pages[DIRECT] = resp(page(GAOTIE))
     net.pages[THIRD] = resp(page(GAOTIE))

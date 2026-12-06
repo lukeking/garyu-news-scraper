@@ -267,7 +267,8 @@ def accidents_of(records: list, facts: bool = False) -> list:
         acc = {"report_id": group[0]["report_id"], "article_ids": [r["article_id"] for r in group],
                "event": group[0]["event"], "links": [r["link"] for r in group], "location": first["location"]}
         if facts:
-            acc.update(accident_facts(first["text"], first["location"]["quote"], first["published"]))
+            acc.update(accident_facts(first["text"], first["location"]["quote"], first["published"],
+                                      source=first["location"]["source"]))
         out.append(acc)
     return out
 
@@ -298,7 +299,10 @@ def match_detail(acc: dict, match: dict, data: dict) -> str:
             return f"事故日期 {acc['date']} 早於資料最早的 {data['earliest']}"
         return f"date=unknown（{DATE_REASONS[acc['date_reason']]}）"
     detail = "、".join(f"{k}={v}" for k, v in match["checks"].items())
-    return detail + (f"；候選 {match['candidates']} 件" if match["status"] == "multiple" else "")
+    if match["status"] != "multiple":
+        return detail
+    # multiple 只剩 1 件，只會是那件併件時死傷或肇因不一致（已定 2026-12-06）
+    return detail + f"；候選 {match['candidates']} 件" + ("，併件不一致" if match["candidates"] == 1 else "")
 
 
 def police_lines(name: str, data: dict) -> list:
