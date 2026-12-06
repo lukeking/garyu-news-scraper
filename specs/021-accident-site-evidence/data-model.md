@@ -77,6 +77,10 @@
 縮小候選（已定 2026-12-06）：同一天，發生地點含 `location.roads` 的每一條（路口兩條、路段一條）；`location.city` 或 `location.district` 不是 null 時，發生地點也要含它（取不到就不限）。
 比對地名時台、臺視為同一個字（`roads` 已正規化成台，警政署資料寫臺）。
 
+車種與死傷只核新聞寫到的部分（已定 2026-12-06）：
+- `casualty`：`deaths`、`injuries` 不是 null 的那幾個都跟紀錄相等是 `ok`，有一個不等是 `differs`，兩個都是 null 是 `unknown`。
+- `vehicle`：`vehicles` 的每個車種詞照對照表都對得到紀錄某個當事者的車種是 `ok`，有一個對不到是 `differs`，`vehicles` 是空的是 `unknown`。
+
 狀態怎麼來：
 
 - 事故日期是 null → `mismatched`，不搜候選：`checks` 只有 `date: unknown`，`candidates` 是 0；歸「只有欄位未知」（已定 2026-12-06）。
