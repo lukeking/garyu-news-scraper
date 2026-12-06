@@ -113,7 +113,7 @@
 - [-] T027 [US3] [FR-009] 在 `src/accident_site.py` 實作抽取與比對（research R6、data-model.md「比對結果」）
 - [-] T028 [US3] [FR-008, FR-009, FR-012, FR-013] `scripts/measure_accident_site.py` 接上 `--police`，印 `contracts/measure-cli.md` 的「警方資料」「比對」各行與摘要（比對那一半，含對不上的兩個數）；測試加在 `tests/unit/test_measure_accident_site.py`，
   並照 T020 的 [FR-013] 那條：接上 `--police` 之後整次執行仍沒有寫入、讀的表只有 `hot_topic_reports` 與 `articles`、沒有呼叫 Gemini
-- [ ] T029 [US3] [SC-003] 驗證型：下載三份資料到快取，跑參考集裡定位得到的事故；判成對上的每一件逐欄對原始列核一次；把分資料集的件數、對不上的欄位（分「有欄位不符」「只有欄位未知」兩個數）、找到多件與尚無紀錄寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-003」；T003 的上架延遲用這次的檔再對一次
+- [ ] T029 [US3] [SC-003] 驗證型：下載三份資料到快取，跑參考集裡定位得到的事故；判成對上的每一件逐欄對原始列核一次，並讀原文核對事故日期（已定 2026-12-06，data-model「比對結果」）；把分資料集的件數、對不上的欄位（分「有欄位不符」「只有欄位未知」兩個數）、找到多件與尚無紀錄寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-003」；T003 的上架延遲用這次的檔再對一次
 
 **Checkpoint**: 片 3 的 PR；`2zc` 那一列留著。
 
@@ -260,7 +260,7 @@
 - Tasks: T029
 - Outcome: 分資料集的對中率與逐件結果
 - Prerequisites: Unit 7；三份資料下載到快取
-- Verification: 判成對上的每一件逐欄對原始列；main 重核
+- Verification: 判成對上的每一件逐欄對原始列，並讀原文核對事故日期；main 重核
 - Review: `specs/021-accident-site-evidence/evaluation.md`
 - Merge or split: 只跑既有入口、只寫紀錄
 - Unchecked assumptions: none
