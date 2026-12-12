@@ -258,7 +258,7 @@ US1 的指令修正 merge 之後（只改指令，沒有正式環境的設定要
 - 正式週報的三軸模型是 `gemini-4-neon`。Checked: `gh variable get GEMINI_MODEL_HOT_TOPIC --env production` 回 `gemini-4-neon`（2026-12-01）；
   11-30 交通週報的 log（run `46356401738`）兩份三軸都印「模型尾段=neon」。
 - 重播腳本記下的 `model` 讀的是共用的模型設定，不是三軸那條路徑自己的。Checked: BACKLOG `GNS-20261123-wjt` 的完成標準記了這個坑；FR-004 因此要求記實際呼叫的模型。
-- 定位、只有內文不夠、09-28 那件對上即時 A1、光線欄的分布都是 2026-11-08 的探針。Checked: 數字在 BACKLOG `GNS-20261108-2zc` 小節，原始資料在本機 `research/`。
+- 定位、只有內文不夠、09-28 那件對上即時 A1、光線欄的分布都是 2026-11-08 的探針。Checked: 數字在 BACKLOG `GNS-20261108-2zc` 小節（片 4 移出，小節在 git 歷史：`git log -S 'GNS-20261108-2zc' -- specs/BACKLOG.md`），原始資料在本機 `research/`。
 - 六組輸入的定義與 FR-005c 之後的結果。Checked: 018 `evaluation.md`「GNS-20261108-5xf」節（`gemini-3.8-flash`，各 2 次）。
 - 呼叫 Gemini 的量測（SC-001、SC-004）開跑前先列範圍與費用估計，核可後才跑。Checked: 已定 2026-11-19（handoff 的 Decisions；本機 `.env` 的 key 與正式環境同一把，會計費）。
 - 在 GitHub Actions 上抓得到原文內文的比例夠用。Unchecked: 只讀了 08-10 的記憶（本機 84%、Actions 77%；只有標題的那批本機救回 7/11、Actions 2/11），沒有重新量；

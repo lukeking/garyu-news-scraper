@@ -132,7 +132,7 @@
 
 ## Phase 7: Polish & Cross-Cutting Concerns（片 4）
 
-- [ ] T033 片 4 的收尾紀錄：`backlog.py remove specs/BACKLOG.md GNS-20261108-2zc`；`backlog.py add` 開「警方紀錄接不接進正式週報」那一列（觸發：SC-003 的對中率；完成標準要先查 spec.md 的兩條 Actions 假設：抓得到原文的比例、抓得到 data.gov.tw）
+- [X] T033 片 4 的收尾紀錄（2026-12-12 main 驗完：移出 `2zc`、開 `GNS-20261212-32x`）：`backlog.py remove specs/BACKLOG.md GNS-20261108-2zc`；`backlog.py add` 開「警方紀錄接不接進正式週報」那一列（觸發：SC-003 的對中率；完成標準要先查 spec.md 的兩條 Actions 假設：抓得到原文的比例、抓得到 data.gov.tw）
 - [ ] T034 spec-wide review（`speckit-implement` step 9a）：讀回以外的 task 都完成之後跑一次，結果與每條 GAP 的去向寫進片 4 PR 的 `## 審核`
 
 ---
