@@ -904,8 +904,9 @@ def test_without_a_date_word_in_the_quote_the_rest_of_the_text_is_not_used(rest,
     assert accident_date_reason(f"{quote}{rest}", quote, PUB) == (None, reason)
 
 
-# 報導用語（詞表是提案）：含報導用語的分句裡的日期詞不算事故日期
-REPORTING_WORDS = ["表示", "指出", "說明", "說", "調查", "提醒", "呼籲", "了解", "據悉", "透露", "證實", "強調", "發布", "公布"]
+# 報導用語（詞表已定 2026-12-06，含同字異寫的公佈、發佈）：含報導用語的分句裡的日期詞不算事故日期
+REPORTING_WORDS = ["表示", "指出", "說明", "說", "調查", "提醒", "呼籲", "了解", "據悉", "透露", "證實", "強調", "發布", "公布",
+                   "公佈", "發佈"]
 
 
 @pytest.mark.parametrize("word", REPORTING_WORDS)
@@ -1038,6 +1039,12 @@ def test_without_a_date_word_in_the_quote_a_vague_date_in_the_text_makes_it_unkn
     assert accident_date_reason(f"{quote}騎士22日送醫，今天不治。", quote, PUB) == (None, "vague_date")
 
 
+# edbc952-3：日期詞先拿掉再找推不出的寫法，「今日前往」的「日前」不算
+def test_a_day_word_is_taken_out_before_looking_for_a_vague_date():
+    text = "騎士今日前往上班，今天上午在中山路與民生路口被撞。"
+    assert accident_date_reason(text, locate(text)["quote"], PUB) == ("2026-09-22", None)
+
+
 # 內文不去掉媒體名，「今日新聞」靠「今日」後面接「新聞」不算日期詞擋住，兩種來源結果相同
 @pytest.mark.parametrize("source", ["title_summary", "body"])
 def test_the_media_name_after_the_title_is_not_a_date_word(source):
@@ -1121,6 +1128,13 @@ def test_a_day_word_after_a_dash_that_is_not_the_media_name_is_kept(source):
 def test_the_media_name_is_cut_wherever_it_ends_a_line(text, source, want):
     loc = locate(text, source=source)
     assert accident_date_reason(text, loc["quote"], PUB, source=source) == want
+
+
+# edbc952-2：標題行沒有「 - 」就沒有媒體名，不會把整個標題行當成媒體名去掉
+def test_a_title_line_without_a_dash_has_no_media_name():
+    text = "騎士22日被撞送醫\n中山路與民生路口今天發生車禍，騎士送醫。"
+    loc = locate(text, source="title_summary")
+    assert accident_date_reason(text, loc["quote"], PUB, source="title_summary") == (None, "vague_date")
 
 
 # 提案 2026-12-06：抓到的內文第一段不是標題，「 - 」之後的推不出的寫法照看（不寫來源就是 body）
