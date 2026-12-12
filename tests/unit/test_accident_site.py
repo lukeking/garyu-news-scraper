@@ -1,5 +1,6 @@
-"""spec 021 Unit 5（T018）與 Unit 7（T024、T026）：定位、讀警政署資料、抽取與比對。新聞句子都是測試自己寫的字面值，
-不讀參考集；警政署的列取自公開資料（tests/fixtures/accident_site/police_*.csv）。錯的地點、接錯的紀錄比沒有更糟。"""
+"""spec 021 Unit 5（T018）、Unit 7（T024、T026）與 Unit 9（T030）：定位、讀警政署資料、抽取、比對與紀錄區塊。新聞句子都是
+測試自己寫的字面值，不讀參考集；警政署的列取自公開資料（tests/fixtures/accident_site/police_*.csv）。錯的地點、接錯的紀錄比沒有更糟。"""
+import copy
 import csv
 import io
 import os
@@ -12,7 +13,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from src.accident_site import (VEHICLE_KINDS, PoliceRefused, accident_date, accident_date_reason,  # noqa: E402
                                accident_facts, accident_time, casualties_in, casualty_check, compare, locate, mismatch_kind,
-                               normalize_road, place_has, read_police, unlocated, vehicle_check, vehicles_in)
+                               normalize_road, place_has, police_record_block, read_police, unlocated, vehicle_check,
+                               vehicles_in)
 
 
 def roads(text):
@@ -575,6 +577,7 @@ REQUIRED = [
     "速限-第1當事者", "車道劃分設施-分向設施大類別名稱", "車道劃分設施-分向設施子類別名稱",
     "車道劃分設施-分道設施-快車道或一般車道間名稱", "車道劃分設施-分道設施-快慢車道間名稱", "車道劃分設施-分道設施-路面邊線名稱",
     "路面狀況-路面鋪裝名稱", "路面狀況-路面狀態名稱", "路面狀況-路面缺陷名稱", "道路障礙-視距品質名稱", "道路障礙-視距名稱", "光線名稱",
+    "事故類型及型態大類別名稱", "事故類型及型態子類別名稱",  # 紀錄區塊的事故類型（已定 2026-12-12）
 ]
 FIELD_KEYS = REQUIRED[11:]
 
@@ -846,6 +849,208 @@ def test_keep_limits_the_kept_events_but_not_the_counts_or_the_period():
     data = read_police("a1_realtime", A1, keep=lambda place: "九如二路" in place)
     assert [e["place"] for e in data["records"]] == ["高雄市三民區九如二路 / 高雄市三民區哈爾濱街"]
     assert (data["rows"], data["events"], data["latest"]) == (6, 3, "2026-10-26")
+
+
+def test_the_event_keeps_both_accident_type_columns():
+    fields = jiuru(read_police("a1_realtime", A1))["fields"]
+    assert [fields.get("事故類型及型態大類別名稱"), fields.get("事故類型及型態子類別名稱")] == ["車與車", "同向擦撞"]
+
+
+# ── 警方紀錄區塊（T030，FR-010、FR-011；contracts/police-record-block.md） ─────────────────────────
+
+# 契約的範例：T029 對上的那一件（即時 A1，2026-12-12 下載的檔），照 read_police 讀出來的樣子
+EXAMPLE = {
+    "dataset": "a1_realtime", "period": "2026-01-01～2026-11-30", "date": "2026-07-16", "time": "06:20:00",
+    "place": "臺北市士林區承德路5段 / 臺北市士林區中正路", "lat": 25.091189, "lon": 121.516425,
+    "fields": {"道路型態大類別名稱": "交岔路", "道路型態子類別名稱": "四岔路", "事故位置大類別名稱": "交叉路口",
+               "事故位置子類別名稱": "交叉路口內", "號誌-號誌種類名稱": "行車管制號誌", "號誌-號誌動作名稱": "正常",
+               "速限-第1當事者": "50", "車道劃分設施-分向設施大類別名稱": "雙向禁止超車線", "車道劃分設施-分向設施子類別名稱": "附標記",
+               "車道劃分設施-分道設施-快車道或一般車道間名稱": "車道線(無標記)",
+               "車道劃分設施-分道設施-快慢車道間名稱": "未繪設快慢車道分隔線", "車道劃分設施-分道設施-路面邊線名稱": "無",
+               "路面狀況-路面鋪裝名稱": "柏油", "路面狀況-路面狀態名稱": "乾燥", "路面狀況-路面缺陷名稱": "無缺陷",
+               "道路障礙-視距品質名稱": "無遮蔽物", "道路障礙-視距名稱": "良好", "光線名稱": "有照明未開啟或故障",
+               "事故類型及型態大類別名稱": "車與車", "事故類型及型態子類別名稱": "側撞"},
+    "parties": [{"kind": "小客車(含客、貨兩用)/租賃車", "action": "右轉彎", "cause": "違反禁止左轉、右轉標誌"},
+                {"kind": "機車/普通重型", "action": "向前直行中", "cause": "尚未發現肇事因素"}],
+    "main_cause": "違反禁止左轉、右轉標誌", "deaths": 1, "injuries": 0}
+EXAMPLE_FROZEN = repr(EXAMPLE)  # 匯入時凍結：前面的測試改到 EXAMPLE 也比得出來（4803f97-1）
+EXAMPLE_BLOCK = (
+    "【警方紀錄：內政部警政署 即時交通事故資料(A1類)（data.gov.tw 12818，2026-01-01～2026-11-30），2026-07-16 06:20，臺北市士林區承德路5段 / 臺北市士林區中正路】\n"
+    "道路型態：交岔路／四岔路；事故位置：交叉路口／交叉路口內；號誌：行車管制號誌，正常；速限：50；分向設施：雙向禁止超車線／附標記；分道設施：快車道或一般車道間 車道線(無標記)，快慢車道間 未繪設快慢車道分隔線，路面邊線 無；路面：鋪裝 柏油，狀態 乾燥，缺陷 無缺陷；視距：品質 無遮蔽物，視距 良好；\n"
+    "光線：有照明未開啟或故障（這是這一欄最常見的值，不表示照明故障）；\n"
+    "事故類型：車與車／側撞；\n"
+    "當事者 1：小客車(含客、貨兩用)／租賃車（右轉彎）\n"
+    "當事者 2：機車／普通重型（向前直行中）\n"
+    "警方肇因研判（警方的研判，不是直接證據）：主要 違反禁止左轉、右轉標誌；當事者 1（個別）違反禁止左轉、右轉標誌；當事者 2（個別）尚未發現肇事因素")
+
+
+def example_with(fields=None, party=None, **event):
+    """契約範例那一件：fields 改現場欄位，party=(第幾個, {鍵: 值}) 改一個當事者，其他鍵照參數改。"""
+    ev = copy.deepcopy(EXAMPLE)
+    ev["fields"].update(fields or {})
+    if party:
+        ev["parties"][party[0]].update(party[1])
+    ev.update(event)
+    return police_record_block(ev)
+
+
+def replaced(written, instead):
+    assert EXAMPLE_BLOCK.count(written) == 1, written
+    return EXAMPLE_BLOCK.replace(written, instead)
+
+
+def test_the_contract_example_is_written_word_for_word():
+    assert police_record_block(copy.deepcopy(EXAMPLE)) == EXAMPLE_BLOCK
+
+
+def test_the_same_event_gives_the_same_block_and_is_left_unchanged():
+    ev = copy.deepcopy(EXAMPLE)
+    assert police_record_block(ev) == police_record_block(ev) == EXAMPLE_BLOCK
+    assert repr(ev) == repr(EXAMPLE) == EXAMPLE_FROZEN  # 當事者的車種仍是「大類別/子類別」，比對車種靠這個寫法
+
+
+def test_an_event_with_empty_values_is_left_unchanged_too():  # 81570ba-1：空值寫成未載只在區塊裡
+    ev = copy.deepcopy(EXAMPLE)
+    ev["fields"] = dict.fromkeys(ev["fields"], "")
+    ev["parties"] = [dict.fromkeys(p, "") for p in ev["parties"]]
+    ev.update(place="", main_cause="")
+    before = repr(ev)
+    police_record_block(ev)
+    assert repr(ev) == before
+
+
+# 4803f97-3、81570ba-2：沒有的資料集、區塊讀的任何一個鍵不在，都直接出錯，不寫成看起來合理的未載
+def test_an_unknown_dataset_raises():
+    with pytest.raises(KeyError):
+        example_with(dataset="a3_monthly")
+
+
+@pytest.mark.parametrize("where, key", [("fields", k) for k in EXAMPLE["fields"]]
+                         + [("party", k) for k in EXAMPLE["parties"][0]]
+                         + [("event", k) for k in ("dataset", "fields", "period", "date", "time", "place", "parties",
+                                                   "main_cause")])
+def test_a_missing_key_raises(where, key):
+    ev = copy.deepcopy(EXAMPLE)
+    del {"fields": ev["fields"], "party": ev["parties"][0], "event": ev}[where][key]
+    with pytest.raises(KeyError):
+        police_record_block(ev)
+
+
+def test_the_place_is_written_as_it_is_with_its_spaces():
+    place = EXAMPLE["place"]
+    assert example_with(place=f" {place}  ") == replaced(f"，{place}】", f"， {place}  】")
+
+
+def test_the_seconds_are_dropped_not_rounded():
+    assert example_with(time="06:20:59") == EXAMPLE_BLOCK
+
+
+@pytest.mark.parametrize("light, line", [
+    ("有照明未開啟或故障", "光線：有照明未開啟或故障（這是這一欄最常見的值，不表示照明故障）；"),
+    ("有照明且開啟", "光線：有照明且開啟；"),
+    ("無照明", "光線：無照明；"),
+    ("", "光線：未載；"),
+    ("部分有照明未開啟或故障", "光線：部分有照明未開啟或故障；"),  # 4803f97-2：只認完全相同的值
+])
+def test_only_the_lit_but_off_or_broken_light_carries_the_note(light, line):
+    assert example_with({"光線名稱": light}) == replaced(EXAMPLE_BLOCK.split("\n")[2], line)
+
+
+@pytest.mark.parametrize("column, written, instead", [
+    ("號誌-號誌種類名稱", "號誌：行車管制號誌，正常；", "號誌：未載，正常；"),
+    ("號誌-號誌動作名稱", "號誌：行車管制號誌，正常；", "號誌：行車管制號誌，未載；"),
+    ("速限-第1當事者", "速限：50；", "速限：未載；"),
+    ("車道劃分設施-分道設施-快車道或一般車道間名稱", "快車道或一般車道間 車道線(無標記)，", "快車道或一般車道間 未載，"),
+    ("車道劃分設施-分道設施-快慢車道間名稱", "快慢車道間 未繪設快慢車道分隔線，", "快慢車道間 未載，"),
+    ("車道劃分設施-分道設施-路面邊線名稱", "路面邊線 無；", "路面邊線 未載；"),
+    ("路面狀況-路面鋪裝名稱", "鋪裝 柏油，", "鋪裝 未載，"),
+    ("路面狀況-路面狀態名稱", "狀態 乾燥，", "狀態 未載，"),
+    ("路面狀況-路面缺陷名稱", "缺陷 無缺陷；", "缺陷 未載；"),
+    ("道路障礙-視距品質名稱", "品質 無遮蔽物，", "品質 未載，"),
+    ("道路障礙-視距名稱", "視距 良好；", "視距 未載；"),
+])
+def test_an_empty_site_value_is_written_as_not_recorded(column, written, instead):
+    assert example_with({column: ""}) == replaced(written, instead)
+
+
+@pytest.mark.parametrize("prefix, label, major, minor", [
+    ("道路型態", "道路型態", "交岔路", "四岔路"),
+    ("事故位置", "事故位置", "交叉路口", "交叉路口內"),
+    ("車道劃分設施-分向設施", "分向設施", "雙向禁止超車線", "附標記"),
+    ("事故類型及型態", "事故類型", "車與車", "側撞"),
+])
+@pytest.mark.parametrize("empty", [("大類別名稱",), ("子類別名稱",), ("大類別名稱", "子類別名稱")], ids=["大類空", "子類空", "兩個都空"])
+def test_a_pair_with_one_side_empty_shows_the_other_and_with_both_empty_is_not_recorded(prefix, label, major, minor, empty):
+    left = [v for v, side in ((major, "大類別名稱"), (minor, "子類別名稱")) if side not in empty]
+    want = left[0] if left else "未載"
+    assert example_with({prefix + side: "" for side in empty}) == replaced(f"{label}：{major}／{minor}；", f"{label}：{want}；")
+
+
+@pytest.mark.parametrize("change, written, instead", [
+    pytest.param({"place": ""}, "，臺北市士林區承德路5段 / 臺北市士林區中正路】", "，未載】", id="發生地點"),
+    pytest.param({"main_cause": ""}, "主要 違反禁止左轉、右轉標誌；", "主要 未載；", id="主要肇因"),
+    pytest.param({"party": (0, {"kind": ""})}, "當事者 1：小客車(含客、貨兩用)／租賃車（", "當事者 1：未載（", id="車種"),
+    pytest.param({"party": (0, {"kind": "租賃車"})}, "當事者 1：小客車(含客、貨兩用)／租賃車（", "當事者 1：租賃車（",
+                 id="車種只有子類別"),
+    pytest.param({"party": (1, {"action": ""})}, "（向前直行中）", "（未載）", id="行動狀態"),
+    pytest.param({"party": (1, {"cause": ""})}, "當事者 2（個別）尚未發現肇事因素", "當事者 2（個別）未載", id="個別肇因"),
+])
+def test_an_empty_event_or_party_value_is_written_as_not_recorded(change, written, instead):
+    assert example_with(**change) == replaced(written, instead)
+
+
+def test_the_cause_line_has_its_fixed_header_and_one_entry_per_party():
+    one = example_with(parties=EXAMPLE["parties"][:1])
+    assert one.split("\n")[4:] == [
+        "當事者 1：小客車(含客、貨兩用)／租賃車（右轉彎）",
+        "警方肇因研判（警方的研判，不是直接證據）：主要 違反禁止左轉、右轉標誌；當事者 1（個別）違反禁止左轉、右轉標誌"]
+
+
+def test_the_block_of_a_read_event_carries_its_accident_type():
+    assert police_record_block(jiuru(read_police("a1_realtime", A1))) == (
+        "【警方紀錄：內政部警政署 即時交通事故資料(A1類)（data.gov.tw 12818，2026-09-22～2026-10-26），2026-09-22 17:18，"
+        "高雄市三民區九如二路 / 高雄市三民區哈爾濱街】\n"
+        "道路型態：交岔路／四岔路；事故位置：交叉路口／交叉路口內；號誌：行車管制號誌(附設行人專用號誌)，正常；速限：50；"
+        "分向設施：行車分向線／無標記；分道設施：快車道或一般車道間 車道線(無標記)，快慢車道間 快慢車道分隔線，路面邊線 無；"
+        "路面：鋪裝 柏油，狀態 乾燥，缺陷 無缺陷；視距：品質 無遮蔽物，視距 良好；\n"
+        "光線：有照明未開啟或故障（這是這一欄最常見的值，不表示照明故障）；\n"
+        "事故類型：車與車／同向擦撞；\n"
+        "當事者 1：機車／普通重型（向左變換車道）\n"
+        "當事者 2：大客車／遊覽車（向前直行中）\n"
+        "警方肇因研判（警方的研判，不是直接證據）：主要 變換車道不當；當事者 1（個別）變換車道不當；當事者 2（個別）未保持行車安全間隔")
+
+
+def test_a_read_party_without_a_kind_or_an_action_is_not_recorded():
+    ev = next(e for e in read_police("a1_realtime", A1)["records"] if e["date"] == "2026-10-26")
+    assert police_record_block(ev).split("\n")[4:6] == ["當事者 1：機車／普通重型（向前直行中）", "當事者 2：未載（未載）"]
+
+
+def test_a_read_party_with_only_the_minor_kind_shows_that_kind(tmp_path):
+    ev = jiuru(read_police("a1_realtime", variant(tmp_path, A1, change={"當事者區分-類別-大類別名稱-車種": ""})))
+    assert police_record_block(ev).split("\n")[4:5] == ["當事者 1：普通重型（向左變換車道）"]
+
+
+def test_the_monthly_block_names_its_dataset():
+    ev = next(e for e in read_police("a2_monthly", A2)["records"] if "大英街" in e["place"])
+    assert police_record_block(ev).split("\n")[0] == (
+        "【警方紀錄：內政部警政署 即時交通事故資料(A2類)（data.gov.tw 13139，2026-09-01～2026-09-02），2026-09-02 05:38，"
+        "臺中市南屯區惠中里公益路二段 / 臺中市南屯區惠中里大英街】")
+
+
+def test_the_yearly_block_names_its_dataset_and_numbers_every_party_in_row_order():
+    ev = next(e for e in read_police("yearly", YEARLY)["records"] if "軍福十三路" in e["place"])
+    lines = police_record_block(ev).split("\n")
+    assert lines[:1] + lines[2:] == [
+        "【警方紀錄：內政部警政署 114年傷亡道路交通事故資料（data.gov.tw 177136，2025-12-31～2025-12-31），2025-12-31 17:44，"
+        "臺中市北屯區廍子里軍福十三路 / 臺中市北屯區廍子里廍子路】",
+        "光線：有照明且開啟；",
+        "事故類型：車與車／其他；",
+        "當事者 1：機車／普通重型（左轉彎）",
+        "當事者 2：大貨車／自用（右轉彎）",
+        "當事者 3：人／乘客（其他）",
+        "當事者 4：人／乘客（其他）",
+        "警方肇因研判（警方的研判，不是直接證據）：主要 其他不當駕車行為；當事者 1（個別）其他不當駕車行為；"
+        "當事者 2（個別）其他不當駕車行為；當事者 3（個別）尚未發現肇事因素；當事者 4（個別）尚未發現肇事因素"]
 
 
 # ── 新聞事故的日期、時段、車種、死傷（T026，FR-009；research R6） ───────────────────

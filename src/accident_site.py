@@ -183,7 +183,8 @@ _FIELDS = ("道路型態大類別名稱", "道路型態子類別名稱", "事故
            "號誌-號誌動作名稱", "速限-第1當事者", "車道劃分設施-分向設施大類別名稱", "車道劃分設施-分向設施子類別名稱",
            "車道劃分設施-分道設施-快車道或一般車道間名稱", "車道劃分設施-分道設施-快慢車道間名稱",
            "車道劃分設施-分道設施-路面邊線名稱", "路面狀況-路面鋪裝名稱", "路面狀況-路面狀態名稱", "路面狀況-路面缺陷名稱",
-           "道路障礙-視距品質名稱", "道路障礙-視距名稱", "光線名稱")
+           "道路障礙-視距品質名稱", "道路障礙-視距名稱", "光線名稱",
+           "事故類型及型態大類別名稱", "事故類型及型態子類別名稱")  # 事故類型給紀錄區塊用（已定 2026-12-12）
 POLICE_COLUMNS = (*_KEY, "經度", "緯度", "死亡受傷人數", "肇因研判子類別名稱-主要", *_PARTY, *_FIELDS)
 _PACKAGING = {"file.csv", "manifest.csv", "schema-file.csv"}  # data.gov.tw 打包附的說明檔，不是資料
 _YEAR = re.compile(r"[0-9]{4}")  # 只剩第一欄、又是發生年度的列是截斷，不是頁尾
@@ -299,6 +300,50 @@ def read_police(dataset: str, path: str, keep=None) -> dict:
     return {"dataset": dataset, "period": f"{first}～{last}", "earliest": first, "latest": last, "rows": rows,
             "events": len(events), "records": records, "footers": tally["footers"], "skipped": skipped,
             "conflicts": len(conflicts)}
+
+
+# ── 警方紀錄區塊（片 4，contracts/police-record-block.md） ─────────────────────
+
+# data.gov.tw 的資料集標題與編號（2026-12-12 讀）；年度那一份的名稱帶年份，換年度時一起換
+POLICE_SOURCES = {"a1_realtime": ("即時交通事故資料(A1類)", "12818"), "a2_monthly": ("即時交通事故資料(A2類)", "13139"),
+                  "yearly": ("114年傷亡道路交通事故資料", "177136")}
+_LANES = (("快車道或一般車道間", "車道劃分設施-分道設施-快車道或一般車道間名稱"), ("快慢車道間", "車道劃分設施-分道設施-快慢車道間名稱"),
+          ("路面邊線", "車道劃分設施-分道設施-路面邊線名稱"))
+_SURFACE = (("鋪裝", "路面狀況-路面鋪裝名稱"), ("狀態", "路面狀況-路面狀態名稱"), ("缺陷", "路面狀況-路面缺陷名稱"))
+_SIGHT = (("品質", "道路障礙-視距品質名稱"), ("視距", "道路障礙-視距名稱"))
+_DIM_LIGHT = "有照明未開啟或故障"  # 光線欄最常見的值，會被讀成照明故障（FR-010）
+_DIM_LIGHT_NOTE = "（這是這一欄最常見的值，不表示照明故障）"
+_CAUSE_HEADER = "警方肇因研判（警方的研判，不是直接證據）："
+
+
+def _given(value: str) -> str:
+    return value or "未載"
+
+
+def _pair(fields: dict, prefix: str) -> str:
+    """大類別／子類別；只有一欄有值就寫那一欄，兩欄都空寫未載。"""
+    return "／".join(v for v in (fields[prefix + "大類別名稱"], fields[prefix + "子類別名稱"]) if v) or "未載"
+
+
+def _labelled(fields: dict, items: tuple) -> str:
+    return "，".join(f"{label} {_given(fields[column])}" for label, column in items)
+
+
+def police_record_block(event: dict) -> str:
+    """一件警方紀錄寫成交給分析的區塊（FR-010、FR-011）：值照原文，空值寫未載，只有日期時間改寫成 YYYY-MM-DD HH:MM。"""
+    f, (name, number) = event["fields"], POLICE_SOURCES[event["dataset"]]
+    light = _given(f["光線名稱"])
+    site = (f"道路型態：{_pair(f, '道路型態')}；事故位置：{_pair(f, '事故位置')}；"
+            f"號誌：{_given(f['號誌-號誌種類名稱'])}，{_given(f['號誌-號誌動作名稱'])}；速限：{_given(f['速限-第1當事者'])}；"
+            f"分向設施：{_pair(f, '車道劃分設施-分向設施')}；分道設施：{_labelled(f, _LANES)}；路面：{_labelled(f, _SURFACE)}；"
+            f"視距：{_labelled(f, _SIGHT)}；")
+    lines = [f"【警方紀錄：內政部警政署 {name}（data.gov.tw {number}，{event['period']}），{event['date']} {event['time'][:5]}，"
+             f"{_given(event['place'])}】", site, f"光線：{light}{_DIM_LIGHT_NOTE if light == _DIM_LIGHT else ''}；",
+             f"事故類型：{_pair(f, '事故類型及型態')}；"]
+    parties = list(enumerate(event["parties"], 1))
+    lines += [f"當事者 {n}：{_given(p['kind'].replace('/', '／'))}（{_given(p['action'])}）" for n, p in parties]
+    causes = [f"主要 {_given(event['main_cause'])}"] + [f"當事者 {n}（個別）{_given(p['cause'])}" for n, p in parties]
+    return "\n".join(lines + [_CAUSE_HEADER + "；".join(causes)])
 
 
 # ── 新聞事故的日期、時段、車種、死傷（research R6） ───────────────────────────
