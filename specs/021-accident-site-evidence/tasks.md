@@ -124,8 +124,8 @@
 **Goal**: 對上的事故，紀錄連同語意接進重生成的報告；報告不把預設值讀成故障、不把警方研判標成直接證據。
 **Independent Test**: 對上的事故重生成（SC-004）。
 
-- [ ] T030 [P] [US3] [FR-010, FR-011] 先寫會紅的測試：`contracts/police-record-block.md` 的區塊用字面值鎖——同一件紀錄逐字相同、光線是「有照明未開啟或故障」才加註記、缺值寫「未載」、肇因那一行的標頭固定；在 `tests/unit/test_accident_site.py`
-- [ ] T031 [US3] [FR-010, FR-011] 在 `src/accident_site.py` 實作紀錄區塊；讀檔補讀「事故類型及型態」大類、子類兩欄（已定 2026-12-12，fixture 跟著補）
+- [-] T030 [P] [US3] [FR-010, FR-011] 先寫會紅的測試：`contracts/police-record-block.md` 的區塊用字面值鎖——同一件紀錄逐字相同、光線是「有照明未開啟或故障」才加註記、缺值寫「未載」、肇因那一行的標頭固定；在 `tests/unit/test_accident_site.py`
+- [-] T031 [US3] [FR-010, FR-011] 在 `src/accident_site.py` 實作紀錄區塊；讀檔補讀「事故類型及型態」大類、子類兩欄（已定 2026-12-12，fixture 跟著補）
 - [ ] T032 [US3] [SC-004] 驗證型：T029 對上的事故，用 `scripts/probe_a_axis.py --prefix` 把區塊接在那幾篇前面重生成（不帶 `--bodies`：輸入維持標題＋摘要，FR-007），每份 2 次；逐句核對照明、肇因研判、出處，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-004」。T029 沒有任何一件對上時略過並寫明
 
 ---
