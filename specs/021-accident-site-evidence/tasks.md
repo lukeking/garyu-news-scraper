@@ -133,13 +133,25 @@
 ## Phase 7: Polish & Cross-Cutting Concerns（片 4）
 
 - [X] T033 片 4 的收尾紀錄（2026-12-12 main 驗完：移出 `2zc`、開 `GNS-20261212-32x`）：`backlog.py remove specs/BACKLOG.md GNS-20261108-2zc`；`backlog.py add` 開「警方紀錄接不接進正式週報」那一列（觸發：SC-003 的對中率；完成標準要先查 spec.md 的兩條 Actions 假設：抓得到原文的比例、抓得到 data.gov.tw）
-- [ ] T034 spec-wide review（`speckit-implement` step 9a）：讀回以外的 task 都完成之後跑一次，結果與每條 GAP 的去向寫進片 4 PR 的 `## 審核`
+- [X] T034 spec-wide review（`speckit-implement` step 9a）：讀回以外的 task 都完成之後跑一次，結果與每條 GAP 的去向寫進片 4 PR 的 `## 審核`
 
 ---
 
 ## Phase 8: Post-merge read-back（片 1 上線之後）
 
 - [ ] T035 [SC-005] 驗證型：片 1 merge 之後第一份有事故熱點的交通週報（預期在 merge 之後的下一個週一；沒有事故熱點就順延到有的那一週，T015 開的讀回列跟著改日期）——先確認那一次週報存在，讀每份三軸報告的 A 軸分類與放大機制原句、log 裡三軸那條路徑「模型尾段=」那一行；寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-005」，讀回的 PR 移出 T015 開的那一列
+
+---
+
+## Phase 9: Convergence
+
+spec-wide review（`spec-reviewer`，受審 `4fa3050`，2026-12-12）找到、要補的兩個缺口（已定 2026-12-12）；其餘接受的在 `signoff.md`。
+兩條改的是已經 merge 的片 3（`#259`）與片 2（`#257`），照憲章「Layered Acceptance」這是它們的修正片，有自己的 PR。
+
+**驗收範圍**: 修正（片 2、片 3）｜**用什麼驗**: 單元測試｜**要等實跑嗎**: 不用｜**PR**: `021-convergence`
+
+- [ ] T036 [FR-008] 測試：讀警方檔時併件的鍵是日期、時間、地點三樣。同日同時、地點不同的兩列是兩件；同時同地、日期不同的兩列也是兩件。鍵拿掉日期或拿掉地點時要紅（2026-12-12 重現：兩種都是全套 2233 照過）
+- [ ] T037 [SC-002] 測試：`agree()` 層級不同就不一致。參考集是定位不到、工具定成路口時是定錯（`wrong`），不是一致。拿掉層級那道條件時要紅（2026-12-12 重現：全套 2233 照過；現在的參考集 21 筆都有地點，正式量測走不到這條）
 
 ---
 
@@ -154,6 +166,7 @@
 - Phase 6（US3 區塊）：依賴 Phase 3（A 軸已修，探針可用）與 T029（對上的事故）。
 - Phase 7：T033 在片 4 最後；T034 在讀回以外都完成之後。
 - Phase 8：等片 1 上線之後的正式週報，不擋其他片。
+- Phase 9（Convergence）：T034 的 GAP；片 2、片 3 已 merge，修正片自己一個 PR，不擋片 4。
 
 ### User Story Dependencies
 
@@ -295,7 +308,17 @@
 - Merge or split: 等正式週報，憲章要求自成一片
 - Unchecked assumptions: none
 
-要審的 unit（不算驗證型）：Unit 2、3、5a、5、7、9，共 6 個。
+### Unit 12: 片 2、片 3 的修正：併件鍵與一致的層級條件
+
+- Tasks: T036、T037
+- Outcome: 併件鍵的日期與地點、`agree()` 的層級條件各有一條改壞就會紅的測試
+- Prerequisites: 片 2、片 3 已經 merge
+- Verification: `python -m pytest tests/unit/test_accident_site.py tests/unit/test_measure_accident_site.py -q` 與全套摘要行；鍵拿掉日期、拿掉地點、拿掉層級條件各改壞一次要紅
+- Review: `tests/unit/test_accident_site.py`、`tests/unit/test_measure_accident_site.py`、spec 的 FR-008、SC-002
+- Merge or split: 兩條都只加測試、不改程式，一起送審
+- Unchecked assumptions: none
+
+要審的 unit（不算驗證型）：Unit 2、3、5a、5、7、9、12，共 7 個。
 
 ---
 
