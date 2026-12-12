@@ -106,14 +106,14 @@
 **Goal**: 三份警政署資料併成件，定位到的事故逐件比對，量對中率。
 **Independent Test**: 定位得到的事故逐件比對（SC-003）。
 
-- [ ] T023 [US3] [FR-008] 在 `docs/external-services.md` 加警政署開放資料一列（免費、不用 key、各資料集下載量、間隔）；查 `opdadm.moi.gov.tw` 的 `robots.txt`，結果寫在那一列
-- [ ] T024 [P] [US3] [FR-008, FR-012] 先寫會紅的測試：讀警政署 CSV、每個當事者一列用「發生日期＋發生時間＋發生地點」併成一件、缺要用的欄位時拒讀並說出缺哪一欄；fixture 是從公開資料取的幾列，放 `tests/fixtures/accident_site/police_*.csv`；在 `tests/unit/test_accident_site.py`
-- [ ] T025 [US3] [FR-008, FR-012] 在 `src/accident_site.py` 實作讀檔與併件（data-model.md「警方紀錄」）
-- [ ] T026 [P] [US3] [FR-009] 先寫會紅的測試：新聞事故的日期（發布時間加「今天」「昨（21）日」）、時段、車種、死傷的抽取；比對的四種結果——四項都相符且只有一件才對上、任一項未知不算相符、兩件以上是找到多件、日期晚於資料最新一期是尚無紀錄、對不上時 `checks` 寫出是哪一項；在 `tests/unit/test_accident_site.py`
-- [ ] T027 [US3] [FR-009] 在 `src/accident_site.py` 實作抽取與比對（research R6、data-model.md「比對結果」）
-- [ ] T028 [US3] [FR-008, FR-009, FR-012, FR-013] `scripts/measure_accident_site.py` 接上 `--police`，印 `contracts/measure-cli.md` 的「警方資料」「比對」各行與摘要（比對那一半，含對不上的兩個數）；測試加在 `tests/unit/test_measure_accident_site.py`，
+- [X] T023 [US3] [FR-008] 在 `docs/external-services.md` 加警政署開放資料一列（免費、不用 key、各資料集下載量、間隔）；查 `opdadm.moi.gov.tw` 的 `robots.txt`，結果寫在那一列
+- [X] T024 [P] [US3] [FR-008, FR-012] 先寫會紅的測試：讀警政署 CSV、每個當事者一列用「發生日期＋發生時間＋發生地點」併成一件、缺要用的欄位時拒讀並說出缺哪一欄；fixture 是從公開資料取的幾列，放 `tests/fixtures/accident_site/police_*.csv`；在 `tests/unit/test_accident_site.py`
+- [X] T025 [US3] [FR-008, FR-012] 在 `src/accident_site.py` 實作讀檔與併件（data-model.md「警方紀錄」）
+- [X] T026 [P] [US3] [FR-009] 先寫會紅的測試：新聞事故的日期（發布時間加「今天」「昨（21）日」）、時段、車種、死傷的抽取；比對的四種結果——四項都相符且只有一件才對上、任一項未知不算相符、兩件以上是找到多件、日期晚於資料最新一期是尚無紀錄、對不上時 `checks` 寫出是哪一項；在 `tests/unit/test_accident_site.py`
+- [X] T027 [US3] [FR-009] 在 `src/accident_site.py` 實作抽取與比對（research R6、data-model.md「比對結果」）
+- [X] T028 [US3] [FR-008, FR-009, FR-012, FR-013] `scripts/measure_accident_site.py` 接上 `--police`，印 `contracts/measure-cli.md` 的「警方資料」「比對」各行與摘要（比對那一半，含對不上的兩個數）；測試加在 `tests/unit/test_measure_accident_site.py`，
   並照 T020 的 [FR-013] 那條：接上 `--police` 之後整次執行仍沒有寫入、讀的表只有 `hot_topic_reports` 與 `articles`、沒有呼叫 Gemini
-- [ ] T029 [US3] [SC-003] 驗證型：下載三份資料到快取，跑參考集裡定位得到的事故；判成對上的每一件逐欄對原始列核一次；把分資料集的件數、對不上的欄位（分「有欄位不符」「只有欄位未知」兩個數）、找到多件與尚無紀錄寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-003」；T003 的上架延遲用這次的檔再對一次
+- [X] T029 [US3] [SC-003] 驗證型：下載三份資料到快取，跑參考集裡定位得到的事故；判成對上的每一件逐欄對原始列核一次，並讀原文核對事故日期（已定 2026-12-06，data-model「比對結果」）；把分資料集的件數、對不上的欄位（分「有欄位不符」「只有欄位未知」兩個數）、找到多件與尚無紀錄寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-003」；T003 的上架延遲用這次的檔再對一次
 
 **Checkpoint**: 片 3 的 PR；`2zc` 那一列留著。
 
@@ -248,7 +248,8 @@
 - Tasks: T023, T024, T025, T026, T027, T028
 - Outcome: 三份資料併成件；新聞事故的抽取與四種比對結果；量測工具接上 `--police`；`docs/external-services.md` 那一列
 - Prerequisites: Unit 5（地點）。`locate()` 的縣市與區現在會猜（「在社區中山路…」的區記成 `社區`、「新竹縣竹北市」的市記成 `竹北市`，違反 data-model「取不到就 null，不猜」）：
-  比對要用縣市或區縮小候選時，先照 data-model 修成取不到就 null，附測試（Unit 5 審核 finding `c88ee5a-5`，移到這裡已定 2026-12-05）
+  比對要用縣市或區縮小候選時，先照 data-model 修成取不到就 null，附測試（Unit 5 審核 finding `c88ee5a-5`，移到這裡已定 2026-12-05）。
+  比對用縣市或區縮小候選已定 2026-12-06（spec Clarifications「Session 2026-12-06」），所以這一條要做
 - Verification: `tests/unit/test_accident_site.py`（併件、抽取、比對）、`tests/unit/test_measure_accident_site.py`；突變：未知當成相符、兩件以上仍判對上、缺欄位時照讀，都要紅
 - Review: `src/accident_site.py`、`scripts/measure_accident_site.py`、兩支測試、`tests/fixtures/accident_site/police_*.csv`、`docs/external-services.md`、`data-model.md`
 - Merge or split: 讀檔併件與比對合起來才是「一件事故 → 比對結果」；紀錄區塊（Unit 9）是另一個結果
@@ -259,7 +260,7 @@
 - Tasks: T029
 - Outcome: 分資料集的對中率與逐件結果
 - Prerequisites: Unit 7；三份資料下載到快取
-- Verification: 判成對上的每一件逐欄對原始列；main 重核
+- Verification: 判成對上的每一件逐欄對原始列，並讀原文核對事故日期；main 重核
 - Review: `specs/021-accident-site-evidence/evaluation.md`
 - Merge or split: 只跑既有入口、只寫紀錄
 - Unchecked assumptions: none
