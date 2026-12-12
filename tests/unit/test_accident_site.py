@@ -616,6 +616,15 @@ def test_each_party_row_is_merged_into_one_event_by_date_time_and_place():
     assert (ev["lat"], ev["lon"], ev["deaths"], ev["injuries"], ev["main_cause"]) == (22.64145, 120.2992, 1, 0, "變換車道不當")
 
 
+# T036（FR-008）：併件鍵三樣都對上才併；九如那件的第一列只改日期、時間或地點其中一樣，就拆成兩件
+@pytest.mark.parametrize("column, value", [
+    ("發生日期", "20260923"), ("發生時間", "171830"), ("發生地點", "高雄市三民區九如二路 / 高雄市三民區民族一路")])
+def test_rows_that_differ_in_any_one_key_column_are_two_events(tmp_path, column, value):
+    data = read_police("a1_realtime", variant(tmp_path, A1, change={column: value}))
+    assert (data["rows"], data["events"], data["conflicts"]) == (6, 4, 0)
+    assert sorted(len(e["parties"]) for e in data["records"]) == [1, 1, 2, 2]
+
+
 def test_the_event_keeps_the_site_fields_with_their_raw_values():
     fields = jiuru(read_police("a1_realtime", A1))["fields"]
     assert list(fields) == FIELD_KEYS
