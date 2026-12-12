@@ -873,6 +873,7 @@ EXAMPLE = {
     "parties": [{"kind": "小客車(含客、貨兩用)/租賃車", "action": "右轉彎", "cause": "違反禁止左轉、右轉標誌"},
                 {"kind": "機車/普通重型", "action": "向前直行中", "cause": "尚未發現肇事因素"}],
     "main_cause": "違反禁止左轉、右轉標誌", "deaths": 1, "injuries": 0}
+EXAMPLE_FROZEN = repr(EXAMPLE)  # 匯入時凍結：前面的測試改到 EXAMPLE 也比得出來（4803f97-1）
 EXAMPLE_BLOCK = (
     "【警方紀錄：內政部警政署 即時交通事故資料(A1類)（data.gov.tw 12818，2026-01-01～2026-11-30），2026-07-16 06:20，臺北市士林區承德路5段 / 臺北市士林區中正路】\n"
     "道路型態：交岔路／四岔路；事故位置：交叉路口／交叉路口內；號誌：行車管制號誌，正常；速限：50；分向設施：雙向禁止超車線／附標記；分道設施：快車道或一般車道間 車道線(無標記)，快慢車道間 未繪設快慢車道分隔線，路面邊線 無；路面：鋪裝 柏油，狀態 乾燥，缺陷 無缺陷；視距：品質 無遮蔽物，視距 良好；\n"
@@ -899,13 +900,28 @@ def replaced(written, instead):
 
 
 def test_the_contract_example_is_written_word_for_word():
-    assert police_record_block(EXAMPLE) == EXAMPLE_BLOCK
+    assert police_record_block(copy.deepcopy(EXAMPLE)) == EXAMPLE_BLOCK
 
 
 def test_the_same_event_gives_the_same_block_and_is_left_unchanged():
     ev = copy.deepcopy(EXAMPLE)
     assert police_record_block(ev) == police_record_block(ev) == EXAMPLE_BLOCK
-    assert ev == EXAMPLE  # 當事者的車種仍是「大類別/子類別」，比對車種靠這個寫法
+    assert repr(ev) == repr(EXAMPLE) == EXAMPLE_FROZEN  # 當事者的車種仍是「大類別/子類別」，比對車種靠這個寫法
+
+
+# 4803f97-3：沒有的資料集、缺現場欄位都直接出錯，不寫成看起來合理的未載
+def test_an_unknown_dataset_or_a_missing_field_raises():
+    with pytest.raises(KeyError):
+        example_with(dataset="a3_monthly")
+    ev = copy.deepcopy(EXAMPLE)
+    del ev["fields"]["光線名稱"]
+    with pytest.raises(KeyError):
+        police_record_block(ev)
+
+
+def test_the_place_is_written_as_it_is_with_its_spaces():
+    place = EXAMPLE["place"]
+    assert example_with(place=f" {place}  ") == replaced(f"，{place}】", f"， {place}  】")
 
 
 def test_the_seconds_are_dropped_not_rounded():
@@ -917,6 +933,7 @@ def test_the_seconds_are_dropped_not_rounded():
     ("有照明且開啟", "光線：有照明且開啟；"),
     ("無照明", "光線：無照明；"),
     ("", "光線：未載；"),
+    ("部分有照明未開啟或故障", "光線：部分有照明未開啟或故障；"),  # 4803f97-2：只認完全相同的值
 ])
 def test_only_the_lit_but_off_or_broken_light_carries_the_note(light, line):
     assert example_with({"光線名稱": light}) == replaced(EXAMPLE_BLOCK.split("\n")[2], line)
