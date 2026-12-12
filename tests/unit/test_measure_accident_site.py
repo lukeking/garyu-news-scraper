@@ -509,11 +509,13 @@ def test_one_road_more_or_less_on_the_same_level_is_wrong(expected, got):
     assert (m.agree(exp, loc), m.verdict(exp, loc)) == (False, "wrong")
 
 
-# T037（SC-002）：層級不同就不一致，路名一樣也不算；參考集定位不到、工具定到路口是定錯
+# T037（SC-002）：層級不同就不一致，路名一樣也不算；工具定到路口或路段、參考集是別的層級，都是定錯
 @pytest.mark.parametrize("exp, got", [
     ({"level": "none", "roads": []}, {"level": "intersection", "roads": ["光華二路", "建國街"]}),
-    ({"level": "segment", "roads": ["光華二路", "建國街"]}, {"level": "intersection", "roads": ["光華二路", "建國街"]})])
-def test_a_different_level_is_wrong_even_when_the_roads_agree(exp, got):
+    ({"level": "none", "roads": []}, {"level": "segment", "roads": ["光華二路"]}),
+    ({"level": "segment", "roads": ["光華二路", "建國街"]}, {"level": "intersection", "roads": ["光華二路", "建國街"]}),
+    ({"level": "intersection", "roads": ["光華二路", "建國街"]}, {"level": "segment", "roads": ["光華二路", "建國街"]})])
+def test_a_different_level_is_wrong(exp, got):
     assert (m.agree(exp, got), m.verdict(exp, got)) == (False, "wrong")
 
 
