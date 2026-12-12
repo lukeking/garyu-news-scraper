@@ -125,7 +125,7 @@
 **Independent Test**: 對上的事故重生成（SC-004）。
 
 - [ ] T030 [P] [US3] [FR-010, FR-011] 先寫會紅的測試：`contracts/police-record-block.md` 的區塊用字面值鎖——同一件紀錄逐字相同、光線是「有照明未開啟或故障」才加註記、缺值寫「未載」、肇因那一行的標頭固定；在 `tests/unit/test_accident_site.py`
-- [ ] T031 [US3] [FR-010, FR-011] 在 `src/accident_site.py` 實作紀錄區塊
+- [ ] T031 [US3] [FR-010, FR-011] 在 `src/accident_site.py` 實作紀錄區塊；讀檔補讀「事故類型及型態」大類、子類兩欄（已定 2026-12-12，fixture 跟著補）
 - [ ] T032 [US3] [SC-004] 驗證型：T029 對上的事故，用 `scripts/probe_a_axis.py --prefix` 把區塊接在那幾篇前面重生成（不帶 `--bodies`：輸入維持標題＋摘要，FR-007），每份 2 次；逐句核對照明、肇因研判、出處，寫進 `specs/021-accident-site-evidence/evaluation.md`「SC-004」。T029 沒有任何一件對上時略過並寫明
 
 ---
@@ -270,10 +270,10 @@
 - Tasks: T030, T031
 - Outcome: 照 `contracts/police-record-block.md` 產生區塊
 - Prerequisites: Unit 7（警方紀錄的形狀）
-- Verification: `tests/unit/test_accident_site.py` 的字面值測試；突變：註記加到每個光線值、缺值不寫「未載」，都要紅
-- Review: `src/accident_site.py`、`tests/unit/test_accident_site.py`、`contracts/police-record-block.md`
+- Verification: `tests/unit/test_accident_site.py` 的字面值測試；突變：註記加到每個光線值、缺值不寫「未載」、讀檔漏讀事故類型，都要紅
+- Review: `src/accident_site.py`、`tests/unit/test_accident_site.py`、`tests/fixtures/accident_site/`、`contracts/police-record-block.md`
 - Merge or split: 一個產物；用它重生成（Unit 10）是量測
-- Unchecked assumptions: none
+- Unchecked assumptions: none——契約原本沒寫的多欄接法、分隔符、缺值與事故類型已定 2026-12-12（spec Clarifications「Session 2026-12-12」）
 
 ### Unit 10: SC-004 量測與收尾 (verification-only)
 
