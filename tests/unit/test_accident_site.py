@@ -909,12 +909,29 @@ def test_the_same_event_gives_the_same_block_and_is_left_unchanged():
     assert repr(ev) == repr(EXAMPLE) == EXAMPLE_FROZEN  # 當事者的車種仍是「大類別/子類別」，比對車種靠這個寫法
 
 
-# 4803f97-3：沒有的資料集、缺現場欄位都直接出錯，不寫成看起來合理的未載
-def test_an_unknown_dataset_or_a_missing_field_raises():
+def test_an_event_with_empty_values_is_left_unchanged_too():  # 81570ba-1：空值寫成未載只在區塊裡
+    ev = copy.deepcopy(EXAMPLE)
+    ev["fields"] = dict.fromkeys(ev["fields"], "")
+    ev["parties"] = [dict.fromkeys(p, "") for p in ev["parties"]]
+    ev.update(place="", main_cause="")
+    before = repr(ev)
+    police_record_block(ev)
+    assert repr(ev) == before
+
+
+# 4803f97-3、81570ba-2：沒有的資料集、區塊讀的任何一個鍵不在，都直接出錯，不寫成看起來合理的未載
+def test_an_unknown_dataset_raises():
     with pytest.raises(KeyError):
         example_with(dataset="a3_monthly")
+
+
+@pytest.mark.parametrize("where, key", [("fields", k) for k in EXAMPLE["fields"]]
+                         + [("party", k) for k in EXAMPLE["parties"][0]]
+                         + [("event", k) for k in ("dataset", "fields", "period", "date", "time", "place", "parties",
+                                                   "main_cause")])
+def test_a_missing_key_raises(where, key):
     ev = copy.deepcopy(EXAMPLE)
-    del ev["fields"]["光線名稱"]
+    del {"fields": ev["fields"], "party": ev["parties"][0], "event": ev}[where][key]
     with pytest.raises(KeyError):
         police_record_block(ev)
 
