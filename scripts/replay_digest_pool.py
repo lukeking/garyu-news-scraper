@@ -33,6 +33,7 @@ Usage:
     .venv/bin/python scripts/replay_digest_pool.py <RUN_ID> --category 道安政策
 """
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -51,10 +52,11 @@ BATCH = 10               # long Google News links make bigger `in.(...)` filters
 # The links live URL-encoded inside the PostgREST call the run made; nothing else
 # in the log carries pool membership.
 PATCH_LINKS = re.compile(r"/rest/v1/articles\?link=in\.%28(.*?)%29\s")
+START_COUNTS = re.compile(r"（選材 (\d+) 篇／池 (\d+) 篇）")
 
 
-def links_from_log(run_id: str, repo: str, category: str) -> list:
-    """Return the links marked inside `category`'s digest window of the log, deduplicated."""
+def digest_window(run_id: str, repo: str, category: str) -> tuple:
+    """Return (links, 起點錨的選材數, 池數, 起點錨之前最後一行池組成的主體)；讀不到的項目是 None。"""
     log = subprocess.run(
         ["gh", "run", "view", run_id, "--log", "--repo", repo],
         capture_output=True, text=True,
@@ -74,7 +76,17 @@ def links_from_log(run_id: str, repo: str, category: str) -> list:
         links += [s.strip('"') for s in urllib.parse.unquote(m.group(1)).split('","')]
     if not links:
         sys.exit(f"run {run_id} 的 {category} 彙整窗裡沒有任何 PATCH——池沒有被標記，沒有池可重播")
-    return sorted({l.strip('"') for l in links})
+    counts = START_COUNTS.search(log[start:end].split("\n", 1)[0])
+    n_selected, n_pool = (int(counts.group(1)), int(counts.group(2))) if counts else (None, None)
+    marker = f"digest[{category}] 池組成："
+    head = log.rfind(marker, 0, start)
+    logged = log[head + len(marker):].split("\n", 1)[0].strip() if head >= 0 else None
+    return sorted({l.strip('"') for l in links}), n_selected, n_pool, logged
+
+
+def links_from_log(run_id: str, repo: str, category: str) -> list:
+    """Return the links marked inside `category`'s digest window of the log, deduplicated."""
+    return digest_window(run_id, repo, category)[0]
 
 
 def rows_for(links: list, categories: list) -> list:
@@ -85,7 +97,7 @@ def rows_for(links: list, categories: list) -> list:
     for i in range(0, len(links), BATCH):
         rows += (
             client.table("articles")
-            .select("link,title,source,major_category,initial_quality_score")
+            .select("link,title,source,major_category,initial_quality_score,summary")
             .in_("link", links[i:i + BATCH])
             .execute()
         ).data or []
@@ -101,6 +113,49 @@ def digest_config(category: str) -> dict:
     return cfg
 
 
+def composition_line(rows: list, category: str, siblings: list) -> str:
+    per = Counter(r["major_category"] for r in rows)
+    composition = " ＋ ".join(f"{c} {per.get(c, 0)}" for c in [category] + siblings)
+    return f"重建池組成：{composition} = {len(rows)}"
+
+
+def published_links(week: str, category: str) -> list:
+    """已發布報告引用的連結（`source_article_links` 的項目是 dict 或字串）；沒有那一列或沒有連結就結束。"""
+    from src.storage import _get_client
+
+    topic = f"{category} · 彙整"
+    rows = (
+        _get_client().table("hot_topic_reports").select("source_article_links")
+        .eq("week_start_date", week).eq("topic_label", topic).execute()
+    ).data or []
+    if not rows:
+        sys.exit(f"hot_topic_reports 沒有 {week}「{topic}」的已發布報告——沒有「當時選進」可對，不補算")
+    links = [x["link"] if isinstance(x, dict) else x for x in rows[0].get("source_article_links") or []]
+    if not links:
+        sys.exit(f"hot_topic_reports 的 {week}「{topic}」沒有引用任何文章——不把整個池標成沒選進")
+    return links
+
+
+def check_line(label: str, got: int, want: int) -> str:
+    return f"{label}：重建 {got}／log 起點錨 {want} → {'相同' if got == want else '不同'}"
+
+
+def pool_records(rows: list, week: str, run_id: str, selected_links: set) -> list:
+    from src.analyzer import _is_title_only_article
+
+    return [
+        {
+            "week": week, "run": run_id, "title": r.get("title"), "link": r["link"],
+            "source": r.get("source"), "major_category": r.get("major_category"),
+            "initial_quality_score": r.get("initial_quality_score"),
+            "summary_len": len(r.get("summary") or ""),
+            "title_only": _is_title_only_article(r),
+            "selected": r["link"] in selected_links,
+        }
+        for r in sorted(rows, key=lambda r: r["link"])
+    ]
+
+
 def report(rows: list, category: str, cfg: dict) -> None:
     from src.topic_scoring import select_digest_pool
 
@@ -108,9 +163,7 @@ def report(rows: list, category: str, cfg: dict) -> None:
     base = {k: cfg[k] for k in ("quality_floor", "max_articles") if k in cfg}
     merged = {**base, "include_categories": siblings}
 
-    per = Counter(r["major_category"] for r in rows)
-    composition = " ＋ ".join(f"{c} {per.get(c, 0)}" for c in [category] + siblings)
-    print(f"重建池組成：{composition} = {len(rows)}")
+    print(composition_line(rows, category, siblings))
     print("↑ 對照 log 的「池組成」行，逐項相同才算重建成功（不同時先確認本機 pipeline 設定與 prod 一致，見本檔 docstring）")
 
     for tag, conf in [("現行(不匯流)", base), ("匯流", merged)]:
@@ -143,18 +196,49 @@ def main():
     parser.add_argument("run_id", help="週報的 GitHub Actions run id")
     parser.add_argument("--category", default="道安政策", help="digest 主類別")
     parser.add_argument("--repo", default=DEFAULT_REPO)
+    parser.add_argument("--list", action="store_true",
+                        help="逐篇列出池：每篇一行 JSON 到 stdout，說明與自檢行到 stderr；要搭配 --week")
+    parser.add_argument("--week", help="--list 用：週報的週一 YYYY-MM-DD，對 hot_topic_reports 的 week_start_date")
     args = parser.parse_args()
+    if args.list != bool(args.week):
+        parser.error("--list 與 --week 要一起給（--week 是那一週週報的週一，YYYY-MM-DD）")
+    info = sys.stderr if args.list else sys.stdout
 
     cfg = digest_config(args.category)
     siblings = list(cfg.get("include_categories") or [])
     print(f"套用設定：quality_floor={cfg.get('quality_floor')} "
-          f"max_articles={cfg.get('max_articles')} include_categories={siblings}")
+          f"max_articles={cfg.get('max_articles')} include_categories={siblings}", file=info)
 
-    links = links_from_log(args.run_id, args.repo, args.category)
-    print(f"從 log 還原 {len(links)} 條被標記的連結")
+    links, n_selected, n_pool, logged = digest_window(args.run_id, args.repo, args.category)
+    print(f"從 log 還原 {len(links)} 條被標記的連結", file=info)
     rows = rows_for(links, [args.category] + siblings)
-    print(f"DB 取回 {len(rows)} 篇（已濾掉非本池類別）")
-    report(rows, args.category, cfg)
+    print(f"DB 取回 {len(rows)} 篇（已濾掉非本池類別）", file=info)
+    if not args.list:
+        report(rows, args.category, cfg)
+        return
+
+    if not rows:
+        sys.exit("DB 取回 0 篇——沒有池可列")
+    if n_pool is None:
+        sys.exit(f"run {args.run_id} 的 log 起點錨讀不出「選材 N 篇／池 M 篇」——log 格式變了，自檢無從比對")
+    published = published_links(args.week, args.category)
+    records = pool_records(rows, args.week, args.run_id, set(published))
+    n_flagged = sum(r["selected"] for r in records)
+    rebuilt = composition_line(rows, args.category, siblings)
+    print(rebuilt, file=info)
+    if logged is None:
+        print(f"池組成：log 沒有「digest[{args.category}] 池組成」行，無從逐類比對", file=info)
+    else:
+        body = rebuilt.split("：", 1)[1]
+        print(f"池組成：重建 {body}／log {logged} → {'相同' if body == logged else '不同'}", file=info)
+    print(check_line("池篇數", len(rows), n_pool), file=info)
+    print(check_line("選進篇數", n_flagged, n_selected), file=info)
+    print(f"報告引用 {len(published)} 篇，池內對得上 {n_flagged} 篇", file=info)
+    if not n_flagged:
+        sys.exit(f"已發布報告引用的 {len(published)} 篇沒有一篇在重建的池裡——{args.week} 與 run {args.run_id} "
+                 "很可能對錯了，不把整個池標成沒選進")
+    for record in records:
+        print(json.dumps(record, ensure_ascii=False))
 
 
 if __name__ == "__main__":
