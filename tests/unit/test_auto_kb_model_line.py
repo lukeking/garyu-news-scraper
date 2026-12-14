@@ -40,6 +40,13 @@ class _Query:
     def eq(self, _col, _val):
         return self
 
+    def order(self, _col):
+        return self
+
+    def range(self, start, end):
+        self.data = self.data[start:end + 1]
+        return self
+
     def execute(self):
         return SimpleNamespace(data=self.data)
 
