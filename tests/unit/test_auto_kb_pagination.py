@@ -87,21 +87,22 @@ def _ffxiv(aid, summary):
 
 
 @pytest.mark.parametrize("cap", [1000, 300])
-def test_term_on_knowledge_base_row_1001_counts_as_known(run_main, cap):
+def test_every_one_of_1001_knowledge_base_terms_counts_as_known(run_main, cap):
     kb = [{"jp_term": f"語{i:04d}", "tw_term": f"詞{i:04d}"} for i in range(1001)]
-    server = _Server(cap, kb=kb, articles=[_ffxiv(1, "[[語1000]] 的故事")])
+    marked = " ".join(f"[[語{i:04d}]]" for i in range(1001))
+    server = _Server(cap, kb=kb, articles=[_ffxiv(1, marked)])
     calls = run_main(server)
-    assert calls == [], "第 1001 列的術語被當成未知，又送了一次 Gemini"
-    assert server.updates == [(1, {"analysis": {"summary": "詞1000 的故事"}})]
+    assert calls == [], f"術語庫有列沒讀到，被當成未知又送了一次 Gemini：{calls[0][:3] if calls else ''}"
+    assert server.updates == [(1, {"analysis": {"summary": " ".join(f"詞{i:04d}" for i in range(1001))}})]
 
 
 @pytest.mark.parametrize("cap", [1000, 300])
-def test_marker_in_ffxiv_article_1001_is_found_and_patched(run_main, cap):
-    articles = [_ffxiv(i, "沒有標記") for i in range(1, 1001)] + [_ffxiv(1001, "[[ララ]] 的故事")]
+def test_marker_in_each_of_1001_ffxiv_articles_is_found_and_patched(run_main, cap):
+    articles = [_ffxiv(i, f"[[ララ]] 的故事 {i}") for i in range(1, 1002)]
     articles.append({"id": 1002, "content_type": "traffic", "analysis": {"summary": "[[ララ]]"}})
     server = _Server(cap, kb=[{"jp_term": "ララ", "tw_term": "拉拉"}], articles=articles)
     run_main(server)
-    assert server.updates == [(1001, {"analysis": {"summary": "拉拉 的故事"}})]
+    assert sorted(server.updates) == [(i, {"analysis": {"summary": f"拉拉 的故事 {i}"}}) for i in range(1, 1002)]
 
 
 @pytest.mark.parametrize("cap", [1000, 300])
