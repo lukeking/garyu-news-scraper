@@ -74,8 +74,16 @@ def _ok(entries=REPLY):
 class _Query:
     def __init__(self, db, table, op, payload=None):
         self.db, self.table, self.op, self.payload = db, table, op, payload
+        self.window = slice(None)
 
     def eq(self, _col, _val):
+        return self
+
+    def order(self, _col):
+        return self
+
+    def range(self, start, end):
+        self.window = slice(start, end + 1)
         return self
 
     def execute(self):
@@ -83,9 +91,9 @@ class _Query:
         if (self.table, self.op) == ("knowledge_base", "select"):
             if self.db.kb is None:
                 raise RuntimeError("讀不到術語庫")
-            return SimpleNamespace(data=copy.deepcopy(self.db.kb))
+            return SimpleNamespace(data=copy.deepcopy(self.db.kb[self.window]))
         if (self.table, self.op) == ("articles", "select"):
-            return SimpleNamespace(data=copy.deepcopy(self.db.articles))
+            return SimpleNamespace(data=copy.deepcopy(self.db.articles[self.window]))
         return SimpleNamespace(data=[])
 
 
@@ -105,6 +113,10 @@ class _DB:
 
 def _ops(db, op):
     return [(table, payload) for table, o, payload in db.calls if o == op]
+
+
+def _touched(db):
+    return {(table, o) for table, o, _ in db.calls}
 
 
 def _end(gen):
@@ -183,7 +195,7 @@ def test_dry_full_sends_this_runs_markers_and_writes_nothing(h):
     assert _ops(h.db, "insert") == [], "不發布時不寫 knowledge_base"
     assert _ops(h.db, "update") == [], "不發布時不改 articles"
     assert h.gemini_calls == [UNKNOWN], "未知術語取自這次的分析輸出，不取資料庫裡待處理的 articles"
-    assert h.db.calls == [("knowledge_base", "select", None)], "術語庫照常讀，其他什麼都不碰"
+    assert _touched(h.db) == {("knowledge_base", "select")}, "術語庫照常讀，其他什麼都不碰"
     assert (len(h.posts), h.exit) == (1, "returned")
     assert msgs[0] == START["dry-full"]
     assert f"{INPUT_HEAD}{h.input} 的 4 篇，其中 3 篇帶標記" in msgs
@@ -270,7 +282,7 @@ def test_unset_output_dir_says_so_and_does_not_fall_back_to_the_database(h, monk
     monkeypatch.delenv("ANALYSIS_OUTPUT_DIR")
     msgs = h.run("dry-full")
     assert f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（未設 ANALYSIS_OUTPUT_DIR）" in msgs
-    assert h.db.calls == [("knowledge_base", "select", None)]
+    assert _touched(h.db) == {("knowledge_base", "select")}
     assert h.gemini_calls == []
     assert NO_UNKNOWN_DRY in msgs and WOULD_WRITE.format(0) in msgs
     assert "術語收錄會寫入的條目：未設 ANALYSIS_OUTPUT_DIR，不寫檔" in msgs
@@ -282,7 +294,7 @@ def test_missing_input_file_says_so_and_still_leaves_an_empty_artifact(h):
     h.input.unlink()
     msgs = h.run("dry-full")
     assert f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（找不到 {h.input}）" in msgs
-    assert h.db.calls == [("knowledge_base", "select", None)]
+    assert _touched(h.db) == {("knowledge_base", "select")}
     assert h.gemini_calls == []
     assert _read(h.entries_file)["entry_count"] == 0
     assert msgs[-1] == _end(0)
@@ -292,7 +304,7 @@ def test_unreadable_input_file_warns_and_sends_nothing(h):
     h.input.write_text("{", encoding="utf-8")
     msgs = h.run("dry-full")
     assert [m for m in msgs if m.startswith(f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（讀不了 {h.input}：")]
-    assert h.db.calls == [("knowledge_base", "select", None)]
+    assert _touched(h.db) == {("knowledge_base", "select")}
     assert h.gemini_calls == []
     assert msgs[-1] == _end(0)
 
@@ -303,7 +315,7 @@ def test_input_file_of_the_wrong_shape_warns_and_sends_nothing(h, text):
     msgs = h.run("dry-full")
     assert f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（讀不了 {h.input}：articles 不是物件的清單）" in msgs
     assert (h.exit, h.gemini_calls) == ("returned", [])
-    assert h.db.calls == [("knowledge_base", "select", None)]
+    assert _touched(h.db) == {("knowledge_base", "select")}
     assert msgs[-1] == _end(0)
 
 

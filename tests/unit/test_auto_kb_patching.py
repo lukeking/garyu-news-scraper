@@ -36,9 +36,17 @@ class _Query:
     def __init__(self, table, op, payload=None):
         self.table, self.op, self.payload = table, op, payload
         self.filters = {}
+        self.window = slice(None)
 
     def eq(self, col, val):
         self.filters[col] = val
+        return self
+
+    def order(self, _col):
+        return self
+
+    def range(self, start, end):
+        self.window = slice(start, end + 1)
         return self
 
     def execute(self):
@@ -61,7 +69,7 @@ class _Table:
     def _run(self, q):
         if self.name == "knowledge_base":
             if q.op == "select":
-                return [dict(r) for r in self.db.kb]
+                return [dict(r) for r in self.db.kb[q.window]]
             if q.op == "insert":
                 rows = q.payload if isinstance(q.payload, list) else [q.payload]
                 for r in rows:
@@ -72,7 +80,7 @@ class _Table:
                 return rows
         if self.name == "articles":
             if q.op == "select":
-                return [dict(a) for a in self.db.articles]
+                return [dict(a) for a in self.db.articles[q.window]]
             if q.op == "update":
                 aid = q.filters.get("id")
                 for a in self.db.articles:

@@ -195,6 +195,19 @@ def _gemini_model() -> str:
     return _gemini_model_and_source()[0]
 
 
+_PAGE_ROWS = 1000
+
+
+def _select_all(build, order_col: str) -> list[dict]:
+    """逐頁讀到空頁為止：PostgREST 單次回傳有上限（預設 1000 列），超過的列不報錯就讀不到（GNS-20261201-31s）。"""
+    rows: list[dict] = []
+    while True:
+        page = build().order(order_col).range(len(rows), len(rows) + _PAGE_ROWS - 1).execute().data or []
+        if not page:
+            return rows
+        rows.extend(page)
+
+
 def main() -> None:
     # 模式先驗：不認得的值在讀任何東西之前就丟錯
     mode = run_mode.current()
@@ -240,8 +253,7 @@ def _run(mode: str) -> None:
     # tw_term is needed so [[Chinese term]] markers written by the pipeline
     # aren't mistakenly sent to Gemini as unknown Japanese terms.
     try:
-        kb_result = supabase.table("knowledge_base").select("jp_term, tw_term").execute()
-        kb_rows: list[dict] = kb_result.data or []  # type: ignore[assignment]
+        kb_rows = _select_all(lambda: supabase.table("knowledge_base").select("jp_term, tw_term"), "jp_term")
         existing_jp: set[str] = {str(r["jp_term"]) for r in kb_rows}
         # tw_term→tw_term map lets Step 5 strip brackets from [[TW term]] that are
         # already translated; value equals key because no further mapping is needed.
@@ -266,13 +278,9 @@ def _run(mode: str) -> None:
         article_rows = _analysis_output_rows()
     else:
         try:
-            articles_result = (
-                supabase.table("articles")
-                .select("id, analysis")
-                .eq("content_type", "ffxiv")
-                .execute()
+            all_ffxiv = _select_all(
+                lambda: supabase.table("articles").select("id, analysis").eq("content_type", "ffxiv"), "id"
             )
-            all_ffxiv: list[dict] = articles_result.data or []  # type: ignore[assignment]
             article_rows = [r for r in all_ffxiv if "[[" in json.dumps(r.get("analysis") or {}, ensure_ascii=False)]
         except Exception as exc:
             logger.error("無法查詢 articles 表格：%s", exc)
