@@ -56,7 +56,7 @@ START_COUNTS = re.compile(r"（選材 (\d+) 篇／池 (\d+) 篇）")
 
 
 def digest_window(run_id: str, repo: str, category: str) -> tuple:
-    """Return (deduplicated links marked in `category`'s digest window, 起點錨的選材數, 池數)；錨沒有數字時後兩個是 None。"""
+    """Return (links, 起點錨的選材數, 池數, 起點錨之前最後一行池組成的主體)；讀不到的項目是 None。"""
     log = subprocess.run(
         ["gh", "run", "view", run_id, "--log", "--repo", repo],
         capture_output=True, text=True,
@@ -78,7 +78,10 @@ def digest_window(run_id: str, repo: str, category: str) -> tuple:
         sys.exit(f"run {run_id} 的 {category} 彙整窗裡沒有任何 PATCH——池沒有被標記，沒有池可重播")
     counts = START_COUNTS.search(log[start:end].split("\n", 1)[0])
     n_selected, n_pool = (int(counts.group(1)), int(counts.group(2))) if counts else (None, None)
-    return sorted({l.strip('"') for l in links}), n_selected, n_pool
+    marker = f"digest[{category}] 池組成："
+    head = log.rfind(marker, 0, start)
+    logged = log[head + len(marker):].split("\n", 1)[0].strip() if head >= 0 else None
+    return sorted({l.strip('"') for l in links}), n_selected, n_pool, logged
 
 
 def links_from_log(run_id: str, repo: str, category: str) -> list:
@@ -206,7 +209,7 @@ def main():
     print(f"套用設定：quality_floor={cfg.get('quality_floor')} "
           f"max_articles={cfg.get('max_articles')} include_categories={siblings}", file=info)
 
-    links, n_selected, n_pool = digest_window(args.run_id, args.repo, args.category)
+    links, n_selected, n_pool, logged = digest_window(args.run_id, args.repo, args.category)
     print(f"從 log 還原 {len(links)} 條被標記的連結", file=info)
     rows = rows_for(links, [args.category] + siblings)
     print(f"DB 取回 {len(rows)} 篇（已濾掉非本池類別）", file=info)
@@ -221,10 +224,19 @@ def main():
     published = published_links(args.week, args.category)
     records = pool_records(rows, args.week, args.run_id, set(published))
     n_flagged = sum(r["selected"] for r in records)
-    print(composition_line(rows, args.category, siblings), file=info)
+    rebuilt = composition_line(rows, args.category, siblings)
+    print(rebuilt, file=info)
+    if logged is None:
+        print(f"池組成：log 沒有「digest[{args.category}] 池組成」行，無從逐類比對", file=info)
+    else:
+        body = rebuilt.split("：", 1)[1]
+        print(f"池組成：重建 {body}／log {logged} → {'相同' if body == logged else '不同'}", file=info)
     print(check_line("池篇數", len(rows), n_pool), file=info)
     print(check_line("選進篇數", n_flagged, n_selected), file=info)
     print(f"報告引用 {len(published)} 篇，池內對得上 {n_flagged} 篇", file=info)
+    if not n_flagged:
+        sys.exit(f"已發布報告引用的 {len(published)} 篇沒有一篇在重建的池裡——{args.week} 與 run {args.run_id} "
+                 "很可能對錯了，不把整個池標成沒選進")
     for record in records:
         print(json.dumps(record, ensure_ascii=False))
 

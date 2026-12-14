@@ -27,6 +27,8 @@ MOTO = "https://moto.test/9"
 KEYS = {"week", "run", "title", "link", "source", "major_category",
         "initial_quality_score", "summary_len", "title_only", "selected"}
 _START_FMT = "正在彙整：%s（選材 %d 篇／池 %d 篇）"
+_COMPOSITION_FMT = "digest[%s] 池組成：%s = %d"
+REBUILT = f"{CATEGORY} 2 ＋ {SIBLING} 3"
 
 
 def _row(n, category, title, summary, score):
@@ -94,10 +96,11 @@ def _patch_line(*links):
     return f'time=x PATCH https://x.supabase.co/rest/v1/articles?link=in.%28{inner}%29 "HTTP/2 204"'
 
 
-def _log(n=2, m=5, start=None):
-    """digest 的起點錨（帶選材 n、池 m）、標池的 PATCH、終點錨。"""
+def _log(n=2, m=5, start=None, composition=None):
+    """選材前的池組成行（給了才有）、digest 的起點錨（帶選材 n、池 m）、標池的 PATCH、終點錨。"""
     links = [a["link"] for a in ARTICLES]
-    return "\n".join([
+    head = [f"x INFO {_COMPOSITION_FMT % (CATEGORY, composition, 5)}"] if composition else []
+    return "\n".join(head + [
         "x INFO " + (start or _START_FMT % (TOPIC, n, m)),
         _patch_line(*links[:3]), _patch_line(*links[3:]),
         f"x INFO digest[{CATEGORY}] consumed={m}",
@@ -259,8 +262,8 @@ def test_digest_window_reads_counts_from_the_producers_real_log_format(monkeypat
     fmt = re.search(r'"(正在彙整：%s（[^"]*）)"', src).group(1)
     assert fmt == _START_FMT
     _fake_gh(monkeypatch, _log(start=fmt % (TOPIC, 25, 36)))
-    links, n_selected, n_pool = rp.digest_window(RUN, "o/r", CATEGORY)
-    assert (n_selected, n_pool, len(links)) == (25, 36, 6)
+    links, n_selected, n_pool, logged = rp.digest_window(RUN, "o/r", CATEGORY)
+    assert (n_selected, n_pool, len(links), logged) == (25, 36, 6, None)
 
 
 def test_counts_come_from_this_categorys_anchor_not_an_earlier_one(monkeypatch):
@@ -270,7 +273,7 @@ def test_counts_come_from_this_categorys_anchor_not_an_earlier_one(monkeypatch):
         _patch_line("https://moto.test/1"), "x INFO digest[機車事故] consumed=9",
     ])
     _fake_gh(monkeypatch, moto + "\n" + _log())
-    links, n_selected, n_pool = rp.digest_window(RUN, "o/r", CATEGORY)
+    links, n_selected, n_pool, _ = rp.digest_window(RUN, "o/r", CATEGORY)
     assert (n_selected, n_pool, len(links)) == (2, 5, 6)
 
 
@@ -305,3 +308,39 @@ def test_default_mode_output_and_queries_are_unchanged(monkeypatch, capsys):
     ]
     assert "現行(不匯流): pool=2" in out and "匯流: pool=5" in out and err == ""
     assert set(db.touched) == {"articles"}
+
+
+def test_zero_overlap_with_the_published_links_exits_without_json(monkeypatch, capsys):
+    """報告引用的連結沒有一篇在池裡：週與 run 對錯了，不能把整池標成沒選進還 exit 0（51cd3f8-1）。"""
+    row = {**REAL, "source_article_links": [GONE]}
+    with pytest.raises(SystemExit) as e:
+        _run(monkeypatch, capsys, ["--list", "--week", WEEK], db=_FakeDB(reports=[row]))
+    assert isinstance(e.value.code, str) and WEEK in e.value.code and RUN in e.value.code
+    assert capsys.readouterr().out == ""
+
+
+def test_composition_format_is_the_producers(monkeypatch):
+    """池組成行的格式取自產出端原文；產出端改了字，這裡先紅。"""
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "src", "topic_scoring.py"),
+               encoding="utf-8").read()
+    assert f'"{_COMPOSITION_FMT}"' in src
+
+
+@pytest.mark.parametrize("logged, word", [(REBUILT, "相同"), (f"{CATEGORY} 3 ＋ {SIBLING} 2", "不同")])
+def test_logged_pool_composition_is_compared_per_category(monkeypatch, capsys, logged, word):
+    """池總數相同、各類別篇數不同也要分得出來（51cd3f8-2）；不一致只報告，stdout 照樣完整。"""
+    other = "x INFO " + _COMPOSITION_FMT % ("機車事故", "機車事故 9", 9)
+    records, _, err = _list(monkeypatch, capsys, log=other + "\n" + _log(composition=logged))
+    assert f"池組成：重建 {REBUILT} = 5／log {logged} = 5 → {word}" in err.splitlines()
+    assert len(records) == 5
+
+
+def test_missing_logged_composition_is_said_not_skipped(monkeypatch, capsys):
+    records, _, err = _list(monkeypatch, capsys)
+    assert f"池組成：log 沒有「digest[{CATEGORY}] 池組成」行，無從逐類比對" in err.splitlines()
+    assert len(records) == 5
+
+
+def test_composition_line_at_the_very_start_of_the_log_still_counts(monkeypatch, capsys):
+    records, _, err = _list(monkeypatch, capsys, log=_COMPOSITION_FMT % (CATEGORY, REBUILT, 5) + "\n" + _log())
+    assert f"池組成：重建 {REBUILT} = 5／log {REBUILT} = 5 → 相同" in err.splitlines()
