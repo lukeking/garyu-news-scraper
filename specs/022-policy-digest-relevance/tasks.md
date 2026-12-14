@@ -40,7 +40,7 @@
 **Goal**: 7 週（11-02～12-14）的政策池逐篇判讀，得到每週「選進的幾篇離題」與「池裡幾篇離題」的基準。
 **Independent Test**: 不動正式管線；`baseline.jsonl` 與 `evaluation.md`「SC-001」讀得到 7 週、每篇一列，離題的都有複核。
 
-- [-] T001 [US1] [FR-001] `scripts/replay_digest_pool.py` 加一個輸出模式，逐篇列出池裡的文章（週、run、標題、連結、摘要長度、是否只有標題、當時有沒有被選進）；先寫 `tests/unit/test_replay_digest_pool_list.py`（log 片段＋假的資料庫回應）：池組成對得回 log 的「池組成」行、選進的那幾篇有標記、只有標題照 `_is_title_only_article` 判
+- [X] T001 [US1] [FR-001] `scripts/replay_digest_pool.py` 加一個輸出模式，逐篇列出池裡的文章（週、run、標題、連結、摘要長度、是否只有標題、當時有沒有被選進）；先寫 `tests/unit/test_replay_digest_pool_list.py`（log 片段＋假的資料庫回應）：池組成對得回 log 的「池組成」行、選進的那幾篇有標記、只有標題照 `_is_title_only_article` 判
 - [ ] T002 [US1] [FR-001] 驗證型：對 11-02、11-09、11-16（`weekly.yml`）與 11-23、11-30、12-07、12-14（`weekly-traffic.yml`，12-14 是 run `49275324052`）各跑一次 T001 的模式（唯讀），逐週對 log 的「池組成」行；run id、池大小與比對結果寫進 `specs/022-policy-digest-relevance/evaluation.md`「SC-001」。重建不了的週寫明原因，不拼湊
 - [ ] T003 [US1] [FR-002, FR-003, FR-005] 驗證型：寫 `specs/022-policy-digest-relevance/baseline.jsonl`（欄位照 `data-model.md`）。選進的、在 `relevance-rulings.jsonl` 裡的照裁定（`judged_by: 裁定`）；11-02～12-07 選進的其餘篇沿用 12-13 審閱的判讀（`judged_by: 審閱`，從本機 `~/.agents/evidence/garyu-news-scraper/policy-review-20261213/` 讀，只寫公開欄位）；池裡沒被選進的與 12-14 整池由 agent 照 FR-003 逐篇判（`judged_by: agent`），只有標題的照標題判（FR-005）
 - [ ] T004 [US1] [FR-002, SC-001] 驗證型、`[user]`：維護者複核 T003 每一篇 `judged_by: agent` 且判為離題的；結果寫進 `baseline.jsonl` 那一列的 `reviewed`，改判另記原判、新判與理由
