@@ -43,8 +43,8 @@
 - [X] T001 [US1] [FR-001] `scripts/replay_digest_pool.py` 加一個輸出模式，逐篇列出池裡的文章（週、run、標題、連結、摘要長度、是否只有標題、當時有沒有被選進）；先寫 `tests/unit/test_replay_digest_pool_list.py`（log 片段＋假的資料庫回應）：池組成對得回 log 的「池組成」行、選進的那幾篇有標記、只有標題照 `_is_title_only_article` 判
 - [X] T002 [US1] [FR-001] 驗證型（2026-12-14，7 週都重建得出來、三條自檢都相同，`evaluation.md`「SC-001」）：對 11-02、11-09、11-16（`weekly.yml`）與 11-23、11-30、12-07、12-14（`weekly-traffic.yml`，12-14 是 run `49275324052`）各跑一次 T001 的模式（唯讀），逐週對 log 的「池組成」行；run id、池大小與比對結果寫進 `specs/022-policy-digest-relevance/evaluation.md`「SC-001」。重建不了的週寫明原因，不拼湊
 - [X] T003 [US1] [FR-002, FR-003, FR-005] 驗證型（2026-12-14，315 列，要複核的離題 46 篇，做法在 `evaluation.md`「新判的那一半」）：寫 `specs/022-policy-digest-relevance/baseline.jsonl`（欄位照 `data-model.md`）。選進的、在 `relevance-rulings.jsonl` 裡的照裁定（`judged_by: 裁定`）；11-02～12-07 選進的其餘篇沿用 12-13 審閱的判讀（`judged_by: 審閱`，從本機 `~/.agents/evidence/garyu-news-scraper/policy-review-20261213/` 讀，只寫公開欄位）；池裡沒被選進的與 12-14 整池由 agent 照 FR-003 逐篇判（`judged_by: agent`），只有標題的照標題判（FR-005）
-- [ ] T004 [US1] [FR-002, SC-001] 驗證型、`[user]`：維護者複核 T003 每一篇 `judged_by: agent` 且判為離題的；結果寫進 `baseline.jsonl` 那一列的 `reviewed`，改判另記原判、新判與理由
-- [ ] T005 [US1] [FR-011, SC-001] 驗證型：逐週彙總（選進的離題篇數、池裡離題篇數、只有標題的篇數）寫進 `evaluation.md`「SC-001」，Gate 是至少 4 週有完整紀錄；`baseline.jsonl` 在 T016 之前 commit
+- [X] T004 [US1] [FR-002, SC-001] 驗證型、`[user]`（2026-12-14，46 篇全同意；c7 改判離題，`baseline-revisions.jsonl`）：維護者複核 T003 每一篇 `judged_by: agent` 且判為離題的；結果寫進 `baseline.jsonl` 那一列的 `reviewed`，改判另記原判、新判與理由
+- [X] T005 [US1] [FR-011, SC-001] 驗證型（2026-12-14，7 週完整，選進的離題 30/175，`evaluation.md`「逐週彙總」）：逐週彙總（選進的離題篇數、池裡離題篇數、只有標題的篇數）寫進 `evaluation.md`「SC-001」，Gate 是至少 4 週有完整紀錄；`baseline.jsonl` 在 T016 之前 commit
 
 **Checkpoint**: 基準完成，片 1 的 PR 可以轉 ready。
 
@@ -69,7 +69,7 @@
 
 ### 片 3：重播量測與上線（`022-replay`）
 
-- [ ] T015 [US2] [FR-005, FR-012] `scripts/measure_digest_relevance.py` 的重播模式：讀 T002 那 7 週的池（T001 的模式），跑 T011 的選材與 T007 的判斷（真入口），對 `baseline.jsonl` 算每週選進的離題篇數與誤殺（被排除、基準是切題），只依標題判的分開列；每一週每一次都記判斷有沒有執行與模型行，退回現行選材的那一次不算數（不然誤殺會是 0、SC-003 空過）。先在 `tests/unit/test_measure_digest_relevance.py` 加案例（假的判斷回應）：離題數、誤殺數與只依標題的分列對、判斷退回的那一次標成沒有執行
+- [ ] T015 [US2] [FR-005, FR-012] `scripts/measure_digest_relevance.py` 的重播模式：讀 T002 那 7 週的池（T001 的模式），跑 T011 的選材與 T007 的判斷（真入口），對 `baseline.jsonl`（套用 `baseline-revisions.jsonl`）算每週選進的離題篇數與誤殺（被排除、基準是切題），只依標題判的分開列；每一週每一次都記判斷有沒有執行與模型行，退回現行選材的那一次不算數（不然誤殺會是 0、SC-003 空過）。先在 `tests/unit/test_measure_digest_relevance.py` 加案例（假的判斷回應）：離題數、誤殺數與只依標題的分列對、判斷退回的那一次標成沒有執行
 - [ ] T016 [US2] [FR-005, FR-012, SC-002, SC-003] 驗證型、`[user]` 開跑前核可範圍與估計（約 14 次呼叫）：模型同 T009（開跑前讀回）。跑 T015 的重播模式，每週 2 次，判斷沒有執行的那一次重跑；逐次列出，寫進 `evaluation.md`「SC-002」「SC-003」
 - [ ] T017 [US2] [FR-002, SC-003] 驗證型、`[user]`：維護者複核 T016 每一篇被排除的；複核後的判定照 FR-011 另記在 `evaluation.md`「SC-003」，SC 用複核後的計算
 - [ ] T018 [US2] [SC-002, SC-003] `[user]` 核可之後上線：正式的 `PIPELINE_CONFIG_YML` 把道安政策的 `relevance` 設成 true、`config/pipeline_config.example.yml` 同步、`gh variable get` 讀回比對；`backlog.py remove specs/BACKLOG.md GNS-007`、`backlog.py add` 開讀回那一列（`due:` 上線後第二次交通週報那週的週四）；上線那一週的 `routines/weekly-verify/FOCUS.md` 指向 FR-003 與 `relevance-rulings.jsonl`。SC-002 或 SC-003 的 Gate 沒過就不上線，帶數字回 plan

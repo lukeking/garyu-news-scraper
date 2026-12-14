@@ -40,7 +40,7 @@
 | `judged_by` | `裁定`（`relevance-rulings.jsonl` 那一列）、`審閱`（12-13 審閱的 agent 判讀）或 `agent`（片 1 新判） |
 | `reviewed` | 維護者複核過（離題的都要，FR-002） |
 
-改判另外記原判、新判與理由，不覆寫原列（FR-011）。
+改判另外記原判、新判與理由，不覆寫原列（FR-011）：寫在 `baseline-revisions.jsonl`，一行一篇（`week`、`title`、`link`、`from`、`to`、`reason`、`decided`）；讀基準的一律先套用它。
 
 ## 裁定集（`relevance-rulings.jsonl`，已有）
 
