@@ -112,6 +112,8 @@ scripts/
 ├── replay_digest_pool.py       # 片 1：輸出池的逐篇清單（標題、連結、摘要長度、是否只有標題）
 └── measure_digest_relevance.py # 片 3：裁定集與重播的量測（真的進入點、替換 Gemini 以外的邊界）
 config/pipeline_config.example.yml
+.github/workflows/weekly-traffic.yml   # env 加 GEMINI_MODEL_RELEVANCE
+.github/workflows/weekly-dry-run.yml   # 同上
 docs/external-services.md
 tests/unit/
 ├── test_digest_relevance_select.py
