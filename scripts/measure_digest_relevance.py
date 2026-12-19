@@ -46,7 +46,7 @@ articles 表唯讀讀出。裁定集照檔案順序分 2 批（前一半進位�
   沒有執行的批，它的列不算一致也不算不一致。
   跟裁定不一致的列，分標題、摘要：週次｜標題｜裁定 → 判定｜判斷原因，標出摘要超過
   400 字（判斷只看到前 400 字）與判斷只看得到標題的。
-  彙總：判了幾列、各依據的一致與不一致、切題判成離題與離題判成切題、沒有執行的批、
+  彙總：判了幾列、各依據的一致與不一致、切題判成離題與離題判成切題、沒有執行的批（含樣本那批）、
   摘要超過 400 字與只看得到標題的列數。
   三篇樣本的預期 → 判定、相符幾篇。不印摘要內文。
 
@@ -147,7 +147,7 @@ def marks(analyzer, article: dict) -> list:
 
 
 def print_rulings(analyzer, kept: list, judged: list, articles: dict, failed: int, batches: int) -> None:
-    """judged 是 (裁定列, 判定) 的清單，只含有執行的批。"""
+    """judged 是 (裁定列, 判定) 的清單，只含有執行的批；failed、batches 連樣本那批一起算。"""
     for basis in JUDGED_BASES:
         rows = [(r, j) for r, j in judged if r["basis"] == basis and j["verdict"] != r["ruling"]]
         print(f"=== 跟裁定不一致：{basis}（{len(rows)} 列）===")
@@ -156,7 +156,7 @@ def print_rulings(analyzer, kept: list, judged: list, articles: dict, failed: in
                             *marks(analyzer, articles[r["link"]])]))
     print("=== 裁定集彙總 ===")
     print(f"判了 {len(judged)}/{len(kept)} 列")
-    print(f"判斷沒有執行的批 {failed}/{batches}")
+    print(f"判斷沒有執行的批（含樣本那批）{failed}/{batches}")
     for basis in JUDGED_BASES:
         same = sum(r["basis"] == basis and j["verdict"] == r["ruling"] for r, j in judged)
         differ = sum(r["basis"] == basis and j["verdict"] != r["ruling"] for r, j in judged)
@@ -206,7 +206,7 @@ def run_rulings(analyzer) -> int:
     sample_result, sample_reason = judge(analyzer, len(batches) + 1, f"樣本 {len(SAMPLES)} 篇",
                                          [articles[link] for link, _, _ in SAMPLES])
 
-    print_rulings(analyzer, kept, judged, articles, failed, len(batches))
+    print_rulings(analyzer, kept, judged, articles, failed + (sample_result is None), len(batches) + 1)
     print_samples(analyzer, sample_result, sample_reason, articles)
     return 0
 

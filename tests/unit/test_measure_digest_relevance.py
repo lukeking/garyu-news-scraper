@@ -1,6 +1,7 @@
 """`measure_digest_relevance.py rulings`（spec 022 T008）：用真的判斷入口判裁定集與三篇樣本，印不一致的列與彙總。
 邊界只換資料庫、裁定檔與 requests.post（假回應照 prompt 裡的標題給判定），判斷、prompt、解析都跑真的。"""
 import json
+import logging
 import os
 import re
 import subprocess
@@ -267,7 +268,7 @@ def test_summary_counts(gem, monkeypatch, capsys):
     code, out, _ = _run(gem, monkeypatch, capsys)
     _, lines = _section(out, "=== 裁定集彙總")
     assert code == 0 and lines == [
-        "判了 14/14 列", "判斷沒有執行的批 0/2",
+        "判了 14/14 列", "判斷沒有執行的批（含樣本那批）0/3",
         "標題：一致 2、不一致 3", "摘要：一致 5、不一致 4",
         "切題判成離題 1 列", "離題判成切題 6 列",
         "摘要超過 400 字 2/14 列", "判斷只看得到標題 3/14 列",
@@ -298,6 +299,19 @@ def test_model_line_once_per_batch_and_each_batch_says_it_ran(gem, monkeypatch, 
         "第 1 批（裁定集 7 列）判斷有執行", "第 2 批（裁定集 7 列）判斷有執行", "第 3 批（樣本 3 篇）判斷有執行"]
 
 
+def test_only_the_analyzer_logger_reaches_stdout(gem, monkeypatch, capsys):
+    """資料庫 client 與 httpx 的 INFO 行帶資料庫網址與文章連結，不能跟著印進留下來的輸出。"""
+    def client():
+        logging.getLogger(storage.__name__).info("Supabase client 初始化成功：https://db.test")
+        logging.getLogger("httpx").info("HTTP Request: GET https://db.test/rest/v1/articles")
+        return gem.db
+
+    monkeypatch.setattr(storage, "_get_client", client)
+    code, out, _ = _run(gem, monkeypatch, capsys)
+    assert code == 0 and out.splitlines().count(MODEL_LINE) == 3
+    assert "https://db.test" not in out
+
+
 def test_the_log_handler_does_not_outlive_its_run(gem, monkeypatch, capsys):
     """main() 結束要拿掉自己接上的 handler：留著的話，同一個行程再跑一次，模型行就印兩遍。"""
     assert _run(gem, monkeypatch, capsys)[1].splitlines().count(MODEL_LINE) == 3
@@ -320,7 +334,7 @@ def test_a_failed_batch_is_not_counted_and_the_other_still_is(gem, monkeypatch, 
     for n in (9, 13, 14):
         assert _title(n) not in out
     assert _section(out, "=== 裁定集彙總")[1] == [
-        "判了 7/14 列", "判斷沒有執行的批 1/2",
+        "判了 7/14 列", "判斷沒有執行的批（含樣本那批）1/3",
         "標題：一致 1、不一致 2", "摘要：一致 2、不一致 2",
         "切題判成離題 1 列", "離題判成切題 3 列",
         "摘要超過 400 字 2/14 列", "判斷只看得到標題 3/14 列",
@@ -368,7 +382,7 @@ def test_a_failed_samples_batch_says_not_run(gem, monkeypatch, capsys):
     assert code == 0
     assert "第 3 批（樣本 3 篇）判斷沒有執行：呼叫失敗" in out.splitlines()
     assert _section(out, "=== 樣本")[1] == ["樣本判斷沒有執行：呼叫失敗"]
-    assert _section(out, "=== 裁定集彙總")[1][:2] == ["判了 14/14 列", "判斷沒有執行的批 0/2"]
+    assert _section(out, "=== 裁定集彙總")[1][:2] == ["判了 14/14 列", "判斷沒有執行的批（含樣本那批）1/3"]
 
 
 # ── 輸入不合：exit 2，一次都不呼叫 ───────────────────────────────────────────
@@ -418,6 +432,34 @@ def test_input_drift_exits_2_before_any_judge_call(gem, monkeypatch, capsys, dri
     assert code == 2 and gem.prompts == []
     assert words in err and where in err
     assert MODEL_LINE not in out
+
+
+def test_lines_that_are_not_json_objects_exit_2_before_any_judge_call(gem, monkeypatch, capsys):
+    rows = [json.dumps(_ruling(n, basis, ruling), ensure_ascii=False) for n, basis, ruling, _, _ in ROWS]
+    path = gem.tmp / "rulings.jsonl"
+    path.write_text("\n".join([rows[0], "not json at all", "[1]", *rows[1:]]) + "\n", encoding="utf-8")
+    monkeypatch.setattr(m, "RULINGS_FILE", str(path))
+    code = m.main(["rulings"])
+    out, err = capsys.readouterr()
+    assert code == 2 and gem.prompts == [] and MODEL_LINE not in out
+    assert "第 2 行不是 JSON 物件" in err and "第 3 行不是 JSON 物件" in err
+
+
+def test_blank_lines_in_the_rulings_file_are_skipped(gem, monkeypatch, capsys):
+    rows = [json.dumps(_ruling(n, basis, ruling), ensure_ascii=False) for n, basis, ruling, _, _ in ROWS]
+    path = gem.tmp / "rulings.jsonl"
+    path.write_text("\n".join([rows[0], "", "   ", *rows[1:]]) + "\n\n", encoding="utf-8")
+    monkeypatch.setattr(m, "RULINGS_FILE", str(path))
+    code = m.main(["rulings"])
+    out, _ = capsys.readouterr()
+    assert code == 0 and "判了 14/14 列" in out.splitlines()
+
+
+def test_a_single_kept_row_is_one_ruling_batch_then_the_samples(gem, monkeypatch, capsys):
+    code, out, _ = _run(gem, monkeypatch, capsys, rows=[r for r in ROWS if r[0] in (3, 91)])
+    assert code == 0 and [_titles(p) for p in gem.prompts] == [[_title(3)], [t for t, _, _ in SAMPLE_ROWS]]
+    assert [l for l in out.splitlines() if l.startswith("第 ")] == [
+        "第 1 批（裁定集 1 列）判斷有執行", "第 2 批（樣本 3 篇）判斷有執行"]
 
 
 def test_differing_rows_are_shown_without_their_summary_text(gem, monkeypatch, capsys):
