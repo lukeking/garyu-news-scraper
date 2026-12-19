@@ -236,6 +236,18 @@ def select_hot_topics_with_novelty(buckets: dict, bucket_scores: dict,
 # ── Category digest pool (feature 010) ─────────────────────────────────────────
 
 
+def digest_effective_pool(pool_all: list, digest_cfg: dict) -> list:
+    """有效池（spec 022）：pool_all 裡 quality ≥ quality_floor 者依 quality 降冪，回新的 list、不改輸入。
+    select_digest_pool 的選材與觸發計數、相關性判斷吃的都是這一份。"""
+    quality_floor = float(digest_cfg.get("quality_floor", 0.18))
+    effective = [
+        a for a in pool_all
+        if float(a.get("initial_quality_score") or 0) >= quality_floor
+    ]
+    effective.sort(key=lambda a: float(a.get("initial_quality_score") or 0), reverse=True)
+    return effective
+
+
 def select_digest_pool(articles: list, category: str, digest_cfg: dict,
                        excluded_links: set) -> tuple:
     """
@@ -252,7 +264,6 @@ def select_digest_pool(articles: list, category: str, digest_cfg: dict,
     不存在時逐篇相同。**不改動輸入物件**：匯流只影響成員判定，不寫回
     `major_category`，buffer list 的細分類因此保留。
     """
-    quality_floor = float(digest_cfg.get("quality_floor", 0.18))
     max_articles = int(digest_cfg.get("max_articles", 15))
     categories = {category} | set(digest_cfg.get("include_categories") or [])
 
@@ -261,12 +272,31 @@ def select_digest_pool(articles: list, category: str, digest_cfg: dict,
         if a.get("major_category") in categories
         and (a.get("link") or "") not in excluded_links
     ]
-    effective = [
-        a for a in pool_all
-        if float(a.get("initial_quality_score") or 0) >= quality_floor
-    ]
-    effective.sort(key=lambda a: float(a.get("initial_quality_score") or 0), reverse=True)
+    effective = digest_effective_pool(pool_all, digest_cfg)
     return effective[:max_articles], pool_all, len(effective)
+
+
+def select_on_topic(effective: list, verdicts: list, max_articles: int) -> tuple:
+    """依相關性判定選材（spec 022，純函數）：verdicts[i] 對應 effective[i]，回 (selected, excluded)。
+    selected＝切題的照 effective 順序取前 max_articles 篇，不拿離題的補滿；excluded＝每篇離題的 {"article", "reason", "title_only"}。
+    篇數、link 對不上或判定不是切題／離題就丟 ValueError，指出第一個出問題的 index 與 link，不靜默選材。"""
+    selected, excluded = [], []
+    for i in range(max(len(effective), len(verdicts))):
+        if i >= len(verdicts):
+            raise ValueError(f"相關性判定比有效池少：effective[{i}]（{effective[i].get('link')}）沒有判定")
+        if i >= len(effective):
+            raise ValueError(f"相關性判定比有效池多：verdicts[{i}]（{verdicts[i]['link']}）沒有對應的文章")
+        article, v = effective[i], verdicts[i]
+        link = article.get("link")
+        if v["link"] != link:
+            raise ValueError(f"相關性判定對不上有效池：effective[{i}] 是 {link}，verdicts[{i}] 是 {v['link']}")
+        if v["verdict"] == "切題":
+            selected.append(article)
+        elif v["verdict"] == "離題":
+            excluded.append({"article": article, "reason": v["reason"], "title_only": v["title_only"]})
+        else:
+            raise ValueError(f"判定值不是切題或離題：verdicts[{i}]（{link}）是 {v['verdict']!r}")
+    return selected[:max_articles], excluded
 
 
 def log_digest_pool_composition(logger, category: str, digest_cfg: dict,
