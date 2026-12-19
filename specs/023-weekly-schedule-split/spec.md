@@ -1,0 +1,125 @@
+# Feature Specification: 週報錯開與驗收拆分
+
+**Feature Branch**: `023-weekly-schedule-split`  
+**Created**: 2026-12-19  
+**Status**: Draft  
+**Input**: BACKLOG `GNS-20261204-cwk`：兩支週報（交通、FFXIV）排在不同天，週驗收跟著拆成交通、FFXIV 各自在自己那支週報之後跑；FOCUS 拆成固定與變動兩部分。
+
+## Clarifications
+
+### Session 2026-12-19
+
+- Q: `GNS-20261204-cwk` 原本定成等 `GNS-20261124-fcg` 的 spec 再做（已定 2026-12-17），這次要不要做？ → A: 這次做（已定 2026-12-19）。FFXIV 改成熱點分析之後耗時與驗收內容會變，到時排程可能再調。
+- Q: 兩支週報與驗收各排哪天？ → A: 交通週報維持週一 00:00Z、驗收週二 07:00Z；FFXIV 週報改週五 00:00Z、驗收週六 07:00Z（已定 2026-12-19）。驗收排在週報的隔天，是為了避開 GitHub 排程的延遲（實際起跑比 cron 晚 4.5～13 小時）。
+- Q: FOCUS 的固定部分與變動部分放哪裡？ → A: 兩部分都留在 repo、拆成兩類檔（已定 2026-12-19）：固定的是常設檢查的判斷，久久檢討一次；變動的是每週的基準數字，交通、FFXIV 各一份，由滾 FOCUS 的 session 維護。
+- Q: 規模 → A: 走 SDD（已定 2026-12-19）：至少兩個 checkpoint（FFXIV 週報改期與切換；驗收拆兩支），切換時點有資料風險。
+- Q: 切換那一週 FFXIV 週報怎麼排？ → A: 週一照舊排程跑、當週週五再照新排程跑，間隔 4 天（已定 2026-12-19）。間隔不拉長，漏收不靠「各來源撐得住 11 天」那個沒量過的假設；已分析的照現行的 link 去重不再分析；代價是那一週多一次 FFXIV 週報的用量。
+- Q: 兩支驗收的報告怎麼放才不互相覆寫？ → A: 交通、FFXIV 各一張 issue，Linear recurring 跟著拆成兩個（已定 2026-12-19）。每支驗收只找、只寫自己那張；沒跑的那一支從它的 issue 還停在 Todo 看得出來。
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - 兩份週報各自的驗收報告不互相覆寫 (Priority: P1)
+
+維護者每週讀兩份驗收報告：交通那份在週二、FFXIV 那份在週六。每一份只驗自己那支週報（交通那份另外驗前六天的 daily），報告寫好、看得到，不會被另一支驗收蓋掉。
+
+**Why this priority**: 驗收拆開是這一列的核心；現在一支 routine 把整份報告覆寫進同一張 issue 的說明，兩支都寫同一張就會互相蓋掉，等於沒有驗收。
+
+**Independent Test**: 在 FFXIV 週報改期之前就做得到：交通驗收改週二、FFXIV 驗收另開一支（還驗週一那一次 FFXIV 週報），兩份報告各自寫進去、讀回都完整。
+
+**Acceptance Scenarios**:
+
+1. **Given** 週一的交通週報與前六天的 daily 都跑完，**When** 週二 07:00Z 交通驗收跑，**Then** 報告只含交通週報與 daily 的檢查，寫進交通那份的位置，FFXIV 那份的內容不變。
+2. **Given** FFXIV 週報跑完，**When** 週六 07:00Z FFXIV 驗收跑，**Then** 報告只含 FFXIV 週報的檢查，寫進 FFXIV 那份的位置，交通那份的內容不變。
+3. **Given** 其中一支驗收沒跑或沒寫完，**When** 維護者在那一天晚上看，**Then** 那一份還停在未完成，看得出是哪一支沒跑。
+
+---
+
+### User Story 2 - FFXIV 週報改到週五，交通週報不動 (Priority: P1)
+
+交通週報照舊每週一跑；FFXIV 週報改成每週五跑，兩支不再排在同一天。
+
+**Why this priority**: 這一列要的是兩支週報排在不同天（已定 2026-12-04）；驗收跟著拆開才有意義。
+
+**Independent Test**: 改期之後的第一個週五，FFXIV 週報在週五（UTC）起跑並成功；之後的週一沒有 FFXIV 週報，交通週報照舊。
+
+**Acceptance Scenarios**:
+
+1. **Given** 改期已上線，**When** 週五到了，**Then** FFXIV 週報在那一天起跑，交通週報不在那一天跑。
+2. **Given** 改期已上線，**When** 週一到了，**Then** 只有交通週報跑。
+3. **Given** 改期前最後一次 FFXIV 週報在週一跑過，**When** 改期後第一次 FFXIV 週報在週五跑，**Then** 兩次之間發布的 FFXIV 文章都收得到、已分析過的不再分析。
+
+---
+
+### User Story 3 - FOCUS 拆成固定與變動，過期提醒跟著各自的驗收 (Priority: P2)
+
+常設檢查的判斷放在固定的檔，久久檢討一次；每週的基準數字放在變動的檔，交通、FFXIV 各一份。兩支驗收各讀固定的那份加上自己那份變動的；變動那份沒滾到本週時，在各自的驗收之前提醒維護者。
+
+**Why this priority**: 拆開之後每週只要滾跟那支週報有關的數字；但不拆也能先跑起來，所以排在驗收與改期之後。
+
+**Independent Test**: 讓交通那份變動的檔停在上一週，交通驗收前的檢查會提醒、寫出期限；FFXIV 那份已滾到本週時，FFXIV 驗收前的檢查不提醒。
+
+**Acceptance Scenarios**:
+
+1. **Given** 交通那份變動的檔停在上一週，**When** 交通驗收之前的檢查跑，**Then** 推播與日曆提醒都出現，寫出交通驗收的期限。
+2. **Given** FFXIV 那份變動的檔已滾到本週，**When** FFXIV 驗收之前的檢查跑，**Then** 不提醒，只留一行「已更新」。
+3. **Given** 固定的檔改了一條判斷，**When** 下一次兩支驗收跑，**Then** 兩支都照新的判斷做。
+
+---
+
+### Edge Cases
+
+- 切換那一週：FFXIV 週報週一、週五各跑一次（間隔 4 天，FR-003）。週五那一次收到的文章較少；週一那一次已分析的，週五不再分析。
+- 交通驗收從週四提前到週二：切換那一週已經在週四驗過的那一期，不能在週二再驗一次、也不能被覆寫；FOCUS 滾到 12-28 那一份的期限（原本 12-31 07:00Z 前 merge）跟著改。
+- GitHub 排程延遲到隔天（目前讀數最多約 13 小時）：週報在驗收時還沒跑完。照現行驗收的規則，寫出那一支還在跑／不存在，不寫成通過。
+- 某一週沒有交通週報可驗（週報沒觸發、run 失敗）：交通驗收照常寫報告，不去讀 FFXIV 的。
+- Linear recurring 產生的 issue 與驗收期待的不同（張數、日期）：驗收照現行「0 張就補建、2 張以上用編號最小的」的規則處理，並在報告第一行標出。
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: 交通週報 MUST 維持每週一 00:00Z 的排程。
+- **FR-002**: FFXIV 週報 MUST 改成每週五 00:00Z 的排程；改期之後週一不再有 FFXIV 週報。
+- **FR-003**: 切換 MUST 不讓 FFXIV 的收集出現缺口或重複分析：改期前最後一次與改期後第一次 FFXIV 週報之間發布的文章都要收得到，已分析過的不再分析。切換那一週週一照舊跑、週五照新排程再跑一次（間隔 4 天，已定 2026-12-19）。
+- **FR-004**: 交通驗收 MUST 每週二 07:00Z 跑，驗同一週週一的交通週報與它前六天（週二到週日）的 daily；FFXIV 驗收 MUST 每週六 07:00Z 跑，驗同一週週五的 FFXIV 週報。
+- **FR-005**: 兩支驗收的報告 MUST 各自完整保存，一支寫入不改另一支的內容：交通、FFXIV 各一張 issue，Linear recurring 跟著拆成兩個，每支驗收只找、只寫自己那張（已定 2026-12-19）。
+- **FR-006**: 每支驗收沒跑或沒寫完時 MUST 看得出是哪一支：各自有一個維護者會去看的完成標記與偵測時間點（交通週二晚上、FFXIV 週六晚上）。
+- **FR-007**: 驗收的常設檢查 MUST 只做跟自己那支週報有關的項目；現在常設檢查與 FOCUS 各節寫了讀哪一支，跟著歸到交通或 FFXIV 那一支。
+- **FR-008**: FOCUS MUST 拆成固定（常設檢查的判斷）與變動（每週基準數字）兩類檔，變動的交通、FFXIV 各一份，都留在 repo；每支驗收只讀固定的那份與自己那份變動的。
+- **FR-009**: FOCUS 過期的提醒 MUST 在各自的驗收之前觸發，只檢查自己那份變動的檔，提醒寫出那一支驗收的期限。
+- **FR-010**: 改任何排程（週報、驗收、過期提醒、Linear recurring）之前 MUST 寫出新排程第一次觸發的時間與那一刻程式認定的本期；本期已經被舊排程處理過的，切換排在舊排程那一次之後、下一次之前，或讓程式遇到已處理的期別時不覆寫。
+- **FR-011**: 驗收 routine、過期提醒 routine 的排程與 Linear recurring 的週期與說明 MUST 跟 repo 裡的檔同一次改、改完讀回；README 的「routine 設定（重建用）」列出每一支的 ID、cron 與觸發用的 prompt。
+- **FR-012**: 切換那一週，滾 FOCUS 的期限 MUST 照新的驗收時間重新寫明，並照 handoff 的期限程序處理提醒。
+
+### Key Entities
+
+- **週報 run**：交通、FFXIV 各一支 workflow 的一次執行；有排定的日期、實際起跑時間與結論。
+- **驗收 routine**：無人值守的 cloud routine，照 repo 的常設指示驗一支週報，報告寫進 Linear。
+- **驗收報告**：寫進 Linear project「News Scraper Weekly Verification」的一份報告；有它驗的那一週與完成標記。
+- **FOCUS 固定檔**：常設檢查的判斷，兩支驗收共用。
+- **FOCUS 變動檔**：每週的基準數字與適用週，交通、FFXIV 各一份。
+- **過期提醒**：驗收之前檢查變動檔的適用週，過期時推播並建日曆事件的 routine。
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: 切換後連續 2 週，交通週報的 run 都在週一（UTC）起跑、FFXIV 週報的 run 都在週五（UTC）起跑，兩支沒有同一天的。
+- **SC-002**: 切換後連續 2 週，每週兩份驗收報告都在排定那一天（交通週二、FFXIV 週六，UTC）寫進 Linear 並讀回完整；互相覆寫 0 次。
+- **SC-003**: 切換那一次 FFXIV 週報：上一次 FFXIV 週報之後發布、來源列得出來的文章，漏收 0 篇；同一篇分析兩次 0 篇。
+- **SC-004**: 切換那一週，已經驗收過的那一期再被驗一次或報告被覆寫 0 次。
+- **SC-005**: 切換後第一次各自的過期提醒：變動檔沒滾時提醒、已滾時不提醒，兩支各對 1 次（讀它們的執行紀錄）。
+
+## Assumptions
+
+- 交通週報實際起跑 04:34～11:25Z、跑 3～6 分鐘；FFXIV 06:30～13:06Z 起跑、跑 6～27 分鐘。Checked: `gh run list --workflow weekly-traffic.yml`、`weekly-ffxiv.yml`（2026-12-19 讀，11-23～12-14 各 4 次）。
+- 兩支週報的 cron 現在都是 `0 0 * * 1`。Checked: `.github/workflows/weekly-traffic.yml:5`、`weekly-ffxiv.yml:5`（`origin/main` `36b927a`）。
+- FFXIV 週報是逐篇流程：收集、逐篇分析、發布，沒有「週」的概念，也不寫 `hot_topic_reports`。Checked: `main.py` 呼叫 `src.main.main`；`src/pipeline/ffxiv.py:39-44` 是 `analyze_all` 與 `publish`。
+- 驗收 routine 執行時從 `main` 讀 `PROMPT.md` 與 `FOCUS.md`。Checked: `routines/weekly-verify/README.md:14`。
+- 驗收 routine 是 `trig_01CwfWU47Bh7w5r8NFKGQCED`、cron `0 7 * * 4`；過期提醒是 `trig_01FZbTNiS7Sh4db8FucgSPsd`、每週一 04:00Z。Unchecked: 只讀了 `README.md:29-30` 與 `FOCUS-CHECK.md:8` 的紀錄，沒讀 routine 本身；若不同，改期會改錯對象或漏改。
+- Linear recurring「週報驗收」每週產生一張 `dueDate` 是那個週一的 issue。Unchecked: 只讀了 `PROMPT.md:76-79` 的描述，沒讀 recurring 的設定；若不同，FR-005 的做法要跟著改。
+- 切換那一週週一、週五兩次 FFXIV 週報之間，已分析的文章靠現行的 link 去重不再分析。Unchecked: 沒讀 FFXIV 收集與分析的去重實作；若同一篇會再分析，SC-003 的「分析兩次 0 篇」不成立。
+- Linear recurring 能拆成兩個、各自產生一張 issue。Unchecked: 沒讀 recurring 的設定，也沒查 Linear MCP 能不能建或改 recurring；不能的話要在網頁上設，由維護者操作。
+- 驗收照現行的權限與輸出規則跑（repo 唯讀、對外只寫 Linear、讀不到 log 就寫無法驗證）。Checked: `routines/weekly-verify/PROMPT.md:7-18`。
+- `GNS-20261124-fcg` 之後 FFXIV 週報改成熱點分析，耗時與驗收內容會變，這次排的日期到時可能再調。Unchecked: fcg 還沒開 spec；若到時日期不合，再開一列改，不在本 spec。
+- daily 的排程不在範圍內。Checked: BACKLOG `GNS-20261204-cwk` 的完成條件只列兩支週報、驗收 routine、FOCUS 與 Linear recurring。
