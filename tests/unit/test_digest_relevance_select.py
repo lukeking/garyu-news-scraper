@@ -59,6 +59,14 @@ def test_effective_pool_reads_floor_from_cfg_with_default():
     assert _links(digest_effective_pool(pool_all, {})) == _u(2, 5, 1, 3)
 
 
+def test_effective_pool_missing_or_none_score_counts_as_zero():
+    """沒有分數或分數是 None 的文章當 0 分：預設門檻下排除，門檻 0 時留下、排最後，不丟例外。"""
+    no_key = {k: v for k, v in _art(3, 0).items() if k != "initial_quality_score"}
+    pool_all = [_art(1, 0.25), _art(2, None), no_key, _art(4, 0.40)]
+    assert _links(digest_effective_pool(pool_all, _CFG)) == _u(4, 1)
+    assert _links(digest_effective_pool(pool_all, {"quality_floor": 0})) == _u(4, 1, 2, 3)
+
+
 def test_select_digest_pool_selected_and_count_come_from_effective_pool():
     arts = [_art(i, q) for i, q in enumerate([0.21, 0.50, 0.05, 0.37, 0.18, 0.44], 1)]
     selected, pool_all, eff_count = select_digest_pool(arts, "道安政策", _CFG, set())
