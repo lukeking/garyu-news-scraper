@@ -36,7 +36,9 @@ FFXIV 週報從週一改到週五，驗收拆成交通（週二）與 FFXIV（�
 - **VI. Knowledge Base Integrity**：✅ 不動；術語收錄由 FFXIV 週報跑完觸發，跟著改期（spec Assumptions）。
 - **Operations & Deployment**：✅ 片 3 用不發布的 dry-run 驗設定接上（`quickstart.md` 片 3 第 6 步）。
 - **Layered Acceptance**：✅ 照驗收範圍分四片，下一節；只有片 4 等真的 run，排在最後、不擋前三片。片 3 移出 BACKLOG 那一列並開讀回那一列（附 `due:`）。
-  片 1 動到 `src/collector.py`，PR 內文要對憲章 I～III 寫出符合（Compliance review）。
+  片 1 動到 `src/collector.py`，PR 內文要對憲章 I～III 寫出符合（Compliance review）；片 3 改 `src/analyzer.py` 的一行註解，同樣要寫。
+- **Governance**：憲章 Layered Acceptance 的讀回條款寫死 `routines/weekly-verify/FOCUS.md`（`.specify/memory/constitution.md:286`），片 3 會刪掉那個檔。
+  提案在片 2 修訂成新舊配置都成立的寫法（「那一支週驗收讀的 FOCUS 變動檔」），PATCH（2.3.1 → 2.3.2），PR 內文附 Sync Impact Report，走 cold review。
 
 ## Verification Arms
 
@@ -67,8 +69,8 @@ FFXIV 週報從週一改到週五，驗收拆成交通（週二）與 FFXIV（�
 | 片 | 驗收範圍 | 內容 | 驗證 | 等真的 run？ | merge 的時點 |
 |---|---|---|---|---|---|
 | 1 論壇窗口 | 功能本身 | 窗口函式加排程那一天與起點下限、讀兩個 env、不合法就失敗、兩句 log；測試 | `pytest tests/unit` | 不等 | 隨時；沒設 env 時行為不變 |
-| 2 routine 的新檔 | 功能本身（規則文字） | `VERIFY.md`、`CHECKS.md`、`REMIND.md`、`FOCUS-traffic.md`、`FOCUS-ffxiv.md`；`.github/cold-review-paths`、`README.md`「切換中」 | 對 FR-004～FR-009、FR-013 與 `contracts/verify-routine.md` 審；cold review | 不等 | 隨時；舊的 routine 不讀新檔 |
-| 3 切換 | 排程與串接 | `weekly-ffxiv.yml` cron、三支 workflow 的窗口 env、頁尾字句、刪舊的三個檔、README 的 routine 設定、移出 `GNS-20261204-cwk` 並開讀回那一列；repo 外：四支 trigger、兩個 recurring、FOCUS 滾到切換週 | workflow 測試；trigger 讀回；不發布的 dry-run 看到窗口那一行 | 排程本身等（放在片 4） | 週一 M 的 FFXIV run 起跑之後、週五 M+4 00:00Z 之前（`quickstart.md` 片 3） |
+| 2 routine 的新檔 | 功能本身（規則文字） | `VERIFY.md`、`CHECKS.md`、`REMIND.md`、`FOCUS-traffic.md`、`FOCUS-ffxiv.md`；`.github/cold-review-paths`、`README.md`「切換中」；憲章讀回條款的 PATCH 修訂 | 對 FR-004～FR-009、FR-013 與 `contracts/verify-routine.md` 審；cold review | 不等 | 隨時；舊的 routine 不讀新檔 |
+| 3 切換 | 排程與串接 | `weekly-ffxiv.yml` cron、三支 workflow 的窗口 env、頁尾字句、刪舊的三個檔與指向它們的現行指涉、README 的 routine 設定、移出 `GNS-20261204-cwk` 並開讀回那一列；repo 外：四支 trigger、兩個 recurring、FOCUS 滾到切換週 | workflow 測試；trigger 讀回；不發布的 dry-run 看到窗口那一行 | 排程本身等（放在片 4） | 週一 M 的 FFXIV run 起跑之後、週五 M+4 00:00Z 之前（`quickstart.md` 片 3） |
 | 4 讀回 | 讀回 | SC-001～SC-005 | 讀切換週與下一週的真 run、Linear、trigger run | 等 | 週六 M+12 之後 |
 
 - 片 1 與片 2 互不依賴，可以並行。片 3 要等兩片都 merge；切換週 M 在那之後由維護者選（research R5）。
@@ -101,6 +103,10 @@ tests/unit/test_workflow_parity.py       # 片 3：三支 workflow 的窗口 env
 .github/workflows/weekly-traffic.yml     # 片 3：env（對齊）
 .github/workflows/weekly-dry-run.yml     # 片 3：env（對齊）
 .github/cold-review-paths                # 片 2、片 3
+.github/cold-review-repo.md              # 片 3：routine 目錄的說明
+.specify/memory/constitution.md          # 片 2：讀回條款不寫死 FOCUS.md（PATCH）
+src/analyzer.py                          # 片 3：一行註解改指 CHECKS.md
+tests/unit/test_embedding_retry.py       # 片 3：docstring 改指 CHECKS.md
 pages/ffxiv/index.html                   # 片 3：頁尾
 routines/weekly-verify/
 ├── VERIFY.md         # 片 2（新）
@@ -112,7 +118,7 @@ routines/weekly-verify/
 ├── PROMPT.md         # 片 3 刪
 ├── FOCUS.md          # 片 3 刪（切換前照舊每週滾）
 └── FOCUS-CHECK.md    # 片 3 刪
-specs/BACKLOG.md                         # 片 3：移出 GNS-20261204-cwk、開讀回那一列
+specs/BACKLOG.md                         # 片 3：移出 GNS-20261204-cwk、開讀回那一列、其他列指到舊檔的現行指涉改指新檔
 ```
 
 **Structure Decision**: 沿用既有的單一專案配置；routine 的檔都在 `routines/weekly-verify/`。
