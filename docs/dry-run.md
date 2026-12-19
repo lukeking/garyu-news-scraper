@@ -64,7 +64,7 @@ workflow 仍自己擋，不靠平台的行為，不讓空值變成一次正式�
 | 產物 | 哪一級 | 檔 |
 |---|---|---|
 | `ffxiv-pool` | 兩級 | `ffxiv_pool.json`：FFXIV 整個候選池與入選（跟正式週報的同名產物相同，只多了頂層的 `run_mode`） |
-| `traffic-pool` | 兩級 | `collected.json`：逐來源的收集數與過濾後數、正式執行會寫進 buffer 的那些列；`selection.json`：選出的熱點 bucket、每個彙整類別的池（篇數、來源分布、入選）；`counts_before.json`、`counts_after.json`：前後兩份計數 |
+| `traffic-pool` | 兩級 | `collected.json`：逐來源的收集數與過濾後數、正式執行會寫進 buffer 的那些列；`selection.json`：選出的熱點 bucket、每個彙整類別的池（篇數、來源分布、入選；開了相關性判斷的類別，入選是判斷之前的，排除之後實際生成的看 `traffic_reports.json`）；`counts_before.json`、`counts_after.json`：前後兩份計數 |
 | `analysis-output` | 第二級 | `ffxiv_articles.json`：FFXIV 逐篇分析全文；`traffic_reports.json`：每份三軸與彙整報告的全文與 `check_report()` 的命中；`auto_kb_entries.json`：術語收錄會寫入的條目 |
 
 一次只跑一類，所以每一次實際留下的是上表的一部分（2026-11-18 實測，run `44136150021`、`44136176586`、`44146148712`、`44146168333`）：

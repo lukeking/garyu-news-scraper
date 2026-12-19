@@ -324,7 +324,7 @@ def _select_by_relevance(cat: str, selected: list, pool_all: list, dcfg: dict) -
     if verdicts is not None:
         try:
             chosen, excluded = select_on_topic(effective, verdicts, int(dcfg.get("max_articles", 15)))
-        except (ValueError, KeyError) as e:
+        except Exception as e:  # 判定對不上有效池（ValueError、KeyError 等）一律退回現行選材
             verdicts, reason = None, f"{type(e).__name__}: {e}"
     if verdicts is None:
         logger.warning("digest[%s] 相關性判斷沒有執行：%s；照現行選材", cat, reason)
@@ -336,7 +336,7 @@ def _select_by_relevance(cat: str, selected: list, pool_all: list, dcfg: dict) -
         logger.info("digest[%s] 排除：%s｜%s｜%s%s", cat, a.get("title") or "", a.get("source") or "", x["reason"],
                     "（只依標題）" if x["title_only"] else "")
     if not chosen:
-        logger.warning("digest[%s] 排除之後沒有切題的文章，不生成（池不消耗）", cat)
+        logger.warning("digest[%s] 不生成：排除之後沒有切題的文章（池不消耗）", cat)
     return chosen
 
 

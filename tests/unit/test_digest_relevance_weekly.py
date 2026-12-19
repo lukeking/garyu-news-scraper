@@ -271,8 +271,9 @@ def test_no_on_topic_left_skips_the_digest_without_consuming_and_says_why(h):
         "digest[道安政策] 排除：機車安全帽新規上路｜地方新聞｜標題寫交通法規上路（只依標題）",
         "digest[道安政策] 排除：新北公車路線調整｜新北市交通局｜大眾運輸路線調整",
         "digest[道安政策] 排除：路邊停車費率調漲｜停車新聞｜公共停車收費",
-        "digest[道安政策] 排除之後沒有切題的文章，不生成（池不消耗）",
     ]
+    last = msgs.index("digest[道安政策] 排除：路邊停車費率調漲｜停車新聞｜公共停車收費")
+    assert msgs[last + 1] == "digest[道安政策] 不生成：排除之後沒有切題的文章（池不消耗）"
     assert _prompts(h, "digest") == []
     assert not [m for m in msgs if m.startswith("正在彙整") or "consumed=" in m]
     assert _writes(h.client) == BEFORE_DIGEST
@@ -305,6 +306,7 @@ def test_judge_failure_falls_back_to_the_current_selection_and_says_why(h, body,
     h.judge_body = (lambda prompt: body) if body is not None else missing_last
     msgs = h.run()
     assert len(_prompts(h, "judge")) == 1
+    assert h.events == [("post", "hot"), SLEEP, ("post", "judge"), SLEEP, ("post", "digest")], "判斷送出過就等一次"
     assert _judge_lines(msgs) == [f"digest[道安政策] 相關性判斷沒有執行：{reason}；照現行選材"]
     assert [_titles(p) for p in _prompts(h, "digest")] == [CURRENT_TITLES]
     assert _writes(h.client) == BEFORE_DIGEST + CURRENT_WRITES
@@ -334,7 +336,8 @@ def _swap_first_two(verdicts):
      "ValueError: 相關性判定對不上有效池：effective[0] 是 https://p/high，verdicts[0] 是 https://p/election"),
     (lambda v: v.pop(), "ValueError: 相關性判定比有效池少：effective[6]（https://p/parking）沒有判定"),
     (lambda v: v[0].pop("verdict"), "KeyError: 'verdict'"),
-], ids=["link-mismatch", "too-few", "missing-key"])
+    (lambda v: v.__setitem__(0, None), "TypeError: 'NoneType' object is not subscriptable"),
+], ids=["link-mismatch", "too-few", "missing-key", "not-a-dict"])
 def test_pairing_failure_falls_back_to_the_current_selection_and_says_why(h, monkeypatch, change, reason):
     def judge(articles, label):
         verdicts = [{"link": a["link"], "verdict": "離題", "reason": f"{a['title']} 離題", "title_only": False}
@@ -383,6 +386,15 @@ def test_category_with_the_judge_that_does_not_trigger_is_not_judged(h):
     assert "digest[道安政策] pool=8 effective=7 threshold=8 → accumulate" in msgs
     assert _prompts(h, "judge") == []
     assert _judge_lines(msgs) == []
+
+
+def test_digest_dropped_by_the_slot_cap_is_not_judged(h):
+    h.buffer = BUFFER + [WALK3, WALK2, WALK1]
+    h.config["category_digest"]["行人事故"] = {**WALK, "relevance": True}
+    h.config["topic_scoring"]["max_hot_topics"] = 1
+    h.run()
+    assert [p.splitlines()[0] for p in _prompts(h, "judge")] == [JUDGE_HEAD], "席次只留道安政策，被擠掉的行人事故不判"
+    assert [_titles(p) for p in _prompts(h, "digest")] == [ON_TOPIC_TITLES]
 
 
 def test_judge_call_is_followed_by_one_rate_limit_delay(h):
