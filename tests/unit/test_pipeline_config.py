@@ -47,6 +47,7 @@ def test_null_category_body_padded_with_all_defaults(tmp_path):
         "quality_floor": 0.18,
         "max_articles": 15,
         "include_categories": [],
+        "relevance": False,
     }
 
 

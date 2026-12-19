@@ -137,6 +137,8 @@ def _validate_pipeline_config(config: dict, path: str,
         # ⇒ 行為與本功能不存在時逐篇相同。這是「預設關閉」的結構保證，
         # 不是需要有人記得的約定。
         "include_categories": [],
+        # spec 022：選材前的相關性判斷。預設 false ⇒ 不呼叫判斷、選材與本功能不存在時相同
+        "relevance": False,
     }
     digests = config.get("category_digest") or {}
     for cat, raw_cfg in digests.items():
@@ -165,6 +167,12 @@ def _validate_pipeline_config(config: dict, path: str,
             raise RuntimeError(
                 f"[pipeline_config] category_digest['{cat}'].include_categories 必須為字串 list，"
                 f"目前為 {include!r}（路徑：{path}）"
+            )
+        relevance = merged["relevance"]
+        if not isinstance(relevance, bool):
+            raise RuntimeError(
+                f"[pipeline_config] category_digest['{cat}'].relevance 必須為布林（true／false），"
+                f"目前為 {relevance!r}（路徑：{path}）"
             )
         if known_categories is not None:
             # 憲章 I：禁止靜默失敗。打錯的類別名若靜默略過，就與「這週剛好零篇」
