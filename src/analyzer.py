@@ -1160,3 +1160,138 @@ def analyze_category_digest(pool_articles: list, topic_label: str,
 
     logger.warning("✗ 彙整分析失敗：%s (%s)", topic_label, week_start_date)
     return "", []
+
+
+# ── Digest relevance judge (spec 022) ─────────────────────────────────────────
+
+RELEVANCE_SUMMARY_CHARS = 400
+_RELEVANCE_VERDICTS = ("切題", "離題")
+
+RELEVANCE_SYSTEM_PROMPT = (
+    "你是台灣交通政策動態彙整的選材編輯，任務是逐篇判斷候選報導的主體是不是交通。"
+    "依報導的內容判斷主體，不是看有沒有出現交通相關的詞彙；只依提供的標題與摘要判斷，不得自行補充來源沒有的內容。\n"
+    "判準：\n"
+    "- 切題：單一事故報導（意外，不含蓄意開車攻擊）；"
+    "看得出宣導的是交通安全的宣導活動（警察或交通單位主辦、只是辦在企業場地的也算）；"
+    "國外的交通政策；"
+    "大眾運輸與道路、公共停車收費；"
+    "交通法規、執法與執法成效（新聞掛勾是產品或補助、主體是交通法規的也算；"
+    "新設執法點寫了地點、啟用日或取締項目的，順帶有宣導期也算）；"
+    "車輛上路違規被罰的事件；"
+    "交通單位已經改了道路規則、已預告交通法規的修正（民意代表批評修正內容的也算），或已排程檢視、會勘試辦的（民意代表出面的也算）。\n"
+    "- 離題：看不出跟交通有關的（判離題，不判無法判）；"
+    "選舉與選戰新聞，就算內容是交通政見，媒體對候選人交通政策的評比也算；"
+    "政治人物藉交通場合的花絮；"
+    "民意代表的質詢、倡議、記者會與政績，交通單位只允諾盤點、說會檢討、給寬限期或緩衝期、沒有回應的；"
+    "產品、商品與產業市場的新聞；"
+    "企業品牌公關、企業或基金會自己辦的倡議活動，就算內容是交通安全教育；"
+    "外送平台的契約、勞動規範與消費補償，發布機關是交通部也一樣；"
+    "交通只是其中一項的多主題懶人包或活動，就算標題主打交通那一項；"
+    "刑案裡騎車、開車只是情境的；"
+    "執法對象不是交通的（用車牌辨識或科技執法查欠稅、違建）；"
+    "名稱帶「交通」、訴求不是交通的；"
+    "社區與大樓內的車位糾紛；"
+    "內文只是活動摘要、內容在外連影片的；"
+    "只講寬限期、宣導期或查詢工具，沒寫執法地點、為什麼要執法、要防堵什麼問題的（寬限期本身不算改規則，不限民意代表那一條）。\n"
+    "標示「（僅標題）」的報導沒有摘要可讀，只依標題判；從標題看不出跟交通有關就判離題。\n"
+    "每個編號都要判，而且只判一次；判定只能是「切題」或「離題」，不得寫「無法判斷」或其他值。\n"
+    "原因用繁體中文寫一句話，引得到該篇的標題或摘要。\n"
+    "只回覆一個 JSON 陣列，每篇一個物件，不要加入任何額外說明或 markdown 符號，格式如下：\n"
+    '[{"id": 1, "verdict": "切題", "reason": "一句原因"}, {"id": 2, "verdict": "離題", "reason": "一句原因"}]'
+)
+
+RELEVANCE_PROMPT_TEMPLATE = """以下是「{topic_label}」彙整的候選報導，共 {article_count} 篇，編號 [1] 到 [{article_count}]。
+請照判準逐篇判斷每一篇的主體是不是交通，只回覆 JSON 陣列。
+
+{article_list}
+"""
+
+
+def build_relevance_input(pool_articles: list) -> str:
+    """相關性判斷的輸入：照傳入的順序編 [1]..[N]（不排序），摘要截 RELEVANCE_SUMMARY_CHARS 字，只有標題的寫（僅標題）。
+    只送標題與摘要，不送連結、來源、日期與分數。"""
+    lines = []
+    for i, a in enumerate(pool_articles, 1):
+        title = a.get("title", "（無標題）")
+        body = "（僅標題）" if _is_title_only_article(a) else (a.get("summary", "") or "")[:RELEVANCE_SUMMARY_CHARS]
+        lines.append(f"[{i}] 標題：{title}\n    摘要：{body}")
+    return "\n\n".join(lines)
+
+
+def _shown_value(value) -> str:
+    """回應裡的值寫進一行原因：用 JSON 寫法（換行會被跳脫），超過 30 字截斷、補「…」。"""
+    import json
+
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 30 else text[:30] + "…"
+
+
+def parse_relevance_response(text: str, n: int) -> tuple:
+    """照 contracts/relevance-judge.md 解析：合格回 (照 id 排好的 [{"id", "verdict", "reason"}…], "")，
+    不合格回 (None, 一行原因)。取第一個 [ 到最後一個 ]；沒有成對的方括號就整段當 JSON 讀。"""
+    import json
+
+    m = re.search(r"\[.*\]", text, re.S)
+    try:
+        data = json.loads(m.group() if m else text)
+    except (ValueError, RecursionError):
+        return None, "回應不是 JSON"
+    if not isinstance(data, list):
+        return None, "回應不是 JSON 陣列"
+    for pos, item in enumerate(data, 1):
+        if not isinstance(item, dict):
+            return None, f"回應項目不是物件：第 {pos} 項"
+        missing = [k for k in ("id", "verdict", "reason") if k not in item]
+        if missing:
+            return None, f"回應項目缺欄位：第 {pos} 項缺 {'、'.join(missing)}"
+        i, verdict, reason = item["id"], item["verdict"], item["reason"]
+        if isinstance(i, bool) or not isinstance(i, int):
+            return None, f"編號不是整數：第 {pos} 項的 id 是 {_shown_value(i)}"
+        if verdict not in _RELEVANCE_VERDICTS:
+            return None, f"判定值不合：id {i} 是 {_shown_value(verdict)}"
+        if not isinstance(reason, str):
+            return None, f"原因不是文字：id {i}"
+        if not reason.strip():
+            return None, f"原因是空的：id {i}"
+
+    ids = [item["id"] for item in data]
+    extra = sorted({i for i in ids if not 1 <= i <= n})
+    problems = (
+        ("缺號", [i for i in range(1, n + 1) if i not in ids]),
+        ("重號", sorted({i for i in ids if ids.count(i) > 1} - set(extra))),
+        ("多出的號", extra),
+    )
+    found = [f"{kind}：{'、'.join(map(str, nums))}" for kind, nums in problems if nums]
+    if found:
+        return None, "，".join(found)
+    verdicts = [{"id": item["id"], "verdict": item["verdict"], "reason": " ".join(item["reason"].split())} for item in data]
+    return sorted(verdicts, key=lambda v: v["id"]), ""
+
+
+def judge_digest_relevance(pool_articles: list, topic_label: str) -> tuple:
+    """彙整池的相關性判斷（spec 022）：一池一次呼叫，回 (照傳入順序的 [{"link", "verdict", "reason", "title_only"}…], "")；
+    呼叫失敗或回應不合契約回 (None, 原因)，由呼叫端退回現行選材（FR-006）。空池不呼叫，回 ([], "")。"""
+    if not pool_articles:
+        return [], ""
+    model = _model_from_env("GEMINI_MODEL_RELEVANCE")
+    source = "GEMINI_MODEL_RELEVANCE" if (os.environ.get("GEMINI_MODEL_RELEVANCE") or "").strip() else "GEMINI_MODEL_NAME"
+    # 完整模型 id 跟 GitHub Secrets 相同時會被遮罩，只印尾段（同 auto_kb）
+    logger.info("相關性判斷的模型設定：模型尾段=%s（來源：%s）", model.rpartition("-")[-1], source)
+    api_key = _get_api_key()
+    prompt = RELEVANCE_PROMPT_TEMPLATE.format(
+        topic_label=topic_label,
+        article_count=len(pool_articles),
+        article_list=build_relevance_input(pool_articles),
+    )
+    try:
+        raw = _call_gemini(prompt, api_key, system_prompt=RELEVANCE_SYSTEM_PROMPT, model=model)
+    except Exception as e:  # 200 卻沒有 candidates 時 _call_gemini 丟 KeyError；判斷失敗一律交回呼叫端退回現行選材
+        return None, f"呼叫失敗：{type(e).__name__}"
+    if raw is None:
+        return None, "呼叫失敗"
+    verdicts, reason = parse_relevance_response(raw, len(pool_articles))
+    if verdicts is None:
+        return None, reason
+    by_id = {v["id"]: v for v in verdicts}
+    return [{"link": a.get("link"), "verdict": by_id[i]["verdict"], "reason": by_id[i]["reason"],
+             "title_only": _is_title_only_article(a)} for i, a in enumerate(pool_articles, 1)], ""

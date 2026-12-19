@@ -242,6 +242,10 @@ def _run(mode: str) -> None:
             time.sleep(_GEMINI_DELAY)
         dcfg = digest_cfgs[cat]
         topic_label = f"{cat} · 彙整"
+        if dcfg.get("relevance"):
+            selected = _select_by_relevance(cat, selected, pool_all, dcfg)
+            if not selected:
+                continue
         logger.info("正在彙整：%s（選材 %d 篇／池 %d 篇）", topic_label, len(selected), len(pool_all))
         try:
             report_text, source_links = analyze_category_digest(
@@ -302,6 +306,38 @@ def _run(mode: str) -> None:
             logger.error("publish_hot_topic_reports 失敗：%s", e)
 
     logger.info("=== 週交通熱點分析完成，共發布 %d 個熱點 ===", len(published_reports))
+
+
+def _select_by_relevance(cat: str, selected: list, pool_all: list, dcfg: dict) -> list:
+    """spec 022：有效池整池判一次相關性，排除離題的、切題的取前 max_articles 篇；log 行見 contracts/relevance-judge.md。
+    判斷沒有執行（失敗、丟錯或判定對不上有效池）回原本的 selected（FR-006）；排除之後沒有切題的回 []。"""
+    from src.analyzer import judge_digest_relevance
+    from src.topic_scoring import digest_effective_pool, select_on_topic
+
+    effective = digest_effective_pool(pool_all, dcfg)
+    try:
+        verdicts, reason = judge_digest_relevance(effective, cat)
+    except Exception as e:
+        verdicts, reason = None, f"呼叫失敗：{type(e).__name__}"
+    else:
+        time.sleep(_GEMINI_DELAY)  # 判斷與彙整之間同樣留間隔
+    if verdicts is not None:
+        try:
+            chosen, excluded = select_on_topic(effective, verdicts, int(dcfg.get("max_articles", 15)))
+        except Exception as e:  # 判定對不上有效池（ValueError、KeyError 等）一律退回現行選材
+            verdicts, reason = None, f"{type(e).__name__}: {e}"
+    if verdicts is None:
+        logger.warning("digest[%s] 相關性判斷沒有執行：%s；照現行選材", cat, reason)
+        return selected
+    title_only = sum(1 for x in excluded if x["title_only"])
+    logger.info("digest[%s] 相關性：排除 %d/%d（只依標題 %d）", cat, len(excluded), len(effective), title_only)
+    for x in excluded:
+        a = x["article"]
+        logger.info("digest[%s] 排除：%s｜%s｜%s%s", cat, a.get("title") or "", a.get("source") or "", x["reason"],
+                    "（只依標題）" if x["title_only"] else "")
+    if not chosen:
+        logger.warning("digest[%s] 不生成：排除之後沒有切題的文章（池不消耗）", cat)
+    return chosen
 
 
 def _hot_topic_label(bid, bucket_articles: list) -> tuple:
