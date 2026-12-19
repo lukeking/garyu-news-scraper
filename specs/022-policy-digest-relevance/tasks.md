@@ -57,8 +57,8 @@
 
 ### 片 2：判斷與選材（`022-judge`）
 
-- [-] T006 [US2] [FR-003, FR-005, FR-006] 先寫測試 `tests/unit/test_digest_relevance_judge.py`：prompt 的輸入編號 `1..N`、摘要截 400 字、只有標題的標明、prompt 帶 FR-003 的判準文字但不帶裁定集的文章；回應解析照 `contracts/relevance-judge.md`，合格的一案，缺號、重號、多出的號、別的判定值、空原因、不是 JSON 各一案，不合格回 `None` 與原因
-- [-] T007 [US2] [FR-003, FR-005, FR-006, FR-007] 在 `src/analyzer.py` 實作判斷呼叫：經 `_call_gemini`（呼叫次數算進 `get_call_counts`）、模型讀 `GEMINI_MODEL_RELEVANCE`（沒設退回 `GEMINI_MODEL_NAME`）並印模型尾段那一行、回應照契約解析；讓 T006 全過
+- [X] T006 [US2] [FR-003, FR-005, FR-006] 先寫測試 `tests/unit/test_digest_relevance_judge.py`：prompt 的輸入編號 `1..N`、摘要截 400 字、只有標題的標明、prompt 帶 FR-003 的判準文字但不帶裁定集的文章；回應解析照 `contracts/relevance-judge.md`，合格的一案，缺號、重號、多出的號、別的判定值、空原因、不是 JSON 各一案，不合格回 `None` 與原因
+- [X] T007 [US2] [FR-003, FR-005, FR-006, FR-007] 在 `src/analyzer.py` 實作判斷呼叫：經 `_call_gemini`（呼叫次數算進 `get_call_counts`）、模型讀 `GEMINI_MODEL_RELEVANCE`（沒設退回 `GEMINI_MODEL_NAME`）並印模型尾段那一行、回應照契約解析；讓 T006 全過
 - [ ] T008 [US2] [FR-003, FR-010] `scripts/measure_digest_relevance.py` 的裁定集模式：讀 `relevance-rulings.jsonl` 裡 `basis` 是標題或摘要的列與 FR-010 的三篇樣本，用 T007 的真入口判（只替換資料來源，不改寫判斷邏輯），每次印跟裁定不一致的列（分標題、摘要）、彙總、模型尾段那一行，以及判斷有沒有執行（退回的那一次標成沒有執行）；文章的標題與摘要從資料庫唯讀照連結讀。三篇樣本：07-27 週報政策彙整裡的食安會報那篇（`https://news.google.com/rss/articles/CBMib0FVX3lxTE5GaXVJMzZrbzRHS3NFQzVHM3Rsb0ljdC1KSHNwc1BDMm9XUEhJTC1EWHNDTkF6bFpjcVBKcllVTGctWWNOZ1A0U0YzdHE0WDRBVkV1d2ozMEJBXzYyN2tSN0NrRDZMWDZRVlVTVThDcw?oc=5`；同一個標題 08-10 另有一個連結，不用那個）、11-02 彙整裡的 `https://n.yam.com/Article/20261026249515`、`https://www.storm.mg/lifestyle/11148634`。先寫 `tests/unit/test_measure_digest_relevance.py`（假的判斷回應）：不一致的列被列出、`basis` 是全文的不送判、彙總數字對
 - [ ] T009 [US2] [FR-003, FR-010, SC-004] 驗證型、`[user]` 開跑前核可範圍與估計（約 6 次呼叫，`research.md` R4）：開跑前寫明量測用的模型（`research.md` R8：沒設 `GEMINI_MODEL_RELEVANCE` 就是正式的 `GEMINI_MODEL_NAME`，開跑前讀回正式的值）與裁定集的通過條件，經維護者核可（通過條件提案：切題裁定判成離題 0 列，對 SC-003 的 L1；離題裁定判成切題的逐列看，決定改判準文字還是回 R1）。跑 T008 的裁定集模式 2 次，判斷沒有執行的那一次不算、重跑；逐次列出不一致的列與模型行，寫進 `evaluation.md`「FR-003 裁定集」「FR-010 樣本」。三篇樣本兩次都要對（SC-004）
 - [ ] T010 [P] [US2] [FR-003, FR-005, FR-013] 先寫測試 `tests/unit/test_digest_relevance_select.py`：排除離題、從切題的照分數補到 `max_articles`、不拿離題的補滿、切題的不足時只選切題的、觸發篇數不變、只依標題的判定帶標示
