@@ -124,6 +124,15 @@ def test_prompt_states_title_only_rule_two_verdicts_and_json_only():
     assert "「（僅標題）」" in prompt and "只依標題判" in prompt
     assert "判定只能是「切題」或「離題」" in prompt and "不得寫「無法判斷」" in prompt
     assert "只回覆一個 JSON 陣列" in prompt
+    assert "每個編號都要判，而且只判一次" in prompt
+    assert "從標題看不出跟交通有關就判離題" in prompt
+
+
+def test_prompt_json_example_round_trips_through_the_parser():
+    example = analyzer.RELEVANCE_SYSTEM_PROMPT.rsplit("格式如下：\n", 1)[1]
+    verdicts, reason = analyzer.parse_relevance_response(example, 2)
+    assert reason == ""
+    assert [(v["id"], v["verdict"]) for v in verdicts] == [(1, "切題"), (2, "離題")]
 
 
 def test_ruling_probe_bites():
@@ -156,9 +165,10 @@ PARSED = [{"id": 1, "verdict": "切題", "reason": "原因一"},
 @pytest.mark.parametrize("text", [
     VALID,
     "```json\n" + VALID + "\n```",
+    "```json\n" + json.dumps(json.loads(VALID), ensure_ascii=False, indent=2) + "\n```",
     "以下是判斷結果：\n" + VALID,
     VALID + "\n以上共三篇。",
-], ids=["bare", "fenced", "leading-text", "trailing-text"])
+], ids=["bare", "fenced", "fenced-indented", "leading-text", "trailing-text"])
 def test_valid_response_is_sorted_by_id(text):
     assert analyzer.parse_relevance_response(text, 3) == (PARSED, "")
 
@@ -166,6 +176,15 @@ def test_valid_response_is_sorted_by_id(text):
 def test_valid_reason_is_stripped():
     text = _resp(_item(1, "切題", "  原因一\n"))
     assert analyzer.parse_relevance_response(text, 1) == ([{"id": 1, "verdict": "切題", "reason": "原因一"}], "")
+
+
+def test_valid_reason_is_one_line_for_the_exclusion_log():
+    text = _resp(_item(1, "切題", "原因\n一\r二\u2028三\t四"))
+    assert analyzer.parse_relevance_response(text, 1) == ([{"id": 1, "verdict": "切題", "reason": "原因 一 二 三 四"}], "")
+
+
+def test_deeply_nested_reply_is_not_json_instead_of_raising():
+    assert analyzer.parse_relevance_response("[" * 100000 + "]" * 100000, 3) == (None, "回應不是 JSON")
 
 
 @pytest.mark.parametrize("items, reason", [

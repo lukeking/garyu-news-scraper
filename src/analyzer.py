@@ -1234,7 +1234,7 @@ def parse_relevance_response(text: str, n: int) -> tuple:
     m = re.search(r"\[.*\]", text, re.S)
     try:
         data = json.loads(m.group() if m else text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None, "回應不是 JSON"
     if not isinstance(data, list):
         return None, "回應不是 JSON 陣列"
@@ -1264,7 +1264,7 @@ def parse_relevance_response(text: str, n: int) -> tuple:
     found = [f"{kind}：{'、'.join(map(str, nums))}" for kind, nums in problems if nums]
     if found:
         return None, "，".join(found)
-    verdicts = [{"id": item["id"], "verdict": item["verdict"], "reason": item["reason"].strip()} for item in data]
+    verdicts = [{"id": item["id"], "verdict": item["verdict"], "reason": " ".join(item["reason"].split())} for item in data]
     return sorted(verdicts, key=lambda v: v["id"]), ""
 
 
