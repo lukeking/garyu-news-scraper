@@ -12,7 +12,6 @@
 # 所以照樣列著：寫回副本的 PR 要被看到。
 # reviewer 契約：.github/cold-review-repo.md，每一輪 reviewer prompt 的權威順序與硬邊界從這裡填。
 # 不列（2026-10-31 裁示）：
-#   CLAUDE.md                          內容只有一行指向當前 plan 的路徑，每次 /speckit-plan 都會改寫
 #   routines/weekly-verify/FOCUS.md    每週滾一次的本週重點與比較數字
 #   .githooks/、.github/workflows/、scripts/   是程式（會被執行的東西），不是給人或 agent 讀的規則文字
 #   specs/、docs/ 的其他檔             設計紀錄與狀態紀錄，不是工作方式的規則
