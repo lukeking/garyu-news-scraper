@@ -107,7 +107,7 @@
 
 ### 片 2：FOCUS 與提醒的新檔（`023-routine-files`）
 
-- [ ] T004 [P] [US3] [FR-007, FR-008] 新檔 `routines/weekly-verify/CHECKS.md`：`PROMPT.md` 常設檢查 (A)(B) 與 `FOCUS.md` 各節的判斷句搬過來，每節標題寫交通或 FFXIV，
+- [-] T004 [P] [US3] [FR-007, FR-008] 新檔 `routines/weekly-verify/CHECKS.md`：`PROMPT.md` 常設檢查 (A)(B) 與 `FOCUS.md` 各節的判斷句搬過來，每節標題寫交通或 FFXIV，
       同時讀兩支 log 的節拆成兩節；只搬不新增判斷，對不回來源的列在 PR 內文。`FOCUS.md` 不動。
 - [ ] T005 [P] [US3] [FR-008, FR-013] 新檔 `routines/weekly-verify/FOCUS-traffic.md`、`FOCUS-ffxiv.md`：`FOCUS.md` 的適用週、比較基準數字、L1 前兩週（交通）、還沒讀回的項目照類別分開；
       開頭寫明切換前不被讀、切換時滾到切換週（T015）；FFXIV 那份留「當週的一次性項目」一節，切換週用它點名週一那一次。
