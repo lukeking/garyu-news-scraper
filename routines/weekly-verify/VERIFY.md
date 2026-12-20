@@ -57,7 +57,7 @@
 
 - 找 run：`gh run list --workflow weekly-ffxiv.yml --limit 3 --json databaseId,createdAt,status,conclusion,event`
 - `FOCUS-ffxiv.md`「當週的一次性項目」點名了別的 run（切換週週一那一次 FFXIV 週報）時：那個 run 也照 `CHECKS.md` 標 `[FFXIV]` 的節做一遍，
-  報告裡跟本期那一次分開成兩段，各自寫 run ID；比較基準照樣用 `FOCUS-ffxiv.md` 的。那一節寫「現在沒有」→ 報告寫一行「一次性項目：沒有」，跳過。
+  報告裡跟本期那一次分開成兩段，各自寫 run ID。那一遍裡 `CHECKS.md` 說的「本期」「本期的 FFXIV 週報 run」都指點名的那一次（它由舊排程在週一觸發，`event` 照樣判 `schedule`）；比較基準照樣用 `FOCUS-ffxiv.md` 的。那一節寫「現在沒有」→ 報告寫一行「一次性項目：沒有」，跳過。
   （做法是提案，2026-12-20；契約只寫要驗它，FR-013。）
 
 ## 找 issue
