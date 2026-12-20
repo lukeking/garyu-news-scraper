@@ -746,7 +746,10 @@ def _fetch_vb_forum(source: dict, now: datetime | None = None) -> list:
     窗口是 FFXIV collect() 放進 source["forum_window"] 的那一個（一次收集一個），沒放就照預設；空窗口不發請求。"""
     name = source["name"]
     now = now or datetime.now(timezone.utc)
-    window = source.get("forum_window") or _forum_window(now)
+    window = source.get("forum_window")
+    if window is None:
+        window = _forum_window(now)
+        logger.info("%s: 沒有收到這次收集的論壇窗口，照預設（以週一為界、沒有下限）", name)
     articles = []
     if window[0] >= window[1]:
         logger.info("%s: 0 筆", name)

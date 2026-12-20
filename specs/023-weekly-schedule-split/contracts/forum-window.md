@@ -6,12 +6,13 @@
 
 放在三支 workflow（`weekly-traffic.yml`、`weekly-ffxiv.yml`、`weekly-dry-run.yml`）週報程式那一步的 `env`，三支的值相同（`tests/unit/test_workflow_parity.py`）。
 
-| 變數 | 值 | 沒設或空字串 |
+| 變數 | 值 | 沒設、空字串或只有空白 |
 |---|---|---|
-| `FFXIV_FORUM_WINDOW_WEEKDAY` | `0`～`6`（`0`＝週一……`4`＝週五……`6`＝週日），排程那一天 | `0`（週一，現行） |
-| `FFXIV_FORUM_WINDOW_START` | `YYYY-MM-DD`，起點下限，當天 00:00 UTC | 沒有下限 |
+| `FFXIV_FORUM_WINDOW_WEEKDAY` | 單一個 ASCII 數字 `0`～`6`（`0`＝週一……`4`＝週五……`6`＝週日），排程那一天 | `0`（週一，現行） |
+| `FFXIV_FORUM_WINDOW_START` | 補零的 ASCII `YYYY-MM-DD`，要是真的日期；起點下限，當天 00:00 UTC | 沒有下限 |
 
-值不合法（不是 `0`～`6` 的整數、日期解析不出）時，FFXIV 的收集開始之前 run 就失敗，錯誤訊息寫出變數名稱與它的值；不退回預設。
+值的前後空白先去掉再判斷。值不合法（`+4`、`04`、全形數字、`7` 都算；日期不補零、不存在的日子也算）時，FFXIV 的收集開始之前 run 就失敗，錯誤訊息寫出變數名稱與它原本的值；不退回預設。
+（2026-12-20 照 Unit 1 的實作與 review 寫明：原本只寫「空字串」「整數」「解析不出」。）
 
 ## 窗口
 

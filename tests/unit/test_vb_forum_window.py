@@ -246,6 +246,33 @@ def test_empty_window_sends_no_board_request_and_still_collects_the_other_source
     assert collector.last_collect_failures() == ([], 3)
 
 
+def test_boards_use_the_handed_window_when_the_clock_crosses_the_scheduled_midnight(monkeypatch, caplog):
+    # collect() 算窗口時是週四 23:59:59Z（空的），之後時鐘過了週五 00:00Z：各版照用收到的窗口，不自己重算
+    fetched = _wire(monkeypatch, _utc(2027, 1, 7, 23, 59, 59), "4", "2027-01-04")
+    first = iter([_utc(2027, 1, 7, 23, 59, 59)])
+
+    class Advancing(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(first, _utc(2027, 1, 8, 0, 0, 1))
+
+    monkeypatch.setattr(collector, "datetime", Advancing)
+    _articles, msgs = _collect(caplog)
+    assert [m for m in msgs if m.startswith("論壇窗口")] == [EMPTY_M_LINE]
+    assert fetched == ["Lodestone"]
+    assert not [m for m in msgs if "沒有收到這次收集的論壇窗口" in m]
+
+
+def test_board_without_a_handed_window_says_it_falls_back_to_the_default(monkeypatch, caplog):
+    fetched = _wire(monkeypatch, _utc(2027, 1, 15, 9), "4", "2027-01-04")
+    with caplog.at_level(logging.INFO, logger="src.collector"):
+        articles = collector._fetch_vb_forum(dict(BOARDS[0]), now=_utc(2027, 1, 15, 9))
+    msgs = [r.getMessage() for r in caplog.records]
+    assert msgs[0] == "論壇甲: 沒有收到這次收集的論壇窗口，照預設（以週一為界、沒有下限）"
+    assert fetched == ["https://rss/a", _goto(11)]
+    assert [a["summary"] for a in articles] == ["[01/06 12:00] 11-6\n[01/09 12:00] 11-9"]
+
+
 # ── 設定先驗：經真的 main()，只在選到 FFXIV 時驗，不合法就在收集之前結束 ──────
 
 def _main_env(monkeypatch, category):
