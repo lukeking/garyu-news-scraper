@@ -6,17 +6,17 @@
 #   .github/workflows/cold-review.yml                         讀預設分支的版本（PR 不能靠改這份把自己豁免掉）
 #   ~/.agents/adapters/claude/hooks/cold_review_reconcile.py  先讀 origin/HEAD 的版本，沒有才讀本機工作樹（開 session 時對帳）
 #
-# 規則：憲章。程序：週報驗收 routine 的常設指示、週三檢查與維護說明。
+# 規則：憲章。程序：週報驗收 routine 的常設指示、FOCUS 過期提醒與維護說明；spec 023 的新檔（流程、常設檢查、提醒）切換之前就列。
 # 常設提醒（動某一塊之前要先知道的事）也列。
 # .specify/templates/ 現在沒有檔（範本都在 user 層）；`specify init` 會把副本寫回來，plan-template 的副本會蓋過 user 層那份，
 # 所以照樣列著：寫回副本的 PR 要被看到。
 # reviewer 契約：.github/cold-review-repo.md，每一輪 reviewer prompt 的權威順序與硬邊界從這裡填。
 # 不列（2026-10-31 裁示）：
-#   routines/weekly-verify/FOCUS.md    每週滾一次的本週重點與比較數字
+#   routines/weekly-verify/FOCUS.md    每週滾一次的本週重點與比較數字（spec 023 拆出的 FOCUS-traffic.md、FOCUS-ffxiv.md 同理）
 #   .githooks/、.github/workflows/、scripts/   是程式（會被執行的東西），不是給人或 agent 讀的規則文字
 #   specs/、docs/ 的其他檔             設計紀錄與狀態紀錄，不是工作方式的規則
 ^\.specify/memory/constitution\.md$
 ^\.specify/templates/
-^routines/weekly-verify/(PROMPT|FOCUS-CHECK|README)\.md$
+^routines/weekly-verify/(PROMPT|FOCUS-CHECK|README|VERIFY|CHECKS|REMIND)\.md$
 ^docs/standing-cautions\.md$
 ^\.github/cold-review-repo\.md$

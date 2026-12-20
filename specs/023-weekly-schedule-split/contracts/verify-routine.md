@@ -22,7 +22,7 @@ README「routine 設定（重建用）」照讀回的值寫（FR-011）。
 ```text
 你是 cloud routine，零先前脈絡。讀 repo 的 `routines/weekly-verify/VERIFY.md`，照「<類別>」那一支完整照做（它會叫你讀同目錄的 `CHECKS.md` 與 `FOCUS-<traffic 或 ffxiv>.md`）。
 
-讀不到 VERIFY.md 時不要自己猜任務，只做這件事就停：用 Linear `list_issues`（`project` = `News Scraper Weekly Verification`，不要帶 `query`）找 `dueDate` 等於<本期>（今天或之前最近的週<一或五>，UTC，用 `date -u` 算）、`statusType` 不是 `duplicate` 或 `canceled` 的 issue，照 VERIFY.md 的「找 issue」挑出<類別>那一張（讀不到就挑標題含「<類別>」的；交通也收標題剛好是「週報驗收」的），用 `save_issue` 把 `title` 改成 `[驗收] MM-DD <類別>週報 — ⚠️ routine 讀不到 VERIFY.md`、`state` 改成 `In Review`，`description` 寫上 `ls routines/weekly-verify` 與 `git log -1 --format='%h %cI'` 的輸出。找不到 issue 就在最後一則訊息說明。
+讀不到 VERIFY.md 時不要自己猜任務，只做這件事就停：用 Linear `list_issues`（`project` = `News Scraper Weekly Verification`，不要帶 `query`）找 `dueDate` 等於<本期>（今天或之前最近的週<一或五>，UTC，用 `date -u` 算）、`statusType` 不是 `duplicate` 或 `canceled` 的 issue，照 VERIFY.md 的「找 issue」挑出<類別>那一張（讀不到就挑標題含「<類別>」的；交通也收標題剛好是「週報驗收」的），用 `save_issue` 把 `title` 改成 `[驗收] MM-DD <交通週報 或 FFXIV 週報> — ⚠️ routine 讀不到 VERIFY.md`（開頭跟「找 issue」認領的一字不差）、`state` 改成 `In Review`，`description` 寫上 `ls routines/weekly-verify` 與 `git log -1 --format='%h %cI'` 的輸出。找不到 issue 就在最後一則訊息說明。
 ```
 
 提醒：
@@ -54,7 +54,7 @@ Linear `list_issues`，`project` = `News Scraper Weekly Verification`，不帶 `
 - 1 張 → 用它。0 張 → 用 `save_issue` 建一張（`team` = `Garyu`、project 同上、`dueDate` = 本期、`title` = 「週報驗收（<類別>）」），報告第一行寫 `⚠️ 本期 issue 不是 recurring 產生的，由 routine 補建`。
   2 張以上 → 用 identifier 數字最小的那張，報告第一行列出其他幾張。
 - 交通的到期日都是週一、FFXIV 都是週五，兩支不會認領到對方那張；標題只擋同一天到期的別的 issue。
-- 寫入：`save_issue`，`id` 是那一張，一次帶 `description`（整份報告）、`title`（`[驗收] MM-DD <類別>週報 — <一句話結論>`）、`state`（`In Review`）。只寫這一張，不動另一支的。
+- 寫入：`save_issue`，`id` 是那一張，一次帶 `description`（整份報告）、`title`（交通 `[驗收] MM-DD 交通週報 — <一句話結論>`、FFXIV `[驗收] MM-DD FFXIV 週報 — <一句話結論>`，開頭跟上表認領的一字不差）、`state`（`In Review`）。只寫這一張，不動另一支的。
 - 寫不進去或判斷不該寫：`PushNotification` 說明卡在哪一步（現行規則）。
 
 ## 讀哪些檔

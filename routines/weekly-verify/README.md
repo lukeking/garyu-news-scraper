@@ -9,9 +9,21 @@
 | `PROMPT.md` | routine | 常設指示：找 run、INTEGRITY、常設檢查、寫進 Linear |
 | `FOCUS.md` | routine | 本週重點：要追的 issue 與比較基準，每週更新 |
 | `FOCUS-CHECK.md` | 週一 routine | FOCUS 過期時推播＋建日曆事件提醒（每週一 04:00Z） |
+| `VERIFY.md` | 切換後的兩支驗收 | 流程：權限、INTEGRITY、本期、找 run、找 issue、輸出；「交通」「FFXIV」各一節 |
+| `CHECKS.md` | 切換後的兩支驗收 | 常設檢查的判斷，每節標交通或 FFXIV |
+| `FOCUS-traffic.md` | 切換後的交通驗收與提醒 | 交通每週的數字：適用週、基準、L1 前兩週、對照、還沒讀回的項目 |
+| `FOCUS-ffxiv.md` | 切換後的 FFXIV 驗收與提醒 | FFXIV 每週的數字：適用週、基準、當週的一次性項目、對照、還沒讀回的項目 |
+| `REMIND.md` | 切換後的兩支提醒 | FOCUS 變動檔過期時推播＋建日曆事件（交通週一、FFXIV 週五 04:00Z） |
 | `README.md` | 人 | 本檔：routine 怎麼接、怎麼維護 |
 
 routine 在執行時從 `main` 讀 `PROMPT.md` 與 `FOCUS.md`——**改它們＝改 routine 的行為，走 PR，且要在週四 07:00Z 前 merge。**
+
+### 切換中（spec 023）
+
+`VERIFY.md`、`CHECKS.md`、`FOCUS-traffic.md`、`FOCUS-ffxiv.md`、`REMIND.md` 已經在 `main`，但還沒有 routine 讀：
+切換之前，週四的驗收照舊讀 `PROMPT.md` 與 `FOCUS.md`，週一的提醒照舊讀 `FOCUS-CHECK.md`，每週維護照舊滾 `FOCUS.md`。
+新檔在切換時才接上（四支 routine 的開場 prompt 改指新檔），步驟見 `specs/023-weekly-schedule-split/quickstart.md` 的片 3；
+切換時先把這段期間舊三檔的改動帶進新檔（`specs/023-weekly-schedule-split/tasks.md` T015），舊三檔在切換之後刪掉。
 
 ## 每週維護
 

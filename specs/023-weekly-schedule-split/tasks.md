@@ -76,10 +76,10 @@
 
 ### 片 2：驗收的新檔（`023-routine-files`）
 
-- [ ] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
+- [X] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
       照 `contracts/verify-routine.md` 寫「本期」「找 issue」「輸出」與「交通」「FFXIV」兩節（各自的 run 清單；FFXIV 那節讀 `FOCUS-ffxiv.md` 一次性項目點名的 run）；
       常設檢查只寫「讀 `CHECKS.md` 標自己那一支的節」。`PROMPT.md` 不動。
-- [ ] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
+- [X] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
       寫明切換前舊的三個檔照舊被讀、新檔在切換時才接上（指到 `specs/023-weekly-schedule-split/quickstart.md` 片 3）。
       憲章 `.specify/memory/constitution.md` 讀回條款（第 286 行附近）改成不寫死 `FOCUS.md` 的寫法（「那一支週驗收讀的 FOCUS 變動檔」），PATCH 2.3.1 → 2.3.2、
       更新檔頭的 Sync Impact Report 與 `Last Amended`；PR 內文附 Sync Impact Report（憲章 Governance）。
@@ -89,10 +89,13 @@
 - [ ] T012 [US1] [FR-006, FR-008, FR-011] 刪 `routines/weekly-verify/PROMPT.md`、`FOCUS.md`、`FOCUS-CHECK.md`；`.github/cold-review-paths` 拿掉舊檔名；
       `routines/weekly-verify/README.md` 改成切換後的樣子：四支 routine 的設定（重建用，照 T013 讀回的值）、每週維護（兩份變動檔各自的期限）、
       怎麼知道它沒跑（交通週二晚上、FFXIV 週六晚上看自己那張 issue）；指向舊檔的現行指涉改指新檔：`.github/cold-review-repo.md` 那一段（連同「週三的過期檢查」）、
-      `src/analyzer.py:309` 的註解與 `tests/unit/test_embedding_retry.py:117` 的 docstring（數 `[embedding] 生成失敗：` 的那一節在 `CHECKS.md`）。
+      `src/analyzer.py:309` 的註解與 `tests/unit/test_embedding_retry.py:117` 的 docstring（數 `[embedding] 生成失敗：` 的那一節在 `CHECKS.md`）、
+      `specs/BACKLOG.md` 的兩段：`GNS-20261019-dkm`「重開條件」的執行者（拿 `FOCUS.md` 的前兩週判定）與「這份清單自己的訊號」（每週四讀、`FOCUS.md` 沒滾動），
+      改成交通驗收週二、`FOCUS-traffic.md`（#275 cold review 補）。
       憲章的 provenance 與 `specs/0*` 的歷史紀錄不改。
 - [ ] T013 [user] [US1, US3] [FR-010, FR-011] 切換操作：週四 M−4 舊驗收跑完（RemoteTrigger `list_runs`）之後、週一 M 04:00Z 之前，先把 research R5 那張表填上實際日期寫進片 3 的 PR 內文，
       經維護者核可再照 `contracts/verify-routine.md`「四支 trigger」改兩支、建兩支；四支都用 `get` 讀回 cron、開場 prompt、connector、`next_run_at`，讀數寫進 PR 內文。
+      手動 Run now 試提醒時注意：`REMIND.md` 以今天當本期，不在交通週一、FFXIV 週五跑會報過期，那是預期的，不是設定錯。
 - [ ] T014 [user] [US1] [FR-005] Linear recurring：維護者在網頁上把交通那個改標題「週報驗收（交通）」、建 FFXIV 那個（到期週五、標題「週報驗收（FFXIV）」）；
       main 用 `list_issues` 讀回到期 M+4 那張是不是 recurring 建的、標題對不對——查證 spec Assumptions 的「recurring 能不能拆成兩個」；做不到就照記，驗收會自己建。
 
@@ -107,19 +110,21 @@
 
 ### 片 2：FOCUS 與提醒的新檔（`023-routine-files`）
 
-- [ ] T004 [P] [US3] [FR-007, FR-008] 新檔 `routines/weekly-verify/CHECKS.md`：`PROMPT.md` 常設檢查 (A)(B) 與 `FOCUS.md` 各節的判斷句搬過來，每節標題寫交通或 FFXIV，
+- [X] T004 [P] [US3] [FR-007, FR-008] 新檔 `routines/weekly-verify/CHECKS.md`：`PROMPT.md` 常設檢查 (A)(B) 與 `FOCUS.md` 各節的判斷句搬過來，每節標題寫交通或 FFXIV，
       同時讀兩支 log 的節拆成兩節；只搬不新增判斷，對不回來源的列在 PR 內文。`FOCUS.md` 不動。
-- [ ] T005 [P] [US3] [FR-008, FR-013] 新檔 `routines/weekly-verify/FOCUS-traffic.md`、`FOCUS-ffxiv.md`：`FOCUS.md` 的適用週、比較基準數字、L1 前兩週（交通）、還沒讀回的項目照類別分開；
+- [X] T005 [P] [US3] [FR-008, FR-013] 新檔 `routines/weekly-verify/FOCUS-traffic.md`、`FOCUS-ffxiv.md`：`FOCUS.md` 的適用週、比較基準數字、L1 前兩週（交通）、還沒讀回的項目照類別分開；
       開頭寫明切換前不被讀、切換時滾到切換週（T015）；FFXIV 那份留「當週的一次性項目」一節，切換週用它點名週一那一次。
-- [ ] T006 [P] [US3] [FR-009] 新檔 `routines/weekly-verify/REMIND.md`：從 `FOCUS-CHECK.md` 改寫，照 `contracts/verify-routine.md`「過期提醒」（類別由開場 prompt 給、本期＝今天、期限是隔天 07:00Z）。
+- [X] T006 [P] [US3] [FR-009] 新檔 `routines/weekly-verify/REMIND.md`：從 `FOCUS-CHECK.md` 改寫，照 `contracts/verify-routine.md`「過期提醒」（類別由開場 prompt 給、本期＝今天、期限是隔天 07:00Z）。
       `FOCUS-CHECK.md` 不動。
-- [ ] T007 [US3] [FR-007, FR-008] 對照：`CHECKS.md`、兩份變動檔與 `VERIFY.md` 合起來，涵蓋現在 `PROMPT.md` 與 `FOCUS.md` 的每一節（逐節列對照表寫進片 2 的 PR 內文），
+- [X] T007 [US3] [FR-007, FR-008] 對照：`CHECKS.md`、兩份變動檔與 `VERIFY.md` 合起來，涵蓋現在 `PROMPT.md` 與 `FOCUS.md` 的每一節（逐節列對照表寫進片 2 的 PR 內文），
       沒有一節兩支都漏、也沒有一節被兩支都做。
 
 ### 片 3 的 US3 部分：滾到切換週（`023-cutover`）
 
 - [ ] T015 [US3] [FR-008, FR-012, FR-013] FOCUS 滾到切換週，照平常每週滾的 PR：`FOCUS-traffic.md` 適用週 M，週一 M 04:00Z 前 merge；
       `FOCUS-ffxiv.md` 適用週 M+4、一次性項目寫進週一 M 那次 FFXIV 週報的 run ID，週五 M+4 04:00Z 前 merge；兩個期限照 handoff 的期限程序問提醒。
+      滾之前先把片 2 之後舊三檔的改動帶過來（提案，2026-12-20 片 2 加）：從片 2 PR 內文記的 blob（`PROMPT.md` `a1b8e7ccd0da`、`FOCUS.md` `de0cb214faa7`、
+      `FOCUS-CHECK.md` `db32c6bfe3a7`，main `22e4f8e`）diff 到當時的版本，判斷句的改動進 `CHECKS.md`、`VERIFY.md`、`REMIND.md`（在片 3 的 PR，跟著它的 cold review），數字的改動進兩份變動檔。
 
 **Checkpoint**: 片 3 之後兩支提醒各看各的變動檔。
 
