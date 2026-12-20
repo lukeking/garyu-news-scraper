@@ -580,11 +580,53 @@ _VB_POST_ID_PATTERN = re.compile(r"post_(\d+)")
 _VB_THREAD_ID_PATTERN = re.compile(r"threads/(\d+)")
 
 
-def _forum_window(now: datetime | None = None) -> tuple:
-    """［本次執行所在 ISO 週的週一 00:00 UTC − 7 天, 該週一 00:00 UTC）（research R1）。"""
+FORUM_WEEKDAY_ENV = "FFXIV_FORUM_WINDOW_WEEKDAY"
+FORUM_START_ENV = "FFXIV_FORUM_WINDOW_START"
+_WEEKDAY_NAMES = "一二三四五六日"
+
+
+def _forum_window(now: datetime | None = None, weekday: int = 0, floor: datetime | None = None) -> tuple:
+    """［終點 − 7 天, 終點），終點＝現在或之前最近的「排程那一天」00:00 UTC；有下限且比較晚時起點＝下限。
+    預設（週一、沒有下限）＝ spec 015 R1 的 ISO 週窗口；起點不早於終點時窗口是空的（contracts/forum-window.md）。"""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    return monday - timedelta(days=7), monday
+    end = (now - timedelta(days=(now.weekday() - weekday) % 7)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=7)
+    return (max(start, floor) if floor else start), end
+
+
+def _parse_forum_start(value: str) -> datetime | None:
+    """補零、ASCII 數字的 YYYY-MM-DD → 當天 00:00 UTC；形狀不對或沒有那一天回 None。"""
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def forum_window_settings() -> tuple:
+    """讀論壇窗口的兩個設定 →（排程那一天 0～6, 起點下限或 None）；沒設、空字串或只有空白用預設。
+    不合法就丟錯、不退回預設：main() 在收集之前呼叫，逐類別的 try 吞不到（contracts/forum-window.md）。"""
+    raw_day, raw_start = os.environ.get(FORUM_WEEKDAY_ENV), os.environ.get(FORUM_START_ENV)
+    day, start = (raw_day or "").strip(), (raw_start or "").strip()
+    if day and not re.fullmatch(r"[0-6]", day):
+        raise ValueError(f"{FORUM_WEEKDAY_ENV} 的值不合法：{raw_day!r}；要 0～6 的整數（0＝週一……6＝週日），沒設或空字串是 0")
+    floor = _parse_forum_start(start) if start else None
+    if start and floor is None:
+        raise ValueError(f"{FORUM_START_ENV} 的值不合法：{raw_start!r}；要 YYYY-MM-DD 的日期，沒設或空字串是沒有下限")
+    return int(day or 0), floor
+
+
+def forum_window_for_run(now: datetime | None = None) -> tuple:
+    """一次 FFXIV 收集用的論壇窗口：讀設定、算一次、印一行（契約的兩句），每個論壇版都用回傳的這一個。"""
+    weekday, floor = forum_window_settings()
+    start, end = _forum_window(now, weekday, floor)
+    if start >= end:
+        logger.info("論壇窗口是空的：起點下限 %s 不早於終點 %s，這次不收論壇", f"{floor:%Y-%m-%d}", end.isoformat())
+    else:
+        logger.info("論壇窗口：[%s, %s)（以週%s為界，起點下限 %s）", start.isoformat(), end.isoformat(),
+                    _WEEKDAY_NAMES[weekday], f"{floor:%Y-%m-%d}" if floor else "無")
+    return start, end
 
 
 def _parse_vb_time(text: str, now: datetime | None = None) -> datetime | None:
@@ -700,11 +742,18 @@ def _collect_vb_thread(source: dict, entry, last: datetime, window: tuple, now: 
 
 
 def _fetch_vb_forum(source: dict, now: datetime | None = None) -> list:
-    """vBulletin 論壇版：RSS（依最後回覆排序）裡最後回覆在窗口內的串，各自把窗口內的回覆合成一篇。"""
+    """vBulletin 論壇版：RSS（依最後回覆排序）裡最後回覆在窗口內的串，各自把窗口內的回覆合成一篇。
+    窗口是 FFXIV collect() 放進 source["forum_window"] 的那一個（一次收集一個），沒放就照預設；空窗口不發請求。"""
     name = source["name"]
     now = now or datetime.now(timezone.utc)
-    window = _forum_window(now)
+    window = source.get("forum_window")
+    if window is None:
+        window = _forum_window(now)
+        logger.info("%s: 沒有收到這次收集的論壇窗口，照預設（以週一為界、沒有下限）", name)
     articles = []
+    if window[0] >= window[1]:
+        logger.info("%s: 0 筆", name)
+        return articles
     try:
         entries = feedparser.parse(_fetch_rss_bytes(source["url"])).entries
         last_times = [

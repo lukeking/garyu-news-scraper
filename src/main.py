@@ -36,6 +36,9 @@ def main():
     # 模式與類別先驗：不認得的值在收集之前就丟錯；不能放進下面逐類別的 try，那裡會把例外吞掉
     mode = run_mode.current()
     selected, skipped = _select_categories()
+    if any(c.name == FFXIVCategory.name for c in selected):
+        from src.collector import forum_window_settings
+        forum_window_settings()  # 論壇窗口的兩個設定同理先驗，只在跑 FFXIV 時讀（contracts/forum-window.md）
     if run_mode.is_dry_run():
         logger.info(run_mode.start_line())
     start_counts = get_call_counts()

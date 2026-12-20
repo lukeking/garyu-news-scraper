@@ -13,8 +13,10 @@ class FFXIVCategory:
     site_url = os.environ.get("FFXIV_SITE_URL", "https://garyu-ffxiv-news.pages.dev")
 
     def collect(self) -> list:
-        from src.collector import load_ffxiv_sources, collect_sources
-        return collect_sources(load_ffxiv_sources())
+        from src.collector import load_ffxiv_sources, collect_sources, forum_window_for_run
+        sources = load_ffxiv_sources()
+        window = forum_window_for_run()  # 一次收集算一次、印一行；每個論壇版都用它（contracts/forum-window.md）
+        return collect_sources([{**s, "forum_window": window} if s.get("type") == "vb_forum" else s for s in sources])
 
     def filter(self, raw: list) -> list:
         from src.filter import ffxiv_rank_key, freshness_filter, filter_and_deduplicate, game_deduplicate
