@@ -93,6 +93,7 @@
       憲章的 provenance 與 `specs/0*` 的歷史紀錄不改。
 - [ ] T013 [user] [US1, US3] [FR-010, FR-011] 切換操作：週四 M−4 舊驗收跑完（RemoteTrigger `list_runs`）之後、週一 M 04:00Z 之前，先把 research R5 那張表填上實際日期寫進片 3 的 PR 內文，
       經維護者核可再照 `contracts/verify-routine.md`「四支 trigger」改兩支、建兩支；四支都用 `get` 讀回 cron、開場 prompt、connector、`next_run_at`，讀數寫進 PR 內文。
+      手動 Run now 試提醒時注意：`REMIND.md` 以今天當本期，不在交通週一、FFXIV 週五跑會報過期，那是預期的，不是設定錯。
 - [ ] T014 [user] [US1] [FR-005] Linear recurring：維護者在網頁上把交通那個改標題「週報驗收（交通）」、建 FFXIV 那個（到期週五、標題「週報驗收（FFXIV）」）；
       main 用 `list_issues` 讀回到期 M+4 那張是不是 recurring 建的、標題對不對——查證 spec Assumptions 的「recurring 能不能拆成兩個」；做不到就照記，驗收會自己建。
 

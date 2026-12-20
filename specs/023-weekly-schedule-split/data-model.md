@@ -21,7 +21,7 @@
 ## 驗收報告（Linear issue）
 
 - 欄位：identifier、project（「News Scraper Weekly Verification」）、`dueDate`（本期：交通週一、FFXIV 週五）、標題、`statusType`、description（報告）。
-- 生命週期：recurring 提早建好（Todo，標題「週報驗收（<類別>）」）→ 驗收寫入（In Review，標題 `[驗收] MM-DD <類別>週報 — …`）→ 維護者讀完移 Done。
+- 生命週期：recurring 提早建好（Todo，標題「週報驗收（<類別>）」）→ 驗收寫入（In Review，標題 `[驗收] MM-DD 交通週報 — …` 或 `[驗收] MM-DD FFXIV 週報 — …`）→ 維護者讀完移 Done。
   沒有 recurring 產生的那張時，驗收自己建再寫。
 - 識別：project ＋ `dueDate` ＋ 標題（`contracts/verify-routine.md`「找 issue」）。
 

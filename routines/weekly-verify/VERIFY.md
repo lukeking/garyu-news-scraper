@@ -31,8 +31,10 @@
 
 1. 讀同目錄自己那一份變動檔（交通 `FOCUS-traffic.md`、FFXIV `FOCUS-ffxiv.md`）。它的「適用週」不等於本期 → 報告第一行寫 `⚠️ FOCUS-<traffic 或 ffxiv>.md 未更新（標的是 <那天>）`，裡面的檢查照做，但每一項的比較基準都標「可能過期」。
 2. 找 run：照自己那一節的 `gh run list`，找出「本期」那張表列的 run。
-   - **本期的週報沒有跑完的 run**（還在跑或不存在） → 報告只寫這件事（附 run list 原文），照「輸出」寫進 Linear 後停。
-   - **任一個 run 的 `conclusion` 不是 `success`** → 不停。`gh run view <ID> --json jobs` 列出 `conclusion` 不是 `success` 的步驟，寫在報告最前面；那個 run 的 log 照讀、檢查照做。
+   - **要驗的 run 一個都沒有跑完**（各自還在跑或不存在） → 報告只寫這件事（附 run list 原文），照「輸出」寫進 Linear 後停。
+   - **本期的週報還在跑或不存在**，但還有別的 run 要驗（交通的 daily、FFXIV 一次性項目點名的那一次） → 報告第一行寫 `⚠️ 週報（<交通或 FFXIV>）還在跑／不存在`，附 run list 原文；其他 run 的檢查照做。
+     要讀本期週報 log 的檢查，逐項寫「沒檢查到（週報沒有 log）」，不寫成通過。
+   - **週報（含一次性項目點名的那一次）的 `conclusion` 不是 `success`** → 不停。`gh run view <ID> --json jobs` 列出 `conclusion` 不是 `success` 的步驟，寫在報告最前面；那個 run 的 log 照讀、檢查照做。
 3. 每個 run 各自 `gh run view <ID> --log` 後 grep。grep 時排除含 `批次去重` 的行，否則會被 INFO 行淹沒。
 4. 讀同目錄的 `CHECKS.md`，只做標題以 `## [交通]` 或 `## [FFXIV]` 開頭、且是自己那一支的節，照檔裡的順序逐節做；節裡說的「基準」是自己那份變動檔「基準」那一節同名的那一項。
    再做變動檔的「還沒讀回的項目」；FFXIV 那一支另做「當週的一次性項目」（見「FFXIV」）。
@@ -55,7 +57,7 @@
 
 - 找 run：`gh run list --workflow weekly-ffxiv.yml --limit 3 --json databaseId,createdAt,status,conclusion,event`
 - `FOCUS-ffxiv.md`「當週的一次性項目」點名了別的 run（切換週週一那一次 FFXIV 週報）時：那個 run 也照 `CHECKS.md` 標 `[FFXIV]` 的節做一遍，
-  報告裡跟本期那一次分開成兩段，各自寫 run ID；比較基準照樣用 `FOCUS-ffxiv.md` 的。那一節寫「現在沒有」就跳過。
+  報告裡跟本期那一次分開成兩段，各自寫 run ID；比較基準照樣用 `FOCUS-ffxiv.md` 的。那一節寫「現在沒有」→ 報告寫一行「一次性項目：沒有」，跳過。
   （做法是提案，2026-12-20；契約只寫要驗它，FR-013。）
 
 ## 找 issue
@@ -78,7 +80,7 @@ Linear `list_issues`，`project` = `News Scraper Weekly Verification`，`fields`
 
 1. **寫入**：`save_issue`，`id` = 「找 issue」挑出的那張，一次帶三個欄位：
    - `description`：整份報告（直接覆寫原本的 placeholder）
-   - `title`：`[驗收] MM-DD <類別>週報 — <一句話結論>`
+   - `title`：交通是 `[驗收] MM-DD 交通週報 — <一句話結論>`，FFXIV 是 `[驗收] MM-DD FFXIV 週報 — <一句話結論>`（開頭跟「找 issue」那張表認領的一字不差，同一期重跑才認得到）
    - `state`：`In Review`
 
    只寫這一張，不動另一支的。
