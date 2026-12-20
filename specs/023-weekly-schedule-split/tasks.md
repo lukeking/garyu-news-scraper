@@ -120,6 +120,8 @@
 
 - [ ] T015 [US3] [FR-008, FR-012, FR-013] FOCUS 滾到切換週，照平常每週滾的 PR：`FOCUS-traffic.md` 適用週 M，週一 M 04:00Z 前 merge；
       `FOCUS-ffxiv.md` 適用週 M+4、一次性項目寫進週一 M 那次 FFXIV 週報的 run ID，週五 M+4 04:00Z 前 merge；兩個期限照 handoff 的期限程序問提醒。
+      滾之前先把片 2 之後舊三檔的改動帶過來（提案，2026-12-20 片 2 加）：從片 2 PR 內文記的 blob（`PROMPT.md` `a1b8e7ccd0da`、`FOCUS.md` `de0cb214faa7`、
+      `FOCUS-CHECK.md` `db32c6bfe3a7`，main `22e4f8e`）diff 到當時的版本，判斷句的改動進 `CHECKS.md`、`VERIFY.md`、`REMIND.md`（在片 3 的 PR，跟著它的 cold review），數字的改動進兩份變動檔。
 
 **Checkpoint**: 片 3 之後兩支提醒各看各的變動檔。
 
