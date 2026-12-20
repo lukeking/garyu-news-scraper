@@ -113,7 +113,7 @@
       開頭寫明切換前不被讀、切換時滾到切換週（T015）；FFXIV 那份留「當週的一次性項目」一節，切換週用它點名週一那一次。
 - [-] T006 [P] [US3] [FR-009] 新檔 `routines/weekly-verify/REMIND.md`：從 `FOCUS-CHECK.md` 改寫，照 `contracts/verify-routine.md`「過期提醒」（類別由開場 prompt 給、本期＝今天、期限是隔天 07:00Z）。
       `FOCUS-CHECK.md` 不動。
-- [ ] T007 [US3] [FR-007, FR-008] 對照：`CHECKS.md`、兩份變動檔與 `VERIFY.md` 合起來，涵蓋現在 `PROMPT.md` 與 `FOCUS.md` 的每一節（逐節列對照表寫進片 2 的 PR 內文），
+- [-] T007 [US3] [FR-007, FR-008] 對照：`CHECKS.md`、兩份變動檔與 `VERIFY.md` 合起來，涵蓋現在 `PROMPT.md` 與 `FOCUS.md` 的每一節（逐節列對照表寫進片 2 的 PR 內文），
       沒有一節兩支都漏、也沒有一節被兩支都做。
 
 ### 片 3 的 US3 部分：滾到切換週（`023-cutover`）
