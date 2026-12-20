@@ -89,7 +89,9 @@
 - [ ] T012 [US1] [FR-006, FR-008, FR-011] 刪 `routines/weekly-verify/PROMPT.md`、`FOCUS.md`、`FOCUS-CHECK.md`；`.github/cold-review-paths` 拿掉舊檔名；
       `routines/weekly-verify/README.md` 改成切換後的樣子：四支 routine 的設定（重建用，照 T013 讀回的值）、每週維護（兩份變動檔各自的期限）、
       怎麼知道它沒跑（交通週二晚上、FFXIV 週六晚上看自己那張 issue）；指向舊檔的現行指涉改指新檔：`.github/cold-review-repo.md` 那一段（連同「週三的過期檢查」）、
-      `src/analyzer.py:309` 的註解與 `tests/unit/test_embedding_retry.py:117` 的 docstring（數 `[embedding] 生成失敗：` 的那一節在 `CHECKS.md`）。
+      `src/analyzer.py:309` 的註解與 `tests/unit/test_embedding_retry.py:117` 的 docstring（數 `[embedding] 生成失敗：` 的那一節在 `CHECKS.md`）、
+      `specs/BACKLOG.md` 的兩段：`GNS-20261019-dkm`「重開條件」的執行者（拿 `FOCUS.md` 的前兩週判定）與「這份清單自己的訊號」（每週四讀、`FOCUS.md` 沒滾動），
+      改成交通驗收週二、`FOCUS-traffic.md`（#275 cold review 補）。
       憲章的 provenance 與 `specs/0*` 的歷史紀錄不改。
 - [ ] T013 [user] [US1, US3] [FR-010, FR-011] 切換操作：週四 M−4 舊驗收跑完（RemoteTrigger `list_runs`）之後、週一 M 04:00Z 之前，先把 research R5 那張表填上實際日期寫進片 3 的 PR 內文，
       經維護者核可再照 `contracts/verify-routine.md`「四支 trigger」改兩支、建兩支；四支都用 `get` 讀回 cron、開場 prompt、connector、`next_run_at`，讀數寫進 PR 內文。

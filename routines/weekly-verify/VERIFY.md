@@ -31,7 +31,7 @@
 
 1. 讀同目錄自己那一份變動檔（交通 `FOCUS-traffic.md`、FFXIV `FOCUS-ffxiv.md`）。它的「適用週」不等於本期 → 報告第一行寫 `⚠️ FOCUS-<traffic 或 ffxiv>.md 未更新（標的是 <那天>）`，裡面的檢查照做，但每一項的比較基準都標「可能過期」。
 2. 找 run：照自己那一節的 `gh run list`，找出「本期」那張表列的 run。
-   - **要驗的 run 一個都沒有跑完**（各自還在跑或不存在） → 報告只寫這件事（附 run list 原文），照「輸出」寫進 Linear 後停。
+   - **要驗的 run 一個都沒有跑完**（各自還在跑或不存在） → 報告只寫這件事（附 run list 原文；步驟 1 的警告行照寫），照「輸出」寫進 Linear 後停。
    - **本期的週報還在跑或不存在**，但還有別的 run 要驗（交通的 daily、FFXIV 一次性項目點名的那一次） → 報告第一行寫 `⚠️ 週報（<交通或 FFXIV>）還在跑／不存在`，附 run list 原文；其他 run 的檢查照做。
      要讀本期週報 log 的檢查，逐項寫「沒檢查到（週報沒有 log）」，不寫成通過。
    - **週報（含一次性項目點名的那一次）的 `conclusion` 不是 `success`** → 不停。`gh run view <ID> --json jobs` 列出 `conclusion` 不是 `success` 的步驟，寫在報告最前面；那個 run 的 log 照讀、檢查照做。
