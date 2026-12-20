@@ -76,7 +76,7 @@
 
 ### 片 2：驗收的新檔（`023-routine-files`）
 
-- [ ] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
+- [-] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
       照 `contracts/verify-routine.md` 寫「本期」「找 issue」「輸出」與「交通」「FFXIV」兩節（各自的 run 清單；FFXIV 那節讀 `FOCUS-ffxiv.md` 一次性項目點名的 run）；
       常設檢查只寫「讀 `CHECKS.md` 標自己那一支的節」。`PROMPT.md` 不動。
 - [ ] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
