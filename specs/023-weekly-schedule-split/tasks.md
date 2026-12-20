@@ -76,10 +76,10 @@
 
 ### 片 2：驗收的新檔（`023-routine-files`）
 
-- [-] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
+- [X] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
       照 `contracts/verify-routine.md` 寫「本期」「找 issue」「輸出」與「交通」「FFXIV」兩節（各自的 run 清單；FFXIV 那節讀 `FOCUS-ffxiv.md` 一次性項目點名的 run）；
       常設檢查只寫「讀 `CHECKS.md` 標自己那一支的節」。`PROMPT.md` 不動。
-- [-] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
+- [X] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
       寫明切換前舊的三個檔照舊被讀、新檔在切換時才接上（指到 `specs/023-weekly-schedule-split/quickstart.md` 片 3）。
       憲章 `.specify/memory/constitution.md` 讀回條款（第 286 行附近）改成不寫死 `FOCUS.md` 的寫法（「那一支週驗收讀的 FOCUS 變動檔」），PATCH 2.3.1 → 2.3.2、
       更新檔頭的 Sync Impact Report 與 `Last Amended`；PR 內文附 Sync Impact Report（憲章 Governance）。
@@ -108,13 +108,13 @@
 
 ### 片 2：FOCUS 與提醒的新檔（`023-routine-files`）
 
-- [-] T004 [P] [US3] [FR-007, FR-008] 新檔 `routines/weekly-verify/CHECKS.md`：`PROMPT.md` 常設檢查 (A)(B) 與 `FOCUS.md` 各節的判斷句搬過來，每節標題寫交通或 FFXIV，
+- [X] T004 [P] [US3] [FR-007, FR-008] 新檔 `routines/weekly-verify/CHECKS.md`：`PROMPT.md` 常設檢查 (A)(B) 與 `FOCUS.md` 各節的判斷句搬過來，每節標題寫交通或 FFXIV，
       同時讀兩支 log 的節拆成兩節；只搬不新增判斷，對不回來源的列在 PR 內文。`FOCUS.md` 不動。
-- [-] T005 [P] [US3] [FR-008, FR-013] 新檔 `routines/weekly-verify/FOCUS-traffic.md`、`FOCUS-ffxiv.md`：`FOCUS.md` 的適用週、比較基準數字、L1 前兩週（交通）、還沒讀回的項目照類別分開；
+- [X] T005 [P] [US3] [FR-008, FR-013] 新檔 `routines/weekly-verify/FOCUS-traffic.md`、`FOCUS-ffxiv.md`：`FOCUS.md` 的適用週、比較基準數字、L1 前兩週（交通）、還沒讀回的項目照類別分開；
       開頭寫明切換前不被讀、切換時滾到切換週（T015）；FFXIV 那份留「當週的一次性項目」一節，切換週用它點名週一那一次。
-- [-] T006 [P] [US3] [FR-009] 新檔 `routines/weekly-verify/REMIND.md`：從 `FOCUS-CHECK.md` 改寫，照 `contracts/verify-routine.md`「過期提醒」（類別由開場 prompt 給、本期＝今天、期限是隔天 07:00Z）。
+- [X] T006 [P] [US3] [FR-009] 新檔 `routines/weekly-verify/REMIND.md`：從 `FOCUS-CHECK.md` 改寫，照 `contracts/verify-routine.md`「過期提醒」（類別由開場 prompt 給、本期＝今天、期限是隔天 07:00Z）。
       `FOCUS-CHECK.md` 不動。
-- [-] T007 [US3] [FR-007, FR-008] 對照：`CHECKS.md`、兩份變動檔與 `VERIFY.md` 合起來，涵蓋現在 `PROMPT.md` 與 `FOCUS.md` 的每一節（逐節列對照表寫進片 2 的 PR 內文），
+- [X] T007 [US3] [FR-007, FR-008] 對照：`CHECKS.md`、兩份變動檔與 `VERIFY.md` 合起來，涵蓋現在 `PROMPT.md` 與 `FOCUS.md` 的每一節（逐節列對照表寫進片 2 的 PR 內文），
       沒有一節兩支都漏、也沒有一節被兩支都做。
 
 ### 片 3 的 US3 部分：滾到切換週（`023-cutover`）
