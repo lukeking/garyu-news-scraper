@@ -51,7 +51,8 @@
       兩個設定都沒設時現有案例不改就照過；不合法的值（`7`、`-1`、`x`、日期 `2027-13-01`）讓 FFXIV 的收集在抓任何來源之前失敗，錯誤訊息寫出變數名稱與值；
       窗口是空的時一個論壇版都不發請求、其他來源照收；兩句 log 逐字等於契約。
 - [ ] T002 [US2] [FR-014, FR-003] 實作：`src/collector.py` 的 `_forum_window` 加排程那一天與起點下限（預設等於現行）；兩個 env 在 FFXIV 收集開始前讀一次、驗一次，
-      不合法時的例外不能被逐來源的 `except` 吞掉（讀與驗放在 `src/pipeline/ffxiv.py` 的 `collect()` 或 collector 的進入點，交回時說明選哪個、為什麼）；
+      不合法時的例外不能被逐來源的 `except` 吞掉，也不能被 `src/main.py` 逐類別的 `except`（`:92`）吞掉：那裡只記一行錯誤，只跑 FFXIV 的 run 照樣以 exit 0 結束。
+      驗放在 `main()` 進 `_run` 之前、只在選到 FFXIV 時驗（提案，照 `:36` 模式與類別先驗的前例；2026-12-20 派工前改，原本寫讀與驗放在 `collect()` 或 collector 的進入點）；
       每次 run 印一行窗口；空窗口時印原因、不抓論壇版。
 
 ### 片 3 的 US2 部分：排程與頁尾（`023-cutover`）
@@ -162,8 +163,8 @@
 - Tasks: T001、T002
 - Outcome: 窗口照 `contracts/forum-window.md` 以排程那一天為界、有起點下限、空窗口不抓、不合法就在收集前失敗、兩句 log；沒設 env 時跟現行相同
 - Prerequisites: 既有的 `_forum_window` 與 `_fetch_vb_forum`
-- Verification: `tests/unit/test_vb_forum_window.py`（契約那張表每一列、不合法的值、兩句 log）、`tests/unit` 全套；把下限、星期幾、空窗口判斷各改壞一次要紅
-- Review: `src/collector.py`（論壇那一段）、`src/pipeline/ffxiv.py`（若讀設定放這裡）、`tests/unit/test_vb_forum_window.py`、`contracts/forum-window.md`
+- Verification: `tests/unit/test_vb_forum_window.py`（契約那張表每一列、不合法的值、兩句 log；不合法的值經 `main()` 真入口讓 run 以非零結束）、`tests/unit` 全套；把下限、星期幾、空窗口判斷、先驗各改壞一次要紅
+- Review: `src/collector.py`（論壇那一段）、`src/main.py`（設定先驗）、`src/pipeline/ffxiv.py`（若讀設定放這裡）、`tests/unit/test_vb_forum_window.py`、`contracts/forum-window.md`
 - Merge or split: 測試與實作是同一個結果；workflow 接上設定是片 3 的事（Unit 3），merge 時點不同
 - Unchecked assumptions: 「Linear recurring 能不能拆成兩個」這裡查不到：要維護者在網頁上設，而且綁切換週，第一次查在 Unit 4 的 T014；
   「recurring 設定本身」同 T014；「fcg 之後日期可能再調」本 spec 查不到（fcg 還沒開 spec），fcg 開 spec 時再看
