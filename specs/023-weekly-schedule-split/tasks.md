@@ -79,7 +79,7 @@
 - [-] T003 [P] [US1] [FR-004, FR-005, FR-006, FR-013] 新檔 `routines/weekly-verify/VERIFY.md`：從 `PROMPT.md` 搬權限、INTEGRITY、ENVIRONMENT、OUT OF SCOPE，
       照 `contracts/verify-routine.md` 寫「本期」「找 issue」「輸出」與「交通」「FFXIV」兩節（各自的 run 清單；FFXIV 那節讀 `FOCUS-ffxiv.md` 一次性項目點名的 run）；
       常設檢查只寫「讀 `CHECKS.md` 標自己那一支的節」。`PROMPT.md` 不動。
-- [ ] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
+- [-] T008 [US1] [FR-011] `.github/cold-review-paths` 加 `VERIFY`、`CHECKS`、`REMIND` 三個檔；`routines/weekly-verify/README.md` 的檔案表加五個新檔，
       寫明切換前舊的三個檔照舊被讀、新檔在切換時才接上（指到 `specs/023-weekly-schedule-split/quickstart.md` 片 3）。
       憲章 `.specify/memory/constitution.md` 讀回條款（第 286 行附近）改成不寫死 `FOCUS.md` 的寫法（「那一支週驗收讀的 FOCUS 變動檔」），PATCH 2.3.1 → 2.3.2、
       更新檔頭的 Sync Impact Report 與 `Last Amended`；PR 內文附 Sync Impact Report（憲章 Governance）。

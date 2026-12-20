@@ -1,30 +1,19 @@
 <!--
 ## Sync Impact Report
 
-**Version change**: 2.3.0 → 2.3.1
-**Bump rationale**: PATCH — wording and clarity fixes inside Layered Acceptance, the section
-  added in 2.3.0. No principle, section or acceptance scope is added or removed; the Correction
-  scope is narrowed to failures found after the slice merged.
-  Source: the review of 2.3.0 against spec 020 (`specs/020-layered-acceptance/`, FR-011 to
-  FR-020; findings `8db05f0-1`, `-2`, `-3`, `-6`), the points a first-time reader could not
-  settle in that amendment's Independent Test (#242), and the review of this amendment's first
-  draft (findings `b12203d-1` to `-4`). Four fixes:
-  - Which slice waits: a scope that only a real run can show is verified in the change's
-    read-back slice, not in a waiting slice of its own.
-  - Observation and read-back are told apart by what the result decides, not by how many runs
-    are read, and an observation has a named place.
-  - A correction slice is for a failure found after the slice merged; before the merge the fix
-    goes into the same PR.
-  - "Going live" is defined per function, and the PR that removes the row says how any
-    production configuration going live needs is set and read back. The clauses on the BACKLOG
-    row and the read-back, which spec 020 already states as MUST (FR-018, FR-019), are written
-    as MUST.
+**Version change**: 2.3.1 → 2.3.2
+**Bump rationale**: PATCH — one wording fix inside Layered Acceptance. The read-back clause named
+  the file it goes into (`routines/weekly-verify/FOCUS.md`); spec 023 splits that file into one
+  FOCUS file per weekly verification routine (traffic, FFXIV), so the clause now names the file by
+  its role: the weekly FOCUS file the verification routine covering that run reads. The rule
+  itself is unchanged and holds both before and after the switch-over.
+  Source: spec 023 (`specs/023-weekly-schedule-split/`, FR-008; plan「憲章」; tasks T008).
 
 ### Modified Principles
 - None
 
 ### Modified Sections
-- Layered Acceptance → Slices, Acceptance scopes, Writing acceptance conditions, Process.
+- Layered Acceptance → Process (the read-back clause).
 
 ### Added Sections
 - None
@@ -34,10 +23,10 @@
 
 ### Templates Checked
 - ✅ `.specify/templates/` — holds no copies (the spec-kit templates are user-level since #179).
-- ✅ `routines/weekly-verify/README.md` — "每週維護" now says each weekly roll of `FOCUS.md`
-    carries the read-backs not yet read (finding `8db05f0-7`); changed with this amendment.
-- ✅ The maintainer's untracked `CLAUDE.local.md` ("Spec closeout 綁定") — read against the
-    amended text; it needs no change.
+- ✅ `routines/weekly-verify/README.md` — its「每週維護」still names `FOCUS.md`, which is right
+    until the switch-over; spec 023 rewrites it in the switch-over slice (tasks T012).
+- ✅ `routines/weekly-verify/FOCUS-traffic.md`, `FOCUS-ffxiv.md` — each has a「還沒讀回的項目」
+    section that each roll carries forward; changed with this amendment.
 
 ### Deferred Items
 - None
@@ -283,8 +272,8 @@ not complete.
 - A read-back MUST have a reminder that fires on its own, attached to its BACKLOG row as a date;
   an unticked task or an untracked handoff file is not one. When the reminder fires, first confirm
   that the run exists, then read it. A read-back whose row cannot carry a date MUST instead be
-  written into `routines/weekly-verify/FOCUS.md`, and each weekly roll of that file MUST carry
-  the items not yet read back.
+  written into the weekly FOCUS file that the verification routine covering that run reads, and
+  each weekly roll of that file MUST carry the items not yet read back.
 
 ## Governance
 
@@ -309,4 +298,4 @@ wins unless the constitution is formally amended.
 - Complexity violations (e.g., a new cross-module dependency) MUST be documented in the
   plan's Complexity Tracking table before implementation begins.
 
-**Version**: 2.3.1 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-11-30
+**Version**: 2.3.2 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-12-20
