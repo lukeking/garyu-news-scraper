@@ -41,7 +41,7 @@ job 耗時達到上限、且 run 沒有成功結束（被 timeout 砍掉）→ F
 - 找到本期的交通週報 run，`event` 是 `schedule` → ✅；沒有，或不是排程觸發 → 標在報告最前面。
 - log 逐字引用含 `[類別] 只跑 ` 的那行，預期 `[類別] 只跑 traffic；略過 ffxiv（GARYU_CATEGORY）`。**沒有這行**、或類別不對 → FAIL（跑了兩類，或跑錯類）。
 - log 數 `--- [traffic] 開始處理 ---` 與 `--- [ffxiv] 開始處理 ---` 各幾行：traffic 1 行、ffxiv 0 行 → ✅；ffxiv 不是 0 行 → FAIL。
-- 「驗證本週資料可由 Supabase 讀取」那一步（`gh run view <ID> --json jobs`）的 `conclusion`。它排在部署之後，失敗時照 `VERIFY.md`「交通」寫出是哪一種（沒有新的交通列、收集失敗，或驗證那一步自己失敗）。
+- 「驗證本週資料可由 Supabase 讀取」那一步（`gh run view <ID> --json jobs`）的 `conclusion`。它排在部署之後，失敗時照 `VERIFY.md`「交通」寫出是哪一種（沒有新的交通列、收集失敗，或驗證那一步自己失敗）；「週報程式失敗時讓 run 失敗」也失敗時，照同一節寫成週報程式失敗。
 - `createdAt` 與 job 的起訖時間列成表（只記錄，不跟驗收時點比）。
 
 ## [FFXIV] (9) 週報拆成兩支之後的回歸檢查（`#218`）

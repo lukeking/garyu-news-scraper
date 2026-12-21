@@ -15,7 +15,7 @@
 - 兩支各找到一個本週一的 run，`event` 都是 `schedule` → ✅；少一支，或不是排程觸發 → 標在報告最前面。
 - 每一支的 log 逐字引用含 `[類別] 只跑 ` 的那行：交通那一支預期 `[類別] 只跑 traffic；略過 ffxiv（GARYU_CATEGORY）`，FFXIV 那一支預期 `[類別] 只跑 ffxiv；略過 traffic（GARYU_CATEGORY）`。**沒有這行**、或類別不對 → FAIL（那一支跑了兩類，或跑錯類）。
 - 每一支的 log 數 `--- [traffic] 開始處理 ---` 與 `--- [ffxiv] 開始處理 ---` 各幾行：自己那一類 1 行、另一類 0 行 → ✅；另一類不是 0 行 → FAIL。
-- 兩支各自的「驗證本週資料可由 Supabase 讀取」那一步（`gh run view <ID> --json jobs`）：`conclusion` 各是什麼。交通那一支的排在部署之後，失敗時照 PROMPT.md 步驟 2 寫出是哪一種（沒有新的交通列、收集失敗，或驗證那一步自己失敗）；FFXIV 那一支的排在部署之前，失敗時部署不會跑，一併寫出 `Deploy FFXIV Pages to Cloudflare` 的 `conclusion`。
+- 兩支各自的「驗證本週資料可由 Supabase 讀取」那一步（`gh run view <ID> --json jobs`）：`conclusion` 各是什麼。交通那一支的排在部署之後，失敗時照 PROMPT.md 步驟 2 寫出是哪一種（沒有新的交通列、收集失敗，或驗證那一步自己失敗；「週報程式失敗時讓 run 失敗」也失敗時寫成週報程式失敗）；FFXIV 那一支的排在部署之前，失敗時部署不會跑，一併寫出 `Deploy FFXIV Pages to Cloudflare` 的 `conclusion`。
 - 兩支的 `createdAt` 與 job 的起訖時間列成表（只記錄）。11-23：交通 `createdAt` 04:34:44Z、job 04:34:47Z → 04:37:05Z；FFXIV `createdAt` 06:30:25Z、job 06:30:28Z → 06:36:46Z（兩支的 cron 都是 00:00Z）。
   11-30：交通 `createdAt` 04:56:50Z、job 04:56:53Z → 05:02:48Z；FFXIV `createdAt` 07:00:15Z、job 07:00:18Z → 07:27:13Z（上限 60 篇、論壇 42 版的第一週）。
   12-07：交通 `createdAt` 05:00:28Z、job 05:00:31Z → 05:04:19Z；FFXIV `createdAt` 06:59:41Z、job 06:59:43Z → 07:25:33Z。
