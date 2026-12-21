@@ -47,7 +47,7 @@ def find_mismatches(
     for jp in sorted(new_terms):
         tw = new_terms[jp]
         for base, base_tw in base_terms_for(jp, bases):
-            if (jp, base) in exceptions or not base_tw or base_tw in tw or base in tw:
+            if (jp, base) in exceptions or base_tw in tw or base in tw:
                 continue
             out.append((jp, tw, base, base_tw))
     return out
