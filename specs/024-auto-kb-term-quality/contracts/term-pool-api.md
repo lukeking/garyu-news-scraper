@@ -17,6 +17,6 @@ GET /api/term-pool?content_type=ffxiv
 }
 ```
 
-- `suggested_tw` 只在 `suggested` 時出現（spec Assumptions：公開顯示建議譯名，Unchecked）。
+- `suggested_tw` 只在 `suggested` 時出現；頁面公開顯示，標成未確認（已定 2026-12-21）。
 - 前端 `renderTermPool` 改成呼叫一次這個端點，跟正在看哪一週無關；讀不到時術語池不顯示，console 印一句原因。
 - 有建議的詞在標籤上顯示建議譯名，跟沒有建議的看得出差別。
