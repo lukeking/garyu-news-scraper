@@ -45,10 +45,13 @@
 - 找 run：
   - `gh run list --workflow weekly-traffic.yml --limit 3 --json databaseId,createdAt,status,conclusion,event`
   - `gh run list --workflow traffic_daily.yml --limit 15 --json databaseId,createdAt,status,conclusion`
-- 週報的 `conclusion` 不是 `success`、而且只有最後一步「驗證本週資料可由 Supabase 讀取」失敗時，熱點分析與部署已經跑完：那一步排在部署之後，只把 run 標紅。
-  這時逐字引用 `✓ traffic buffer upsert 完成：` 那行、`所有 category 均無文章` 那行與 `[traffic] 處理失敗：` 開頭的行（有哪幾行引哪幾行，都沒有就寫沒有），
-  再逐字引用驗證那一步自己最後的錯誤行。錯誤行說的是讀不到本週的交通資料（`尚未讀到本週 traffic 資料`）→ 照前面引到的行寫出是週一沒有新的交通列，還是收集失敗。
-  是別的錯誤（HTTP 錯誤、逾時、金鑰未設定）→ 寫「驗證那一步自己失敗」並引那一行，不歸到前兩種。引到的行分不出是哪一種 → 寫「無法驗證」。
+- 週報的 `conclusion` 不是 `success` 時，用 `gh run view <ID> --json jobs` 看是哪一步失敗。「執行週報程式（寫入 Supabase）」設了 `continue-on-error`，它失敗時熱點分析與部署照跑。失敗的步驟照下面兩條寫，兩條都中就兩條都寫：
+  - 「週報程式失敗時讓 run 失敗」失敗（`#280` 在 2026-12-21 merge，之後的 run 才有這一步）＝ `main.py` 有類別處理失敗、以 exit 1 結束。
+    逐字引用 `[traffic] 處理失敗：` 開頭的行與含 `[類別] traffic 處理失敗，這次執行以失敗結束` 的那行，寫成「收集失敗」。
+  - 「驗證本週資料可由 Supabase 讀取」失敗：它排在部署之後，熱點分析與部署已經跑完。
+    這時逐字引用 `✓ traffic buffer upsert 完成：` 那行、`所有 category 均無文章` 那行與 `[traffic] 處理失敗：` 開頭的行（有哪幾行引哪幾行，都沒有就寫沒有），
+    再逐字引用驗證那一步自己最後的錯誤行。錯誤行說的是讀不到本週的交通資料（`尚未讀到本週 traffic 資料`）→ 照前面引到的行寫出是週一沒有新的交通列，還是收集失敗。
+    是別的錯誤（HTTP 錯誤、逾時、金鑰未設定）→ 寫「驗證那一步自己失敗」並引那一行，不歸到前兩種。引到的行分不出是哪一種 → 寫「無法驗證」。
 - OUT OF SCOPE — 交棒本地：#8 的逐來源分解要查 Supabase，你打不到。把下面這行連同交通週報的 RUN_ID 寫進報告（彙整池的紀錄在那一支的 log 裡），不要自己重寫一份：
 
       .venv/bin/python scripts/replay_digest_pool.py <RUN_ID>
