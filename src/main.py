@@ -75,6 +75,7 @@ def _run(mode: str, categories: list, skipped: list) -> None:
                     "、".join(c.name for c in skipped), CATEGORY_ENV)
 
     all_analyzed = []
+    failed = []  # 丟出例外的類別：其他類別照跑完，最後由 _exit_failed 讓這一步以失敗結束
     stopped = False  # 第一級有沒有在某個類別的分析之前停下
     for cat in categories:
         try:
@@ -94,8 +95,11 @@ def _run(mode: str, categories: list, skipped: list) -> None:
             logger.info("--- [%s] 完成：%d 篇 ---", cat.name, len(analyzed))
         except Exception as e:
             logger.error("[%s] 處理失敗：%s", cat.name, e)
+            failed.append(cat.name)
 
     if not all_analyzed:
+        if failed:
+            _exit_failed(failed)
         if stopped:
             logger.info("第一級已在分析之前停下，其餘 category 沒有文章，結束執行")
         else:
@@ -113,6 +117,15 @@ def _run(mode: str, categories: list, skipped: list) -> None:
         logger.warning("==============================================")
 
     logger.info("========== 執行完成，共 %d 篇 ==========", len(all_analyzed))
+    if failed:
+        _exit_failed(failed)
+
+
+def _exit_failed(failed: list) -> None:
+    """有類別丟出例外時 exit 1，讓 Actions 的這一步標紅，後面的步驟照預設不跑。
+    只記 log、照樣 exit 0 的話，寫入失敗要到讀回驗證才看得出來（交通週報 run 50717900367）。"""
+    logger.error("[類別] %s 處理失敗，這次執行以失敗結束", "、".join(failed))
+    sys.exit(1)
 
 
 if __name__ == "__main__":
