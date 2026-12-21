@@ -1,0 +1,45 @@
+# Contract: 待確認佇列、auto-kb 的寫法、確認腳本（片 2）
+
+## migration 007
+
+`supabase_migrations/007_kb_review_queue.sql`：建 `kb_review_queue`（欄位見 `data-model.md`），`status` 與 `origin` 用 CHECK 限定值，開 RLS、不建 policy，最後 `NOTIFY pgrst, 'reload schema'`（`docs/standing-cautions.md`）。
+`scripts/setup_test_db.sh` 的 FILES 加這一支。prod 在片 2 merge 之前手動套用並讀回。
+
+## auto-kb（非不發布的跑法）
+
+1. 讀 `knowledge_base`（jp、tw、notes、auto_generated）與 `kb_review_queue`；任一個讀不到就印錯誤並結束（不送模型、不修補）。
+2. 從全部 FFXIV 文章收集標記；術語庫有的與 `IGNORED_MARKERS` 不算未知。
+3. 未知詞裡，佇列狀態是 `suggested` 或 `rejected` 的不送模型；其餘送出（一次呼叫）。
+4. 模型回答的每一項 upsert 成 `suggested`，帶建議欄位、`deviation_reason`、`suggested_run`；MUST NOT 寫 `knowledge_base`。
+5. Step 5 修補只用術語庫有的詞（`known_jp`、`known_tw`、`IGNORED_MARKERS`、`TW_NORMALISATION`），模型這一次的回答不進對照表。
+6. 修補後仍未解的詞 upsert 進佇列：沒有列的建成 `unresolved`；已有的只更新 `article_ids`、`updated_at`。佇列裡已在術語庫的詞刪掉。
+
+不發布的跑法（`GARYU_RUN_MODE` 的兩級，`src/run_mode.py`）照現行不寫任何表，佇列的寫入印成「會寫」的計數。
+
+## auto-kb 的 log（字面，測試鎖住）
+
+```text
+發現未知術語 N 個：…
+略過送模型：已有建議 N 個、已駁回 N 個
+送模型 N 個；模型回答 N 個
+待確認：新建建議 N 個；格式不合略過 N 個（逐項印原因）
+佇列：未解 N 個（新增 N 個）；移除已收錄 N 個
+修補：N 篇（只用術語庫已有的詞）
+```
+
+每一條不做的路徑（讀不到表、沒有未知詞、模型沒回答、全部已有建議）各印一句原因。
+
+## 確認腳本 `scripts/kb_review.py`
+
+```text
+python scripts/kb_review.py --target prod list
+python scripts/kb_review.py --target prod confirm <jp_term> [--tw <譯名>] [--note <一句>]
+python scripts/kb_review.py --target prod reject <jp_term>
+python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z [--apply]
+```
+
+- `--target` 必填：`prod` 要求主機是 `*.supabase.co`，`local` 要求 `127.0.0.1:54331`；對不上就拒跑，不退回預設（`test-write-destination`）。
+- `confirm`：寫一列 `knowledge_base`（`auto_generated = false`；notes 是建議的 notes，加「<日期> 確認」與 `--note`），刪佇列那一列，讀回兩邊。
+  `origin = migrated` 且譯名改過時，印出 `article_ids`，提醒那幾篇的舊譯名要另外處理。印一句「修補要再跑一次 auto-kb」。
+- `reject`：把狀態改成 `rejected`、清掉建議欄位，讀回。
+- `migrate`：選 `auto_generated = true` 且 `created_at` 晚於 `--since` 的列；不帶 `--apply` 只列出；帶了才搬進佇列（`suggested`、`origin = migrated`、`article_ids` 是含該譯名的文章）並從 `knowledge_base` 刪掉。
