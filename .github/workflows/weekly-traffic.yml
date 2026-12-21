@@ -76,7 +76,11 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
 
+      # 有類別處理失敗時 main.py exit 1。交通的 buffer 每天寫，這一步失敗只少一天份，熱點分析與部署照跑
+      # （已定 2026-12-21）；run 的紅燈由最後一步「週報程式失敗時讓 run 失敗」補上。weekly-ffxiv.yml 照預設擋下
       - name: 執行週報程式（寫入 Supabase）
+        id: weekly
+        continue-on-error: true
         run: python main.py
         env:
           # 只跑交通。其餘 env 兩支相同、不照類別刪：少一個變數時程式照跑，只是少收來源
@@ -163,3 +167,11 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+
+      # continue-on-error 讓 main.py 的失敗不算進 job；outcome 是套用它之前的結果，用來補回紅燈。
+      # 前面任何一步失敗時也照跑（!cancelled()）；訊息寫成 annotation，通知信看得到是哪一步
+      - name: 週報程式失敗時讓 run 失敗
+        if: ${{ !cancelled() && steps.weekly.outcome == 'failure' }}
+        run: |
+          echo "::error::「執行週報程式（寫入 Supabase）」以失敗結束：有類別處理失敗，原因在那一步 log 的 [ERROR] 行"
+          exit 1
