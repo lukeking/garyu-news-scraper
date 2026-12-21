@@ -32,6 +32,8 @@ ARTIFACT_VARS = {"TRAFFIC_POOL_DIR", "ANALYSIS_OUTPUT_DIR", "FFXIV_POOL_DUMP"}
 MAIN, TRAFFIC, AUTO_KB = "python main.py", "python scripts/traffic_weekly_analysis.py", "python scripts/auto_kb.py"
 TAKE, COMPARE = "python scripts/dry_run_counts.py take", "python scripts/dry_run_counts.py compare"
 VERIFY, PING = "驗證本週資料可由 Supabase 讀取", "Ping Supabase（防免費 tier 閒置暫停）"
+MAIN_ID, MAIN_FAILED = "weekly", "週報程式失敗時讓 run 失敗"
+MAIN_FAILED_IF = "${{ !cancelled() && steps.weekly.outcome == 'failure' }}"
 PREP_STEPS = 8
 GUARD_ENV = {"LEVEL": LEVEL_EXPR}
 CATEGORY_GUARD_ENV = {"CATEGORY": CATEGORY_EXPR}
@@ -115,6 +117,10 @@ def runs_main(step):
 
 def main_env(wf):
     return (find_run(wf, MAIN) or {}).get("env") or {}
+
+
+def _is_main_failed(step):
+    return step.get("name") == MAIN_FAILED
 
 
 # ── 各類檢查：回傳問題清單
@@ -346,6 +352,7 @@ def own_steps(cat):
              f"部署 garyu-{cat}-news": lambda s: f"--project-name=garyu-{cat}-news" in run_of(s)}
     if cat == "traffic":
         marks["週交通熱點分析"] = lambda s: run_of(s) == TRAFFIC
+        marks[MAIN_FAILED] = _is_main_failed
     else:
         marks["上傳 ffxiv-pool"] = lambda s: (s.get("with") or {}).get("name") == "ffxiv-pool"
     return marks
@@ -376,10 +383,13 @@ def _step_key(step):
 
 
 def _normalized(step, cat):
-    """main 只差 GARYU_CATEGORY、讀回驗證只差類別名：拿掉這兩處之後兩支要逐字相同。"""
+    """main 只差 GARYU_CATEGORY 與交通的 id、continue-on-error，讀回驗證只差類別名：拿掉這幾處之後兩支要逐字相同。"""
     s = copy.deepcopy(step)
     if run_of(s) == MAIN:
         (s.get("env") or {}).pop("GARYU_CATEGORY", None)
+        if cat == "traffic":
+            s.pop("id", None)
+            s.pop("continue-on-error", None)
     elif s.get("name") == VERIFY:
         s["run"] = s["run"].replace(cat, "<類別>")
     return s
@@ -419,12 +429,12 @@ def _verify_neighbours(cat):
     """讀回驗證之前要有的步驟、之後要有的步驟（說法 → 判斷）。"""
     main, own = {MAIN: runs_main}, own_steps(cat)
     if cat == "traffic":
-        return {**main, **own}, {}
+        return {**main, **{k: v for k, v in own.items() if k != MAIN_FAILED}}, {MAIN_FAILED: own[MAIN_FAILED]}
     return main, {k: own[k] for k in (f"複製共用資源到 pages/{cat}", f"部署 garyu-{cat}-news")}
 
 
 def verify_place_problems(f):
-    """交通的熱點分析讀前六天 daily 的列：讀回驗證排在 main 與交通獨有的步驟全部之後，只標紅、不擋部署。
+    """交通的熱點分析讀前六天 daily 的列：讀回驗證排在 main 與交通獨有的步驟之後，只標紅、不擋部署；補紅燈那一步排在它後面。
     FFXIV 的部署靠當次的寫入：讀回驗證排在 main 之後，擋在複製與部署之前。"""
     problems = []
     for cat in CATEGORIES:
@@ -441,9 +451,29 @@ def verify_place_problems(f):
     return problems
 
 
+def _gate_exception(cat, step):
+    """交通 main 失敗時熱點分析與部署照跑（buffer 每天寫，只少一天份，已定 2026-12-21）：main 帶 continue-on-error，
+    補紅燈那一步看 main 的 outcome。回傳這一步唯一准有的 (鍵, 值)；FFXIV 沒有例外。"""
+    if cat == "traffic" and runs_main(step):
+        return ("continue-on-error", True)
+    if cat == "traffic" and _is_main_failed(step):
+        return ("if", MAIN_FAILED_IF)
+    return None
+
+
+def _main_failed_problems(wf):
+    main, last = find_run(wf, MAIN), find_named(wf, MAIN_FAILED)
+    problems = []
+    if main is None or main.get("continue-on-error") is not True or main.get("id") != MAIN_ID:
+        problems.append(f"{FORMAL['traffic']} 的 main 要有 id: {MAIN_ID} 與 continue-on-error: true（失敗時熱點分析與部署照跑）")
+    if last is None or last.get("if") != MAIN_FAILED_IF or run_of(last).splitlines()[-1:] != ["exit 1"]:
+        problems.append(f"{FORMAL['traffic']} 要恰好一步「{MAIN_FAILED}」：if 是 {MAIN_FAILED_IF}，最後一行 exit 1")
+    return problems
+
+
 def gate_problems(f):
     """main 起的每一步靠預設的「前面都成功才跑」串起來：讀回驗證失敗要讓 run 變紅，FFXIV 那支還靠它擋下複製與部署。
-    所以 job 與這些步驟都不能有 if 或 continue-on-error；例外只有 ffxiv-pool 的上傳（前面失敗時也要傳）。"""
+    所以 job 與這些步驟都不能有 if 或 continue-on-error；例外是 ffxiv-pool 的上傳（前面失敗時也要傳）與 _gate_exception。"""
     problems = []
     for cat in CATEGORIES:
         all_steps = steps(f[cat])
@@ -451,11 +481,11 @@ def gate_problems(f):
         if first is None:
             problems.append(f"{FORMAL[cat]} 找不到跑 main.py 的步驟，檢查打偏了")
             continue
-        gated = [("job", the_job(f[cat]))] + [(f"「{_step_key(s)}」", s) for s in all_steps[first:]
-                                              if (s.get("with") or {}).get("name") != "ffxiv-pool"]
-        problems += [f"{FORMAL[cat]} 的 {what} 不能有 {key}：{it[key]!r}" for what, it in gated
-                     for key in ("if", "continue-on-error") if key in it]
-    return problems
+        gated = [("job", the_job(f[cat]), None)] + [(f"「{_step_key(s)}」", s, _gate_exception(cat, s)) for s in all_steps[first:]
+                                                    if (s.get("with") or {}).get("name") != "ffxiv-pool"]
+        problems += [f"{FORMAL[cat]} 的 {what} 不能有 {key}：{it[key]!r}" for what, it, allowed in gated
+                     for key in ("if", "continue-on-error") if key in it and allowed != (key, it[key])]
+    return problems + _main_failed_problems(f["traffic"])
 
 
 def guard_problems(dry):
@@ -970,6 +1000,18 @@ MUTATIONS = {
     "兩支的讀回驗證失敗都不算": (_set_key(CATEGORIES, _is_verify, "continue-on-error", True), "gate"),
     "兩支的讀回驗證都被關掉": (_set_key(CATEGORIES, _is_verify, "if", "${{ false }}"), "gate"),
     "兩支的 main 失敗都不算": (_set_key(CATEGORIES, runs_main, "continue-on-error", True), "gate"),
+    "FFXIV 的 main 失敗不算": (_set_key(["ffxiv"], runs_main, "continue-on-error", True), "gate"),
+    "交通的 main 失敗時擋下熱點分析與部署": (lambda f: _step(f["traffic"], runs_main).pop("continue-on-error"), "gate"),
+    "交通的 main 加了 if": (_set_key(["traffic"], runs_main, "if", ALWAYS), "gate"),
+    "交通 main 的 id 改了、補紅燈那一步沒跟上": (_set_key(["traffic"], runs_main, "id", "main"), "gate"),
+    "交通少了補紅燈那一步": (_drop_step("traffic", _is_main_failed), "gate"),
+    "補紅燈那一步不看 main 的結果": (_set_key(["traffic"], _is_main_failed, "if", ALWAYS), "gate"),
+    "補紅燈那一步取消時也跑": (_set_key(["traffic"], _is_main_failed, "if",
+                                     "${{ always() && steps.weekly.outcome == 'failure' }}"), "gate"),
+    "補紅燈那一步不失敗": (_replace_run("traffic", _is_main_failed, "exit 1", "exit 0"), "gate"),
+    "補紅燈那一步的失敗不算": (_set_key(["traffic"], _is_main_failed, "continue-on-error", True), "gate"),
+    "補紅燈那一步排到讀回驗證之前": (_move_next_to("traffic", _is_main_failed, _is_verify), "verify_place"),
+    "FFXIV 也有補紅燈那一步": (_copy_step_into("traffic", "ffxiv", _is_main_failed), "exclusive"),
     "兩支的 setup-node 都被關掉": (_set_key(CATEGORIES, _is_setup_node, "if", "${{ false }}"), "gate"),
     "兩支的 job 失敗都不算": (_set_job_key("continue-on-error", True), "gate"),
     "兩支的 job 都被關掉": (_set_job_key("if", "${{ false }}"), "gate"),
