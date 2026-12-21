@@ -16,7 +16,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src import artifacts, run_mode
+from src import artifacts, run_mode, term_consistency
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -142,9 +142,11 @@ _MAX_OUTPUT_TOKENS = 4096
 _TIMEOUT_SECONDS = 60
 
 
-def call_gemini(terms: list[str], api_key: str, model_name: str) -> list[dict]:
+def call_gemini(terms: list[str], api_key: str, model_name: str, kb: dict[str, str] | None = None) -> list[dict]:
     terms_list = "\n".join(terms)
     user_prompt = USER_PROMPT_TMPL.format(terms_list=terms_list)
+    # 待翻譯術語含既有詞根（パーティリスト 含 パーティ）時，把詞根的譯法一起給模型
+    user_prompt += term_consistency.prompt_block(terms, kb or {})
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}"
@@ -310,7 +312,7 @@ def _run(mode: str) -> None:
     else:
         logger.info("發現未知術語 %d 個：%s", len(unknown_terms), ", ".join(sorted(unknown_terms)))
         # Step 3 — call Gemini
-        gemini_entries = call_gemini(list(unknown_terms), gemini_api_key, gemini_model)
+        gemini_entries = call_gemini(list(unknown_terms), gemini_api_key, gemini_model, known_jp)
 
     # Step 4 — insert valid entries
     newly_added: dict[str, str] = {}  # jp_term -> tw_term
@@ -345,6 +347,7 @@ def _run(mode: str) -> None:
 
     if dry:
         _report_would_write(mode, would_write, sorted(unknown_terms))
+    _report_base_term_mismatches(newly_added, known_jp)
 
     # Step 5 — inline re-resolution
     # replacement_map covers: (a) newly Gemini-resolved jp→tw, (b) already-known
@@ -420,6 +423,19 @@ def _run(mode: str) -> None:
         return
     logger.info("Auto-KB 完成：新增 %d 個術語，%d 個術語仍待審查",
                 len(newly_added), len(all_miss_terms))
+
+
+def _report_base_term_mismatches(newly_added: dict[str, str], known_jp: dict[str, str]) -> None:
+    """新詞的原文含既有詞根、譯名卻沒沿用詞根譯法的，列進 log 並加一行 Actions annotation；不擋寫入。"""
+    found = term_consistency.find_mismatches(newly_added, known_jp)
+    if not found:
+        return
+    logger.warning("========== ⚠️  詞根不一致 待審查 ==========")
+    for jp, tw, base, base_tw in found:
+        logger.warning("  • %s → %s：含詞根 %s，詞根譯為 %s", jp, tw, base, base_tw)
+    logger.warning("確認是官方譯名的，記進 src/term_consistency.py 的 CONFIRMED_EXCEPTIONS")
+    logger.warning("==============================================")
+    print(f"::warning::術語收錄：{len(found)} 個新詞的譯名沒沿用詞根譯法，清單在「詞根不一致」那段 log", flush=True)
 
 
 def _analysis_output_rows() -> list[dict]:

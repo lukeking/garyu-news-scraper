@@ -119,10 +119,11 @@ def run_main(monkeypatch):
         monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "fake-not-a-real-key")
         monkeypatch.setenv("GEMINI_API_KEY", "fake-not-a-real-key")
 
-        calls = []
+        calls, call_args = [], []
         monkeypatch.setattr(
             auto_kb, "call_gemini",
-            lambda terms, *a, **k: (calls.append(sorted(terms)) or list(gemini_entries or [])),
+            lambda terms, *a, **k: (calls.append(sorted(terms)) or call_args.append(a)
+                                    or list(gemini_entries or [])),
         )
         # main() 正常路徑是直接回傳；早退只發生在錯誤或無事可做的分支，
         # 且依 docstring「Always exits 0」一律是 0。兩種都接受，非零則失敗。
@@ -130,7 +131,7 @@ def run_main(monkeypatch):
             auto_kb.main()
         except SystemExit as exc:
             assert exc.code in (0, None), f"main() 以非零碼結束：{exc.code}"
-        db.gemini_calls = calls
+        db.gemini_calls, db.gemini_args = calls, call_args
         return db
     return _run
 
@@ -473,3 +474,61 @@ def test_call_gemini_sends_header_on_every_retry(fake_requests):
     for i, sent in enumerate(fake_requests.posts, 1):
         assert "key=" not in sent["url"], f"第 {i} 次的 URL 不該含 key="
         assert sent["headers"]["x-goog-api-key"] == "dummy-key-for-test", f"第 {i} 次沒帶 header"
+
+
+# ── 詞根一致性（src/term_consistency.py）：生成前給詞根、生成後檢查 ──────────
+
+def test_call_gemini_prompt_lists_base_terms(fake_requests):
+    fake_requests.queue.append(_FakeResponse("[]"))
+
+    auto_kb.call_gemini(["パーティリスト"], "fake-not-a-real-key", "gemini-x-flash",
+                        {"パーティ": "隊伍", "ジョブ": "職業"})
+
+    text = fake_requests.posts[0]["payload"]["contents"][0]["parts"][0]["text"]
+    assert "パーティ → 隊伍" in text
+    assert "ジョブ → 職業" not in text, "只給待翻譯術語含的詞根"
+
+
+def test_call_gemini_prompt_without_base_terms_is_unchanged(fake_requests):
+    fake_requests.queue.append(_FakeResponse("[]"))
+
+    auto_kb.call_gemini(["オメガ"], "fake-not-a-real-key", "gemini-x-flash", {"パーティ": "隊伍"})
+
+    text = fake_requests.posts[0]["payload"]["contents"][0]["parts"][0]["text"]
+    assert text == auto_kb.USER_PROMPT_TMPL.format(terms_list="オメガ")
+
+
+def test_main_passes_kb_to_gemini(run_main):
+    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
+    db = run_main(kb, [_article(40, "打開 [[パーティリスト]]")])
+
+    assert db.gemini_args[0][2] == {"パーティ": "隊伍"}
+
+
+def test_base_term_mismatch_is_flagged_but_still_written(run_main, caplog, capsys):
+    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
+    entries = [{"jp_term": "パーティリスト", "tw_term": "小隊列表"}]
+    db = run_main(kb, [_article(41, "打開 [[パーティリスト]]")], gemini_entries=entries)
+
+    assert [r["jp_term"] for r in db.inserted] == ["パーティリスト"], "檢查只報告，不擋寫入"
+    assert "パーティリスト → 小隊列表：含詞根 パーティ，詞根譯為 隊伍" in caplog.text
+    assert "::warning::術語收錄：1 個新詞" in capsys.readouterr().out
+
+
+def test_base_term_consistent_translation_is_not_flagged(run_main, caplog, capsys):
+    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
+    entries = [{"jp_term": "パーティリスト", "tw_term": "隊伍列表"}]
+    run_main(kb, [_article(42, "打開 [[パーティリスト]]")], gemini_entries=entries)
+
+    assert "詞根不一致" not in caplog.text
+    assert "::warning::" not in capsys.readouterr().out
+
+
+def test_confirmed_exception_is_not_flagged(run_main, caplog, monkeypatch):
+    monkeypatch.setattr(auto_kb.term_consistency, "CONFIRMED_EXCEPTIONS",
+                        frozenset({("パーティリスト", "パーティ")}))
+    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
+    entries = [{"jp_term": "パーティリスト", "tw_term": "小隊列表"}]
+    run_main(kb, [_article(43, "打開 [[パーティリスト]]")], gemini_entries=entries)
+
+    assert "詞根不一致" not in caplog.text
