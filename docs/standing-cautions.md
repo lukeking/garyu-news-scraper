@@ -106,3 +106,15 @@ sequences 一併撤銷；既有的表不受影響。本 repo 的 Python、Action
 - 只給 `service_role`。不要照通知信的範本也給 `anon`／`authenticated`：沒有任何元件用這兩個角色。
 - **本機整合測試抓不到漏寫**：`scripts/setup_test_db.sh` 在所有 SQL 套用完之後，把 public 的每張表都授權給
   `service_role`，所以漏寫 GRANT 的新表本機照樣會過，要到 prod 第一次排程執行才失敗。
+
+### 建、搬 extension 或改型別所在的 schema 之後，接著跑 `NOTIFY pgrst, 'reload schema';`
+
+原出處：2026-12-21 交通週報 run `50717900367` 的寫入失敗（`#280` 由此而來）；同日對 prod 唯讀查 `extensions.pgrst_ddl_watch()`。
+
+PostgREST 靠 schema cache 認型別。Supabase 的 `extensions.pgrst_ddl_watch()` 只在部分 DDL（建表改表、建函式、建型別等）之後發 reload，
+清單裡沒有 `CREATE EXTENSION`、`ALTER EXTENSION`。2026-12-20 pgvector 從 `public` 搬到 `extensions` 之後，cache 還記著 `public.vector`，
+帶 `embedding` 欄的寫入以 `42704 type "public.vector" does not exist` 失敗，到 12-21 手動 `NOTIFY` 才恢復。
+
+- 在 prod 建、搬 extension，或改型別所在的 schema，同一次操作接著跑 `NOTIFY pgrst, 'reload schema';`。
+- 寫入出現 `type "public.<型別>" does not exist`（42704）時，先查 schema cache 重載過沒有，再查程式。
+- 只有交通的寫入帶 `embedding`（daily 與週報都走 `src/storage.py` 的 `upsert_traffic_buffer`），這類失敗會先出現在交通；FFXIV 不帶這一欄。
