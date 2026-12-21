@@ -46,8 +46,9 @@
   - `gh run list --workflow weekly-traffic.yml --limit 3 --json databaseId,createdAt,status,conclusion,event`
   - `gh run list --workflow traffic_daily.yml --limit 15 --json databaseId,createdAt,status,conclusion`
 - 週報的 `conclusion` 不是 `success` 時，用 `gh run view <ID> --json jobs` 看是哪一步失敗。「執行週報程式（寫入 Supabase）」設了 `continue-on-error`，它失敗時熱點分析與部署照跑。失敗的步驟照下面兩條寫，兩條都中就兩條都寫：
-  - 「週報程式失敗時讓 run 失敗」失敗（`#280` 在 2026-12-21 merge，之後的 run 才有這一步）＝ `main.py` 有類別處理失敗、以 exit 1 結束。
-    逐字引用 `[traffic] 處理失敗：` 開頭的行與含 `[類別] traffic 處理失敗，這次執行以失敗結束` 的那行，寫成「收集失敗」。
+  - 「週報程式失敗時讓 run 失敗」失敗（`#280` 在 2026-12-21 merge，之後的 run 才有這一步）＝「執行週報程式（寫入 Supabase）」那一步以失敗結束（`main.py` exit 1）。
+    逐字引用 `[traffic] 處理失敗：` 開頭的行與含 `[類別] traffic 處理失敗，這次執行以失敗結束` 的那行，寫成「週報程式失敗」；原因照 `[traffic] 處理失敗：` 那行寫，不自己歸到收集、過濾、分析或發布哪一段。
+    兩行都沒有 ＝ `main.py` 在逐類別處理之前就失敗（例：`GARYU_CATEGORY` 的值不認得）：逐字引用那一步 log 最後的錯誤行，一樣寫成「週報程式失敗」。
   - 「驗證本週資料可由 Supabase 讀取」失敗：它排在部署之後，熱點分析與部署已經跑完。
     這時逐字引用 `✓ traffic buffer upsert 完成：` 那行、`所有 category 均無文章` 那行與 `[traffic] 處理失敗：` 開頭的行（有哪幾行引哪幾行，都沒有就寫沒有），
     再逐字引用驗證那一步自己最後的錯誤行。錯誤行說的是讀不到本週的交通資料（`尚未讀到本週 traffic 資料`）→ 照前面引到的行寫出是週一沒有新的交通列，還是收集失敗。
