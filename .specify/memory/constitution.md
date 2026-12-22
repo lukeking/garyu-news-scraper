@@ -139,8 +139,8 @@ be consulted by `src/analyzer.py` before generating any FFXIV summary.
 - The knowledge base is stored in the Supabase `knowledge_base` table and queried at
   analysis runtime; it is the sole source of truth for FFXIV term translations.
 - The AI analyzer MUST NOT invent game-term translations or romanizations. Unknown terms
-  MUST be written as `[[term]]` placeholders; a placeholder is replaced only once its term
-  is in the `knowledge_base` table.
+  MUST be written as `[[term]]` placeholders; the auto-KB job resolves a placeholder once
+  its term has a confirmed entry in the `knowledge_base` table.
 - The auto-KB job (`scripts/auto_kb.py`) runs weekly after the pipeline and MUST NOT write
   the `knowledge_base` table. It proposes translations only for terms it can resolve with
   high confidence (sourced from official TW patch notes, TW wikis, or established community
