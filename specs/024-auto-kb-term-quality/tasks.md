@@ -1,5 +1,7 @@
 # Tasks: auto-kb 術語收錄的品質
 
+> Markers: [ ] not started · [-] implemented, awaiting review · [X] reviewed + verified (verification-only task: main-verified)
+
 **Input**: Design documents from `specs/024-auto-kb-term-quality/`
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
 
@@ -11,7 +13,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 記下基準：在 `024-auto-kb-term-quality` 跑 `python -m pytest tests/unit -q` 與 `npm test`，兩行摘要寫進片 2 的 PR 內文
+- [X] T001 記下基準：在 `024-auto-kb-term-quality` 跑 `python -m pytest tests/unit -q` 與 `npm test`，兩行摘要寫進片 2 的 PR 內文
 
 ## Phase 2: Foundational（片 2 的前提）
 
