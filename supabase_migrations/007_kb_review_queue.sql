@@ -17,8 +17,10 @@ CREATE TABLE IF NOT EXISTS kb_review_queue (
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 新表不會自動授權給 Data API 的角色（docs/standing-cautions.md）；只給 service_role，不建 policy
+-- 只留 service_role，不建 policy。專案的預設權限也會授權給 anon、authenticated（docs/standing-cautions.md），
+-- 所以明寫 REVOKE：別的 key 讀這張表要得到權限錯誤，不是 RLS 篩成的 0 列。
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.kb_review_queue TO service_role;
+REVOKE ALL ON public.kb_review_queue FROM anon, authenticated;
 ALTER TABLE public.kb_review_queue ENABLE ROW LEVEL SECURITY;
 
 NOTIFY pgrst, 'reload schema';

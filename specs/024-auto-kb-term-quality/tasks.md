@@ -30,13 +30,14 @@
 - [-] T006 [P] [US2] [FR-008, FR-014] 先寫測試 `tests/unit/test_kb_review.py`：`--target` 跟連線主機對不上就拒跑；`confirm`（照建議、改譯名、`migrated` 改譯名時印文章）；`reject`；`list`；`migrate` 的選列（時間界、自動與人工、已在佇列）與不帶 `--apply` 不寫
 - [-] T007 [US2] [FR-008, FR-014] 新增 `scripts/kb_review.py`，T006 轉綠
 - [X] T008 [US2] [FR-007, FR-008] 修訂 `.specify/memory/constitution.md`：VI 兩句、Technology Constraints 一句、Operations & Deployment 一句（研究 R7），2.3.2 → 2.4.0，Sync Impact Report
-- [ ] T009 [US2] [FR-007] prod：片 2 merge 之前在 dashboard 套 `007_kb_review_queue.sql`，唯讀查詢讀回表、欄位、RLS，結果寫進 PR
+- [ ] T009 [US2] [FR-007] prod：片 2 merge 之前在 dashboard 套 `007_kb_review_queue.sql`，唯讀查詢讀回表、欄位、RLS、授權（T031 的 REVOKE 套用之後只剩 `postgres` 與 `service_role`），結果寫進 PR
 - [ ] T010 [US2] [FR-014] prod：片 2 merge 之後跑 `python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z`，對過清單再加 `--apply`；筆數與每一列的文章清單寫進 PR
 - [X] T026 [US2] [FR-011, SC-005] 標記已從所有文章消失的 `unresolved` 列由 auto-kb 清掉（`contracts/review-queue.md` 第 6 步，已定 2026-12-22）：先在 `tests/unit/test_auto_kb_review_queue.py` 寫會紅的測試，再改 `scripts/auto_kb.py`；不發布的跑法不判斷這一項
 - [X] T027 [US2] [FR-007, FR-012] `docs/dry-run.md` 跟著片 2 改：術語收錄不再寫術語庫、`auto_kb_entries.json` 是待確認的建議、不發布時佇列的句子、計數表的說明
 - [-] T028 [US2] [FR-007, FR-008] `README.md` 跟著片 2 改：「FFXIV 知識庫」一節（auto-kb 只提出待確認的建議、確認與駁回用 `scripts/kb_review.py`、人工條目照舊直接寫）與模組表 `scripts/auto_kb.py` 那一列，加 `scripts/kb_review.py` 一列；`src/main.py` 的 `[KB MISS]` 提示句（還寫 auto-kb job 會收錄有把握的術語）一起改
 - [-] T029 [US2] [FR-008, FR-014] 本機測試庫的 `knowledge_base` 表與確認腳本的整合測試（已定 2026-12-22）：新增 `db/knowledge_base.sql`（照 2026-12-22 從 prod 唯讀讀回的欄位，見 `data-model.md`），`scripts/setup_test_db.sh` 的 FILES 加這一支；新增 `tests/integration/test_kb_review.py`：`confirm`、`reject`、`migrate`（不帶與帶 `--apply`）對本機 54331 真的跑一次
-- [ ] T030 [US2] [FR-007] 不發布的前後計數加第八項 `kb_review_queue`（已定 2026-12-22）：`scripts/dry_run_counts.py`、`tests/unit/test_dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml` 與它的 parity 測試、`docs/dry-run.md`
+- [ ] T030 [US2] [FR-007] 不發布的前後計數加第八項 `kb_review_queue`（已定 2026-12-22）：`scripts/dry_run_counts.py`、`tests/unit/test_dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml` 與它的 parity 測試、`docs/dry-run.md`；Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，不退回 `SUPABASE_KEY`（已定 2026-12-22）
+- [-] T031 [US2] [FR-007] 新表只留 `service_role` 的授權（已定 2026-12-22）：`supabase_migrations/007_kb_review_queue.sql` 加 `REVOKE ALL … FROM anon, authenticated` 並更正註解，`tests/unit/test_auto_kb_review_queue.py` 釘住那一行；`docs/standing-cautions.md`「新表要在同一份 SQL 授權給 `service_role`」改成 2026-12-22 量到的事實；prod 套 REVOKE 之後的讀回記在 T009
 
 ## Phase 4: User Story 1 - 詞根一致性（片 1，PR `#281`，片 2 merge 之後）
 
@@ -73,7 +74,7 @@
 
 ## Dependencies & Execution Order
 
-- T002 → T003 → T004 → T005 → T026 → T027；T006 → T007 → T029 → T028（可與 T004～T005 平行）；T030 在 T005 之後；T008 跟 T005 同一個 PR；T009 在片 2 merge 之前，T010 在 merge 之後。
+- T002 → T003 → T004 → T005 → T026 → T027；T006 → T007 → T029 → T028（可與 T004～T005 平行）；T030 在 T005 之後；T031 在 T009 套表之後；T008 跟 T005 同一個 PR；T009 在片 2 merge 之前，T010 在 merge 之後。
 - 片 2 merge → T011 → T012～T016 → T021、T022 → `#281` merge。
 - T017～T020 可在片 2 merge 之後開工；T023 在片 3 部署之後。
 - T025 最後，等真的 run。
@@ -100,6 +101,6 @@ T012（term_consistency 的測試）與 T014（auto-kb 的測試）不同檔，�
 | RU3 憲章 2.4.0 | T008 | 憲章字句跟收錄流程一致 | RU1 的設計 | 對需求審（cold review） | `.specify/memory/constitution.md`、`research.md` R7 | 規則字句，審法不同 |
 | RU4 詞根一致性 | T011、T012、T013、T014、T015、T016 | 詞根段、例外、偏離、三態、白名單、技能名規則 | 片 2 已 merge | `pytest tests/unit`、突變紀錄 | `src/term_consistency.py`、`scripts/auto_kb.py`、兩支測試、`contracts/auto-kb-prompt.md` | 同一份 prompt 與同一個報告 |
 | RU5 術語池 | T017、T018、T019 | 術語池讀端點、不分週、建議標未確認 | RU1 的表 | `npm test`；Worker 沒有 runner | `workers/api/src/index.js`、`pages/shared/app.js`、`pages/shared/shared.css`、測試、`contracts/term-pool-api.md` | 端點與讀它的頁面是同一個結果 |
-| RU8 不發布的第八項計數 | T030 | 不發布的前後比對涵蓋 `kb_review_queue` | RU1 的表 | `pytest tests/unit/test_dry_run_counts.py`、`tests/unit/test_workflow_parity.py` | `scripts/dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml`、測試、`docs/dry-run.md` | 另一支腳本與 workflow，結果不靠確認腳本 |
+| RU8 不發布的第八項計數與新表授權 | T030、T031 | 不發布的前後比對涵蓋 `kb_review_queue`、Supabase 的計數只認 service role key；新表只留 `service_role` 的授權 | RU1 的表 | `pytest tests/unit/test_dry_run_counts.py`、`tests/unit/test_workflow_parity.py`、`tests/unit/test_auto_kb_review_queue.py`；prod 讀回授權 | `scripts/dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml`、測試、`docs/dry-run.md`、`supabase_migrations/007_*`、`docs/standing-cautions.md` | 都在讓錯的 key 出聲，結果不靠確認腳本 |
 | RU6（verification-only） | T001、T009、T010、T020、T021、T022、T023、T024 | 基準、prod 套表與遷移、BACKLOG、量測、簽核、spec-wide review | 各自的片 | 讀回與量測的讀數寫進 PR | 各 PR 內文 | 只跑既有入口、改紀錄 |
 | RU7（verification-only） | T025 | 上線後讀回 | 片 2、片 3 上線 | 讀指名的 run | 讀回那一列 | 等真的 run |

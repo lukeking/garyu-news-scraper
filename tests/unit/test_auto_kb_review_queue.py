@@ -482,6 +482,8 @@ def test_migration_grants_only_service_role_and_enables_row_level_security():
     sql = _migration()
     assert re.findall(r"^GRANT .*$", sql, re.M) == [
         "GRANT SELECT, INSERT, UPDATE, DELETE ON public.kb_review_queue TO service_role;"]
+    assert re.findall(r"^REVOKE .*$", sql, re.M) == [
+        "REVOKE ALL ON public.kb_review_queue FROM anon, authenticated;"], "預設權限會授權給這兩個角色，要明寫撤掉"
     assert "ALTER TABLE public.kb_review_queue ENABLE ROW LEVEL SECURITY;" in sql
     assert "CREATE POLICY" not in sql
     assert sql.rstrip().endswith("NOTIFY pgrst, 'reload schema';")

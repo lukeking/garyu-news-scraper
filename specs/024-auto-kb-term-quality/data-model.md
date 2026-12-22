@@ -25,7 +25,7 @@
 | `suggested_run` | text | 給出建議的那一次 run（GitHub run id），沒有就空 |
 | `created_at`、`updated_at` | timestamptz | |
 
-- RLS 開啟、不給 anon 任何 policy；auto-kb、確認腳本、Worker 都用 service role。
+- RLS 開啟、不給 anon 任何 policy；auto-kb、確認腳本、Worker 都用 service role。`anon`、`authenticated` 的表授權撤掉（已定 2026-12-22）：別的 key 讀到的是權限錯誤，不是 RLS 篩成的 0 列。
 
 ### 狀態轉移
 

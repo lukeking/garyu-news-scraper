@@ -2,7 +2,7 @@
 
 ## migration 007
 
-`supabase_migrations/007_kb_review_queue.sql`：建 `kb_review_queue`（欄位見 `data-model.md`），`status` 與 `origin` 用 CHECK 限定值，開 RLS、不建 policy，最後 `NOTIFY pgrst, 'reload schema'`（`docs/standing-cautions.md`）。
+`supabase_migrations/007_kb_review_queue.sql`：建 `kb_review_queue`（欄位見 `data-model.md`），`status` 與 `origin` 用 CHECK 限定值，只授權 `service_role`、撤掉 `anon` 與 `authenticated`（專案的預設權限會授權給它們，已定 2026-12-22），開 RLS、不建 policy，最後 `NOTIFY pgrst, 'reload schema'`（`docs/standing-cautions.md`）。
 `scripts/setup_test_db.sh` 的 FILES 加這一支。prod 在片 2 merge 之前手動套用並讀回。
 
 ## auto-kb（非不發布的跑法）
