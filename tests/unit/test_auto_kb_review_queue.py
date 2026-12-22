@@ -21,6 +21,7 @@ KB = [{"jp_term": "ララ", "tw_term": "拉拉菲爾族"}]
 OMEGA = {"jp_term": "オメガ", "tw_term": "歐米茄", "en_term": "Omega", "category": "副本", "notes": "一句說明",
          "deviation_reason": "玩家俗稱"}
 NO_UNKNOWN = "沒有未知術語需要解析，跳過 Gemini；Step 5 的修補仍會執行"
+DRY_GONE = "[不發布] 佇列：標記已消失的詞這次不判斷，只讀了這一次的輸出，不是全部文章"
 ALL_HANDLED = "未知術語都已有建議或已駁回，這一次不送模型"
 NO_ANSWER = "模型沒有回答任何詞，這一次沒有新建議"
 KEYS = {"knowledge_base": "jp_term", "kb_review_queue": "jp_term", "articles": "id"}
@@ -304,7 +305,7 @@ def test_unresolved_terms_are_recorded_and_terms_now_in_the_knowledge_base_remov
     rows = _queue(h)
     assert {t: (r["status"], r["article_ids"]) for t, r in rows.items()} == {
         "舊詞": ("unresolved", [5]), "新詞": ("unresolved", [2, 5])}, "正規化表換掉的詞不算未解"
-    assert "佇列：未解 2 個（新增 1 個）；移除已收錄 2 個" in msgs
+    assert "佇列：未解 2 個（新增 1 個）；移除已收錄 2 個；移除標記已消失 0 個" in msgs
 
 
 def test_a_migrated_row_keeps_the_articles_that_hold_its_old_translation(h):
@@ -337,8 +338,68 @@ def test_a_failed_queue_write_is_named_not_counted_and_the_rest_go_on(h):
     assert "無法把未解的詞 舊詞 寫進佇列：模擬失敗" in msgs
     assert "無法從佇列移除 ララ：模擬失敗" in msgs
     assert "待確認：新建建議 1 個；格式不合略過 0 個（逐項印原因）" in msgs
-    assert "佇列：未解 4 個（新增 1 個）；移除已收錄 1 個" in msgs
+    assert "佇列：未解 4 個（新增 1 個）；移除已收錄 1 個；移除標記已消失 0 個" in msgs
     assert set(_queue(h)) == {"ララ", "舊詞", "後一個詞", "新詞"}
+
+
+# ── 標記已從所有文章消失的未解詞 ───────────────────────────────
+
+def _gone_line(open_terms, in_kb, gone):
+    return f"佇列：未解 {open_terms} 個（新增 0 個）；移除已收錄 {in_kb} 個；移除標記已消失 {gone} 個"
+
+
+def test_an_unresolved_row_whose_marker_is_gone_everywhere_is_removed_and_counted(h):
+    msgs = h.run([_article(1, "沒有標記")], queue=[_queued("消失的詞", "unresolved"), _queued("也消失的詞", "unresolved")])
+    assert _queue(h) == {}
+    assert _gone_line(0, 0, 2) in msgs
+    assert DRY_GONE not in msgs
+
+
+def test_an_unresolved_row_is_kept_while_one_article_still_has_the_marker(h):
+    msgs = h.run([_article(1, "沒有標記"), _article(2, "[[還在的詞]]")], queue=[_queued("還在的詞", "unresolved")])
+    assert _queue(h)["還在的詞"]["article_ids"] == [2]
+    assert _gone_line(1, 0, 0) in msgs
+
+
+@pytest.mark.parametrize("status, origin", [
+    ("suggested", "auto_kb"), ("rejected", "auto_kb"), ("suggested", "migrated"), ("unresolved", "migrated"),
+])
+def test_other_rows_are_kept_untouched_when_the_marker_is_gone(h, status, origin):
+    row = _queued("消失的詞", status, origin=origin)
+    msgs = h.run([_article(1, "沒有標記")], queue=[row])
+    assert h.db.rows["kb_review_queue"] == [row]
+    assert _gone_line(0, 0, 0) in msgs
+
+
+def test_a_marker_that_patching_takes_out_of_the_last_article_counts_as_gone(h):
+    msgs = h.run([_article(1, "[[spiky boy]]")], queue=[_queued("spiky boy", "unresolved")])
+    assert _queue(h) == {}
+    assert _gone_line(0, 0, 1) in msgs
+
+
+def test_a_removed_term_that_is_in_the_knowledge_base_is_counted_once(h):
+    msgs = h.run([_article(1, "沒有標記")], queue=[_queued("ララ", "unresolved"), _queued("消失的詞", "unresolved")])
+    assert _queue(h) == {}
+    assert _gone_line(0, 1, 1) in msgs
+    assert _writes(h).count(("kb_review_queue", "delete", "ララ")) == 1
+
+
+def test_a_failed_removal_of_a_gone_term_is_named_not_counted_and_the_rest_go_on(h):
+    msgs = h.run([_article(1, "沒有標記")], queue=[_queued("消失一", "unresolved"), _queued("消失二", "unresolved")],
+                 fails=[("kb_review_queue", "delete", "消失一")])
+    assert "無法從佇列移除 消失一：模擬失敗" in msgs
+    assert list(_queue(h)) == ["消失一"]
+    assert _gone_line(0, 0, 1) in msgs
+
+
+def test_a_row_that_got_a_suggestion_after_it_was_read_is_not_removed(h, monkeypatch):
+    def answer(*_a, **_k):
+        h.db.rows["kb_review_queue"][0].update(status="suggested", suggested_tw="甲")
+        return []
+
+    monkeypatch.setattr(auto_kb, "call_gemini", answer)
+    h.run([_article(1, "[[新詞]]")], None, queue=[_queued("消失的詞", "unresolved")])
+    assert _queue(h)["消失的詞"]["suggested_tw"] == "甲"
 
 
 # ── 讀不到就停；每一次 run 都印計數 ─────────────────────────────
@@ -354,7 +415,7 @@ def test_an_unreadable_table_ends_the_run_before_the_model_and_the_articles(h, t
 def test_a_run_without_unknown_terms_prints_its_reason_and_every_count(h):
     msgs = h.run([_article(1, "[[ララ]]")])
     lines = ["發現未知術語 0 個：（無）", NO_UNKNOWN, "略過送模型：已有建議 0 個、已駁回 0 個", "送模型 0 個；模型回答 0 個",
-             "待確認：新建建議 0 個；格式不合略過 0 個（逐項印原因）", "佇列：未解 0 個（新增 0 個）；移除已收錄 0 個",
+             "待確認：新建建議 0 個；格式不合略過 0 個（逐項印原因）", "佇列：未解 0 個（新增 0 個）；移除已收錄 0 個；移除標記已消失 0 個",
              "修補：1 篇（只用術語庫已有的詞）"]
     assert [m for m in msgs if m in lines] == lines
     assert ALL_HANDLED not in msgs and NO_ANSWER not in msgs
@@ -367,12 +428,13 @@ def test_dry_full_reads_the_queue_and_prints_what_it_would_write(h, monkeypatch,
     monkeypatch.setenv("ANALYSIS_OUTPUT_DIR", str(tmp_path))
     text = "[[オメガ]] [[待確認詞]] [[新詞]] [[ララ]]"
     (tmp_path / "ffxiv_articles.json").write_text(json.dumps({"articles": [{"analysis": {"summary": text}}]}), encoding="utf-8")
-    queue = [_queued("待確認詞", "suggested"), _queued("ララ", "rejected")]
+    queue = [_queued("待確認詞", "suggested"), _queued("ララ", "rejected"), _queued("這次沒出現的詞", "unresolved")]
     msgs = h.run([_article(1, "[[資料庫裡的詞]]")], (OMEGA, OMEGA, "壞項目"), queue=queue)
     assert h.sent == [["オメガ", "新詞"]]
     assert _writes(h) == []
     assert "[不發布] 待確認：會新建建議 1 個；格式不合略過 1 個（逐項印原因）" in msgs
     assert "[不發布] 佇列：會寫入未解 3 個（新增 1 個）；會移除已收錄 1 個，沒有寫入" in msgs
+    assert msgs.count(DRY_GONE) == 1
     assert not [m for m in msgs if m.startswith(("待確認：", "佇列：", "修補："))], "沒有寫入時不印寫入的句子"
     data = json.loads((tmp_path / "auto_kb_entries.json").read_text(encoding="utf-8"))
     assert data["entries"] == [{"jp_term": "オメガ", "tw_term": "歐米茄", "en_term": "Omega", "category": "副本",

@@ -37,8 +37,8 @@ gh workflow run weekly-dry-run.yml --ref <要驗的分支> -f level=dry-full -f 
 | 交通過濾階段的 embedding 去重 | 呼叫（它是入選的一部分） | 呼叫 |
 | FFXIV 逐篇分析、三軸與彙整報告 | 不做：停在第一次生成式呼叫之前 | 做，全文寫進產物 |
 | 每份報告跑一次 `check_report()` | 不做 | 做，命中寫進產物，標明未經逐條判定，不擋任何東西 |
-| 術語收錄 | 不跑那一步 | 跑，用這次 FFXIV 的分析輸出當輸入，印出會寫入的條目，不寫術語庫 |
-| 寫入資料庫（文章、buffer、報告、已分析標記、buffer 過期、術語庫） | 不寫，每一種略過各印一行 | 不寫，每一種略過各印一行 |
+| 術語收錄 | 不跑那一步 | 跑，用這次 FFXIV 的分析輸出當輸入，印出會新建的待確認建議；術語庫與待確認佇列（`kb_review_queue`）只讀不寫 |
+| 寫入資料庫（文章、buffer、報告、已分析標記、buffer 過期、待確認佇列） | 不寫，每一種略過各印一行 | 不寫，每一種略過各印一行；待確認佇列印的是另外三行（「讀執行紀錄」） |
 | 產生站台檔、部署兩個站 | 不做 | 不做 |
 
 `category` 決定跑哪一類：`traffic` 只跑交通（`main.py` 的交通那一段與交通分析那一步），`ffxiv` 只跑 FFXIV（`main.py` 的 FFXIV 那一段，第二級再加術語收錄）。
@@ -59,13 +59,19 @@ workflow 仍自己擋，不靠平台的行為，不讓空值變成一次正式�
 每支程式結尾一行 `[不發布] 生成式 LLM 呼叫 <N> 次，embedding 呼叫 <M> 次`（第一級的 N 是 0）。
 這幾行的完整清單在 contract 的「執行紀錄裡的固定行」。「略過了」有一行、「沒跑到那裡」沒有，兩者分得開。
 
+術語收錄對待確認佇列的寫入不用「略過」那個形式，印成「會寫」的計數，契約在 `specs/024-auto-kb-term-quality/contracts/review-queue.md`：
+
+- `[不發布] 待確認：會新建建議` 開頭的一行：會新建幾個建議、格式不合略過幾個。
+- `[不發布] 佇列：會寫入未解` 開頭的一行：未解的詞（其中新增幾個）、會移除幾個已收錄的。
+- `[不發布] 佇列：標記已消失的詞這次不判斷，只讀了這一次的輸出，不是全部文章`：正式執行會移除標記已從所有文章消失的未解詞，這裡看不到會移除幾個。
+
 ## 產物
 
 | 產物 | 哪一級 | 檔 |
 |---|---|---|
 | `ffxiv-pool` | 兩級 | `ffxiv_pool.json`：FFXIV 整個候選池與入選（跟正式週報的同名產物相同，只多了頂層的 `run_mode`） |
 | `traffic-pool` | 兩級 | `collected.json`：逐來源的收集數與過濾後數、正式執行會寫進 buffer 的那些列；`selection.json`：選出的熱點 bucket、每個彙整類別的池（篇數、來源分布、入選；開了相關性判斷的類別，入選是判斷之前的，排除之後實際生成的看 `traffic_reports.json`）；`counts_before.json`、`counts_after.json`：前後兩份計數 |
-| `analysis-output` | 第二級 | `ffxiv_articles.json`：FFXIV 逐篇分析全文；`traffic_reports.json`：每份三軸與彙整報告的全文與 `check_report()` 的命中；`auto_kb_entries.json`：術語收錄會寫入的條目 |
+| `analysis-output` | 第二級 | `ffxiv_articles.json`：FFXIV 逐篇分析全文；`traffic_reports.json`：每份三軸與彙整報告的全文與 `check_report()` 的命中；`auto_kb_entries.json`：術語收錄會新建的待確認建議（正式執行時寫進 `kb_review_queue`，不寫術語庫；偏離理由不在這個檔裡） |
 
 一次只跑一類，所以每一次實際留下的是上表的一部分（2026-11-18 實測，run `44136150021`、`44136176586`、`44146148712`、`44146168333`）：
 
@@ -103,7 +109,7 @@ spec 的「五個計數」在這裡是七項：報告數沒寫是哪一張表，
 | 報告數（`articles`） | 整張表的列數 | `GET /rest/v1/articles?select=id&limit=1` | FFXIV 的文章、交通的新 buffer 列、buffer 過期刪除 |
 | buffer 筆數 | `articles` 裡 `content_type=traffic`、`hot_topic_analyzed=false` 的列數，不看過期時間 | 上一列再加 `content_type=eq.traffic&hot_topic_analyzed=eq.false` | 新的 buffer 列、過期刪除、報告把文章標成已分析 |
 | 彙整池未分析筆數 | buffer 筆數再限 `major_category` 在彙整類別裡：`pipeline_config` 的 `category_digest` 每一類加上它的 `include_categories` | 上一列再加 `major_category=in.(…)` | 同上，加上彙整的消耗（`mark_articles_analyzed`） |
-| 術語庫條目數 | `knowledge_base` 整張表的列數 | `GET /rest/v1/knowledge_base?select=jp_term&limit=1` | 術語收錄寫入新條目 |
+| 術語庫條目數 | `knowledge_base` 整張表的列數 | `GET /rest/v1/knowledge_base?select=jp_term&limit=1` | 週報與術語收錄都不寫它；維護者用 `scripts/kb_review.py` 確認一個詞時才新增 |
 | 最後部署時間（`garyu-traffic-news`、`garyu-ffxiv-news`） | Cloudflare Pages 專案的 `latest_deployment.created_on`，不分 production 與 preview | `GET https://api.cloudflare.com/client/v4/accounts/<CLOUDFLARE_ACCOUNT_ID>/pages/projects/<專案名>` | 週報的兩個部署步驟、`deploy-pages-*.yml` |
 
 - Supabase 的四張表用 `SUPABASE_SERVICE_ROLE_KEY`（沒有就用 `SUPABASE_KEY`）；部署時間用 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID`，只讀，這個 workflow 沒有部署步驟。
@@ -113,6 +119,7 @@ spec 的「五個計數」在這裡是七項：報告數沒寫是哪一張表，
   不篩的話，只有真的刪掉過期列才會改變計數，那正是要抓的寫入。所以這裡的 buffer 筆數比執行紀錄裡 `buffer 中有 N 篇待分析文章` 大，兩者本來就不相等。
 - 彙整池這一項是所有彙整類別加起來的未分析列數，不分類別，也不扣掉分析當下排除的連結（`select_digest_pool` 的 `excluded_links`），
   所以不等於執行紀錄裡每個類別各自的池篇數。
+- 待確認佇列（`kb_review_queue`）不在這七項裡：不發布的執行如果寫了它，比對不會發現；「不發布時不寫佇列」由 `tests/unit/test_auto_kb_review_queue.py` 與 `tests/unit/test_auto_kb_dry_run.py` 守。
 - 計數抓不到既有的列被改寫（例如同一週的報告被覆蓋、某篇文章的內容被改）；那一半由 `tests/unit/test_storage_dry_run.py` 與 `tests/unit/test_auto_kb_dry_run.py` 守。
 
 檔的格式（`take` 寫出的 JSON）：
@@ -144,7 +151,7 @@ gh run list --workflow auto-kb.yml --limit 3 --json databaseId,createdAt,updated
   別種分支會不會建沒有查）。先看兩份計數的 `taken_at` 之間有沒有 commit 帶這兩項 check：`gh pr checks <PR>` 或
   `gh api "repos/{owner}/{repo}/commits/<sha>/check-runs" --jq '.check_runs[] | "\(.name) \(.started_at)"'`。有的話避開重跑一次。
 - 報告數（`hot_topic_reports`）、術語庫變了，buffer 與彙整池變少，或部署時間變了而那段時間沒有 push：每日的交通執行改不到這些。
-  先看同一段時間有沒有正式週報、`auto-kb.yml` 或 `deploy-pages-*.yml` 在跑；都沒有，就是這次不發布的執行寫進了東西，先停用、查是哪一個寫入沒有檢查模式。
+  先看同一段時間有沒有正式週報或 `deploy-pages-*.yml` 在跑；術語庫變了，看有沒有人在跑 `scripts/kb_review.py`（`auto-kb.yml` 只寫待確認佇列與修補文章，改不到這七項）；都沒有，就是這次不發布的執行寫進了東西，先停用、查是哪一個寫入沒有檢查模式。
 - 未取得：照那一行的原因處理（金鑰沒設、權限不夠、回應形狀不對），修好再跑一次；未取得的項目不能當成相同。
 
 ## 跟兩支正式的週報保持一致

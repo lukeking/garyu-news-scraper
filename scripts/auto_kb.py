@@ -449,17 +449,24 @@ def _run(mode: str) -> None:
         for m in MARKER_RE.finditer(patched_text):
             all_miss_terms.setdefault(m.group(1).strip(), set()).add(row.get("id"))
 
-    # Step 6 — 未解的詞進佇列，已收錄的詞移出佇列
+    # Step 6 — 未解的詞進佇列；已收錄的、標記已從所有文章消失的移出佇列
     in_kb = sorted(t for t in queue if t in existing_terms)
     if dry:
         logger.info("[不發布] 佇列：會寫入未解 %d 個（新增 %d 個）；會移除已收錄 %d 個，沒有寫入",
                     len(all_miss_terms), len(all_miss_terms.keys() - queue.keys()), len(in_kb))
+        logger.info("[不發布] 佇列：標記已消失的詞這次不判斷，只讀了這一次的輸出，不是全部文章")
         logger.info(run_mode.skip_write_line("articles 的內聯修補", patched))
     else:
         just_suggested = {a["jp_term"] for a in suggested}
         still_open = {t: ids for t, ids in all_miss_terms.items() if t not in just_suggested}
-        added, removed = _sync_queue(supabase, queue, still_open, in_kb)
-        logger.info("佇列：未解 %d 個（新增 %d 個）；移除已收錄 %d 個", len(all_miss_terms), added, removed)
+        # 已有建議、已駁回與遷移來的列不因為標記消失而刪；已收錄的算在 in_kb，不重複算
+        gone = sorted(t for t, r in queue.items() if r["status"] == _UNRESOLVED and r["origin"] == _AUTO_KB
+                      and t not in all_miss_terms and t not in existing_terms)
+        added = _record_unresolved(supabase, queue, still_open)
+        removed = _remove_from_queue(supabase, in_kb)
+        removed_gone = _remove_from_queue(supabase, gone, status=_UNRESOLVED)
+        logger.info("佇列：未解 %d 個（新增 %d 個）；移除已收錄 %d 個；移除標記已消失 %d 個",
+                    len(all_miss_terms), added, removed, removed_gone)
         logger.info("修補：%d 篇（只用術語庫已有的詞）", patched)
     if all_miss_terms:
         logger.warning("========== ⚠️  KB AUTO-MISS 術語待審查 ==========")
@@ -500,10 +507,10 @@ def _parse_answer(entry) -> tuple[dict | None, str]:
     return answer, ""
 
 
-def _sync_queue(supabase, queue: dict[str, dict], still_open: dict[str, set], in_kb: list[str]) -> tuple[int, int]:
-    """未解的詞：沒有列的建成 unresolved，已有的只更新 article_ids 與 updated_at；in_kb 的列刪掉。
-    回傳（新增, 移除）的列數；單筆失敗印原因、繼續下一筆。"""
-    added = removed = 0
+def _record_unresolved(supabase, queue: dict[str, dict], still_open: dict[str, set]) -> int:
+    """未解的詞：沒有列的建成 unresolved，已有的只更新 article_ids 與 updated_at。
+    回傳新增的列數；單筆失敗印原因、繼續下一筆。"""
+    added = 0
     table = "kb_review_queue"
     for term, ids in sorted(still_open.items()):
         row = {"article_ids": sorted(ids), "updated_at": _now()}
@@ -519,13 +526,23 @@ def _sync_queue(supabase, queue: dict[str, dict], still_open: dict[str, set], in
                 added += 1
         except Exception as exc:
             logger.warning("無法把未解的詞 %s 寫進佇列：%s", term, exc)
-    for term in in_kb:
+    return added
+
+
+def _remove_from_queue(supabase, terms: list[str], **only) -> int:
+    """逐筆刪掉佇列的列，回傳刪掉幾筆；only 是刪除時還要符合的欄位值，讀佇列之後被改掉的列不刪。
+    單筆失敗印原因、繼續下一筆。"""
+    removed = 0
+    for term in terms:
         try:
-            supabase.table(table).delete().eq("jp_term", term).execute()
+            query = supabase.table("kb_review_queue").delete().eq("jp_term", term)
+            for column, value in only.items():
+                query = query.eq(column, value)
+            query.execute()
             removed += 1
         except Exception as exc:
             logger.warning("無法從佇列移除 %s：%s", term, exc)
-    return added, removed
+    return removed
 
 
 def _analysis_output_rows() -> list[dict]:
