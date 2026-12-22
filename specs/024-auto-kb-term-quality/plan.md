@@ -52,8 +52,8 @@
 | FR-004 | test: 渲染; procedure text: 10 組的理由 | 測試鎖渲染；`CONFIRMED_EXCEPTIONS` 的 10 組對 `#281` 留言的表，片 1 reviewer 讀 |
 | FR-005 | test: 解析與不入庫; measurement: 模型會不會寫 | `tests/unit/test_auto_kb_patching.py`：理由不進寫入的列與 `auto_kb_entries.json`；SC-002 |
 | FR-006 | test | 三種與「附了 0 個詞根」的 log 句子，字面鎖住（`contracts/auto-kb-prompt.md`） |
-| FR-007 | test | 新的 `tests/unit/test_auto_kb_review_queue.py`（假 client）：沒有 `knowledge_base` insert、建議的詞不修補、佇列 upsert；`tests/integration` 對本機新表 |
-| FR-008 | test: 確認與駁回; procedure text: 確認步驟; measurement: SC-004 | 新的 `tests/unit/test_kb_review.py`；`quickstart.md` 片 2；片 4 讀回 |
+| FR-007 | test | 新的 `tests/unit/test_auto_kb_review_queue.py`（假 client）：沒有 `knowledge_base` insert、建議的詞不修補、佇列 upsert；`tests/integration` 對本機新表；不發布的前後計數第八項 `kb_review_queue`（`tests/unit/test_dry_run_counts.py`，已定 2026-12-22） |
+| FR-008 | test: 確認與駁回; procedure text: 確認步驟; measurement: SC-004 | 新的 `tests/unit/test_kb_review.py`、`tests/integration/test_kb_review.py`（本機 54331，已定 2026-12-22）；`quickstart.md` 片 2；片 4 讀回 |
 | FR-009 | test | 新流程對 `knowledge_base` 零寫入（FR-007 那支）；`src/analyzer.py` 不改 |
 | FR-010 | test | 已有建議、已駁回的詞不在送模型的清單；重跑不新增列 |
 | FR-011 | test: 前端; none: Worker; rendered sign-off | `npm test` 鎖 `renderTermPool` 讀端點的結果；Worker 沒有 runner，merge 部署後 curl 讀回寫進片 3 PR；術語池截圖給維護者看 |

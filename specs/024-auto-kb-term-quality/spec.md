@@ -28,6 +28,8 @@
 
 - Q: FR-007、US2 情境 1、SC-003 寫 auto-kb「不修補任何文章」，確認之後的修補卻靠 auto-kb，字面怎麼處理？ → A: 改字面（已定 2026-12-22）：auto-kb 不用未確認的建議修補；術語庫已有的詞照舊修補，確認過的詞就是這樣換進文章（`research.md` R2）。
 - Q: 還沒有建議的未解詞，標記後來從所有文章消失時怎麼處理？ → A: auto-kb 每次清掉（已定 2026-12-22）：狀態 `unresolved`、來源 `auto_kb`、這一次讀到的文章都不再帶這個標記的列刪掉並印計數；已有建議、已駁回、遷移來的列不動（`contracts/review-queue.md` 第 6 步）。
+- Q: 確認腳本的寫入路徑怎麼驗？本機測試庫沒有 `knowledge_base` 表，只用假 client 的話，`confirm` 與 `migrate --apply` 第一次碰到真的資料庫會是 prod。 → A: 加本機表與整合測試（已定 2026-12-22）：照 prod 唯讀讀回的欄位寫建表 SQL 進 repo，`confirm`、`reject`、`migrate` 對本機測試庫真的跑一次（tasks T029）。
+- Q: 不發布的前後計數要不要涵蓋 `kb_review_queue`？這個改動之前 auto-kb 寫的 `knowledge_base` 在計數裡，之後它寫的表不在。 → A: 片 2 加第八項（已定 2026-12-22；tasks T030）。
 
 ## User Scenarios & Testing *(mandatory)*
 

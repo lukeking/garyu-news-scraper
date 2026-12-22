@@ -10,6 +10,7 @@
 | `auto_generated` | 是否自動生成；片 2 之後新寫入的都是確認過的，一律 false |
 
 - 只有確認過的詞。分析、修補、詞根段都只讀這張表。
+- 表是在 dashboard 建的，repo 原本沒有它的建表 SQL。2026-12-22 從 prod 的 PostgREST OpenAPI 唯讀讀回：`id`（integer，主鍵）、`jp_term`、`tw_term`（text）、`en_term`、`category`、`notes`（text，預設空字串）、`auto_generated`（boolean，預設 false）、`created_at`、`updated_at`（timestamptz，預設 `now()`），全部 NOT NULL。`jp_term` 唯一是由 `scripts/migrate_kb.py` 的 `on_conflict="jp_term"` 推得，沒有直接讀到。本機測試庫的建表 SQL 照這份寫（`db/knowledge_base.sql`，tasks T029）。
 
 ## kb_review_queue（新，migration 007）
 
