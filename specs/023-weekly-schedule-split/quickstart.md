@@ -30,10 +30,11 @@ M＝2027-01-04（已定 2026-12-20，片 2 `#275` merge 之後）：M−4＝2026
    - 週二 M+1 07:00Z 之前改 `trig_01CwfWU47Bh7w5r8NFKGQCED`：cron `0 7 * * 2`、開場 prompt 換成交通驗收那段；
    - 週五 M−3 04:00Z 之後、週五 M+4 04:00Z 之前建 FFXIV 提醒（cron `0 4 * * 5`）；
    - 週六 M−2 07:00Z 之後、週六 M+5 07:00Z 之前建 FFXIV 驗收（cron `0 7 * * 6`）。
-   四支都用 `get` 讀回 cron、開場 prompt、connector、`next_run_at`。
+   四支都用 `get` 讀回 cron、開場 prompt、connector、`next_run_at`。FFXIV 兩支要在第 5 步的 PR 轉 ready 之前建好（README 要寫讀回的值）。
    以 M＝2027-01-04：第 1 步在 12-28 下午到 12-30，第 2 步在 01-04 到 01-05 15:00（台北）。
 3. 維護者在 Linear 網頁上：交通的 recurring 改標題「週報驗收（交通）」，FFXIV 新建一個（到期週五、標題「週報驗收（FFXIV）」）。
-   做不到的話照記，驗收會自己建、在報告第一行標出。
+   做不到的話照記，驗收會自己建、在報告第一行標出。這一步不必等第 2 步：FFXIV 的在週五 M+4 之前建好（第一張到期週五 M+4，research R5），
+   交通的改名早晚都不影響認領。
 4. 週二 M+1 07:00Z 之前 merge `FOCUS-traffic.md` 滾到 M；週六 M+5 07:00Z 之前 merge `FOCUS-ffxiv.md` 滾到 M+4，加上「本週另驗週一 M 那一次 FFXIV 週報（run ID 寫進去）」。
 5. 週一 M 的 FFXIV 週報起跑之後（`gh run list --workflow weekly-ffxiv.yml` 看到它）、週五 M+4 00:00Z 之前 merge 切換的 PR：
    - `weekly-ffxiv.yml` cron `0 0 * * 5`；
