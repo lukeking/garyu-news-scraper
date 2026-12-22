@@ -48,7 +48,7 @@
 
 ## R7 憲章字句
 
-- **Decision**: 片 2 修訂 VI 的兩句與 Operations & Deployment 的一句，MINOR（2.3.2 → 2.4.0）：auto-kb 只提出建議，寫進 `kb_review_queue`；經維護者確認才進 `knowledge_base`；
+- **Decision**: 片 2 修訂 VI 的兩句、Technology Constraints 的一句（「auto-expanded by `scripts/auto_kb.py`」）與 Operations & Deployment 的一句，MINOR（2.3.2 → 2.4.0）：auto-kb 只提出建議，寫進 `kb_review_queue`；經維護者確認才進 `knowledge_base`；
   標記等確認之後由 auto-kb 修補。「MUST only write terms it can resolve with high confidence」改成對建議的要求（只對有把握的詞提出建議）。
 - **Rationale**: 現行字句寫 auto-kb 直接寫進術語庫；片 2 上線後它不再這樣做，憲章要跟行為一致（Governance）。
 

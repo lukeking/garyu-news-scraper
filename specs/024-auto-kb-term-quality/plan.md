@@ -35,8 +35,8 @@
 - **IV. Explicit Budgets**：✅ 每次 run 的生成式呼叫數不變；已有建議與已駁回的詞不再送，送出的詞只會變少。偏離欄位只在偏離時出現，不撐輸出上限（研究 R4）。
   SC-002 的實際呼叫算進同一個 Gemini 預算，次數在片 1 轉 ready 前估、經維護者同意。
 - **V. Single Responsibility**：✅ 詞根邏輯留在 `src/term_consistency.py`（`#281` 已建）；auto-kb 的收錄與佇列在 `scripts/auto_kb.py`；確認在新的 `scripts/kb_review.py`。不動 `src/analyzer.py`。
-- **VI. Knowledge Base Integrity**：⚠️ 設計要改三句憲章（研究 R7）：「The auto-KB job ... MUST only write terms it can resolve with high confidence」、「Unknown terms MUST be written as `[[term]]` placeholders so they can be resolved by the auto-KB job」，
-  以及 Operations & Deployment 的「Auto-generated KB entries are written by `scripts/auto_kb.py` after each weekly pipeline run」。改成：auto-kb 只提出建議，經維護者確認才進術語庫。
+- **VI. Knowledge Base Integrity**：⚠️ 設計要改四句憲章（研究 R7）：「The auto-KB job ... MUST only write terms it can resolve with high confidence」、「Unknown terms MUST be written as `[[term]]` placeholders so they can be resolved by the auto-KB job」，
+  Technology Constraints 的「auto-expanded by `scripts/auto_kb.py`」，以及 Operations & Deployment 的「Auto-generated KB entries are written by `scripts/auto_kb.py` after each weekly pipeline run」。改成：auto-kb 只提出建議，經維護者確認才進術語庫。
   方向跟原則相同（「Every term ... MUST have a verified, accurate mapping」變得做得到），但字句會跟行為不符，所以在片 2 同一個 PR 修訂：MINOR（2.3.2 → 2.4.0），附 Sync Impact Report，走 cold review。
 - **Operations & Deployment**：✅ 片 2 的確認流程寫進 `quickstart.md`；「Set `auto_generated = false` for manually verified entries」照做：確認的詞以人工列寫入。
 - **Layered Acceptance**：✅ 照驗收範圍分四片（下一節）；只有片 4 等真的 run。片 3 移出 `GNS-20261203-95z` 那一列並開讀回那一列（附 `due:`）。
@@ -107,7 +107,7 @@ scripts/auto_kb.py                    # 片 1：讀 notes 與 auto_generated、�
 scripts/kb_review.py                  # 片 2（新）：list／confirm／reject、上線遷移
 supabase_migrations/007_kb_review_queue.sql   # 片 2（新）
 scripts/setup_test_db.sh              # 片 2：FILES 加 007
-.specify/memory/constitution.md       # 片 2：VI 與 Operations 的三句，2.4.0
+.specify/memory/constitution.md       # 片 2：VI、Technology Constraints 與 Operations 的四句，2.4.0
 workers/api/src/index.js              # 片 3：/api/term-pool
 pages/shared/app.js                   # 片 3：renderTermPool 改讀端點
 tests/unit/test_term_consistency.py, test_auto_kb_patching.py         # 片 1
@@ -122,4 +122,4 @@ pages/shared 的 node --test                                           # 片 3
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| 憲章 VI 與 Operations 的三句要修訂 | 收錄前經人確認是已定的改動（2026-12-03），現行字句寫 auto-kb 直接寫入 | 不修訂就讓憲章跟行為不符；研究 R7 |
+| 憲章 VI、Technology Constraints 與 Operations 的四句要修訂 | 收錄前經人確認是已定的改動（2026-12-03），現行字句寫 auto-kb 直接寫入 | 不修訂就讓憲章跟行為不符；研究 R7 |
