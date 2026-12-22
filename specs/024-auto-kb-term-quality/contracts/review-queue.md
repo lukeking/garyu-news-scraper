@@ -12,9 +12,11 @@
 3. 未知詞裡，佇列狀態是 `suggested` 或 `rejected` 的不送模型；其餘送出（一次呼叫）。
 4. 模型回答的每一項 upsert 成 `suggested`，帶建議欄位、`deviation_reason`、`suggested_run`；MUST NOT 寫 `knowledge_base`。
 5. Step 5 修補只用術語庫有的詞（`known_jp`、`known_tw`、`IGNORED_MARKERS`、`TW_NORMALISATION`），模型這一次的回答不進對照表。
-6. 修補後仍未解的詞 upsert 進佇列：沒有列的建成 `unresolved`；已有的只更新 `article_ids`、`updated_at`。佇列裡已在術語庫的詞刪掉。
+6. 修補後仍未解的詞 upsert 進佇列：沒有列的建成 `unresolved`；已有的只更新 `article_ids`、`updated_at`（`origin = migrated` 的列不更新 `article_ids`：那一欄是含舊譯名的文章，由 FR-014 推得）。佇列裡已在術語庫的詞刪掉。
+   狀態 `unresolved`、`origin = auto_kb`、而且這一次讀到的文章都不再帶這個標記的列也刪掉（已定 2026-12-22）；`suggested`、`rejected` 與遷移來的列不因為標記消失而刪。
 
 不發布的跑法（`GARYU_RUN_MODE` 的兩級，`src/run_mode.py`）照現行不寫任何表，佇列的寫入印成「會寫」的計數。
+標記消失的判斷只在正式執行做：不發布的跑法只讀這一次的輸出，不是全部文章，印一句說明這一項不判斷。
 
 ## auto-kb 的 log（字面，測試鎖住）
 
@@ -23,7 +25,7 @@
 略過送模型：已有建議 N 個、已駁回 N 個
 送模型 N 個；模型回答 N 個
 待確認：新建建議 N 個；格式不合略過 N 個（逐項印原因）
-佇列：未解 N 個（新增 N 個）；移除已收錄 N 個
+佇列：未解 N 個（新增 N 個）；移除已收錄 N 個；移除標記已消失 N 個
 修補：N 篇（只用術語庫已有的詞）
 ```
 

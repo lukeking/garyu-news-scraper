@@ -64,7 +64,7 @@
 | FR-014 | test: 選列; measurement: prod 執行 | `tests/unit/test_kb_review.py` 的遷移選列（時間界、自動與人工、已在佇列）；prod 執行的筆數與文章清單寫進片 2 PR |
 | SC-001 | measurement | 片 1：main 用 9 次 run 的待譯詞重放現在的術語庫，逐詞比對，數字寫進 PR |
 | SC-002 | measurement | 片 1 轉 ready 前：同一批含詞根的詞實際呼叫至少 2 次（有、沒有詞根段各一組），三種數字逐次列出；先估次數、經維護者同意 |
-| SC-003 | measurement | 片 4：片 2 上線後第一次排程的 auto-kb：log 的計數、`knowledge_base` 該 run 時段 0 筆新增、文章 0 筆修補、術語池列得出新建議 |
+| SC-003 | measurement | 片 4：片 2 上線後第一次排程的 auto-kb：log 的計數、`knowledge_base` 該 run 時段 0 筆新增、文章 0 筆被未確認的建議修補、術語池列得出新建議 |
 | SC-004 | measurement | 片 4：第一次在 agent session 確認之後讀回術語庫、文章、術語池 |
 | SC-005 | measurement; rendered sign-off | 片 3 部署後：切三個週次讀術語池，數量相同；截圖 |
 
