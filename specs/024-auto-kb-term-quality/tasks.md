@@ -29,7 +29,7 @@
 - [X] T005 [US2] [FR-007, FR-009, FR-010, FR-012] 照 `contracts/review-queue.md` 改 `scripts/auto_kb.py`，T004 轉綠；不發布的跑法照現行不寫任何表
 - [ ] T006 [P] [US2] [FR-008, FR-014] 先寫測試 `tests/unit/test_kb_review.py`：`--target` 跟連線主機對不上就拒跑；`confirm`（照建議、改譯名、`migrated` 改譯名時印文章）；`reject`；`list`；`migrate` 的選列（時間界、自動與人工、已在佇列）與不帶 `--apply` 不寫
 - [ ] T007 [US2] [FR-008, FR-014] 新增 `scripts/kb_review.py`，T006 轉綠
-- [-] T008 [US2] [FR-007, FR-008] 修訂 `.specify/memory/constitution.md`：VI 兩句、Technology Constraints 一句、Operations & Deployment 一句（研究 R7），2.3.2 → 2.4.0，Sync Impact Report
+- [X] T008 [US2] [FR-007, FR-008] 修訂 `.specify/memory/constitution.md`：VI 兩句、Technology Constraints 一句、Operations & Deployment 一句（研究 R7），2.3.2 → 2.4.0，Sync Impact Report
 - [ ] T009 [US2] [FR-007] prod：片 2 merge 之前在 dashboard 套 `007_kb_review_queue.sql`，唯讀查詢讀回表、欄位、RLS，結果寫進 PR
 - [ ] T010 [US2] [FR-014] prod：片 2 merge 之後跑 `python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z`，對過清單再加 `--apply`；筆數與每一列的文章清單寫進 PR
 - [X] T026 [US2] [FR-011, SC-005] 標記已從所有文章消失的 `unresolved` 列由 auto-kb 清掉（`contracts/review-queue.md` 第 6 步，已定 2026-12-22）：先在 `tests/unit/test_auto_kb_review_queue.py` 寫會紅的測試，再改 `scripts/auto_kb.py`；不發布的跑法不判斷這一項
