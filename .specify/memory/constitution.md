@@ -4,9 +4,12 @@
 **Version change**: 2.3.2 → 2.4.0
 **Bump rationale**: MINOR — Principle VI gains a rule: a translation the auto-KB job proposes
   enters the knowledge base only after a maintainer confirms it. Until now the job wrote its
-  answers into `knowledge_base` itself. Not MAJOR: no principle is removed, and what VI
-  protects (the knowledge base as the sole, verified source of FFXIV term translations) is
-  unchanged; the amendment puts a gate in front of it. Not PATCH: what the job is allowed to
+  answers into `knowledge_base` itself, so one MUST inside VI is inverted ("MUST only write"
+  confident terms becomes "MUST NOT write"). Not MAJOR: no principle is removed or redefined.
+  What VI protects (the knowledge base as the sole, verified source of FFXIV term
+  translations) is unchanged; the amendment puts a gate in front of it. By this document's own
+  history, a constraint inside a principle that changes materially is MINOR (1.3.0), and a
+  principle renamed and redefined is MAJOR (2.0.0). Not PATCH: what the job is allowed to
   write changes.
   Source: spec 024 (`specs/024-auto-kb-term-quality/`, FR-007, FR-008; research R7; tasks T008).
 
@@ -15,7 +18,8 @@
 
 ### Modified Sections
 - Technology Constraints → Knowledge Base (the "auto-expanded" clause).
-- Operations & Deployment → the item on auto-generated entries.
+- Operations & Deployment → the item on auto-generated entries. Its periodic-review sentence
+    stays, now scoped to the rows that still carry `auto_generated = true`.
 
 ### Added Sections
 - None
@@ -26,7 +30,8 @@
 ### Templates Checked
 - ✅ `.specify/templates/` — holds no copies (the spec-kit templates are user-level since #179).
 - ✅ Principle VI's sentences on manual additions and on the `auto_generated` column — still
-    true: rows the job wrote before this amendment keep `auto_generated = true`.
+    true: the rows the job wrote before this amendment and that stay in the table keep
+    `auto_generated = true` (spec 024 FR-014 moves the most recent of them into the queue).
 - ✅ `docs/dry-run.md` — described the job as writing the knowledge base; rewritten with this
     amendment (spec 024 tasks T027).
 - ✅ `README.md`「FFXIV 知識庫」and its module table, and the `[KB MISS]` hint that
@@ -204,7 +209,9 @@ Standard operating procedures that all contributors MUST follow.
   in `kb_review_queue`. A maintainer confirms or rejects each one with
   `scripts/kb_review.py`. A confirmed term is written to `knowledge_base` with
   `auto_generated = false`; the next auto-KB run patches the articles that carry its
-  placeholder, and analysis uses it from the next pipeline run. No PR required.
+  placeholder, and analysis uses it from the next pipeline run. No PR required. Rows that
+  still carry `auto_generated = true` were written before confirmation was required; review
+  them periodically via the Supabase dashboard to verify accuracy.
 
 ## Layered Acceptance
 
