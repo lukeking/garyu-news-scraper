@@ -1,9 +1,9 @@
 """
 Auto-KB expansion job.
 
-Collects [[term]] markers from Supabase FFXIV articles, resolves unknown terms
-via a single Gemini batch call, writes high-confidence results to the
-knowledge_base table, and patches the source articles inline.
+Collects [[term]] markers from Supabase FFXIV articles, asks Gemini about unknown
+ones in one batch call, stores answers in kb_review_queue awaiting confirmation;
+never writes knowledge_base, and patches articles only with terms already in it.
 
 Exits 0 on its own failures (logged, non-blocking). Dry run (spec 020): reads this run's FFXIV output, writes nothing; an unknown run mode fails.
 """
@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -109,7 +110,7 @@ SYSTEM_PROMPT = "你是 FFXIV 術語翻譯專家，專精繁體中文（台灣�
 # `地區` 改成 `地點`：資料那側有列，改白名單比改資料便宜。
 # `技能` 目前 0 列但是合理的類別，留著。
 #
-# ⚠️ 這條白名單**沒有執行者**（寫入處是 `entry.get("category") or ""`，DB 也無 constraint），
+# ⚠️ 這條白名單**沒有執行者**（`_parse_answer` 只檢查是不是字串，DB 也無 constraint），
 # `必須` 讀起來像契約但它只是對 LLM 的請求。要加 enum 檢查是另一件事，刻意未做——
 # 目前 `category` 的唯一用途是 analyzer.py 把它渲染進餵給 LLM 的表格當語境，
 # 沒有任何邏輯以它分支，所以一個沒見過的值不會壞掉任何東西，只會讓分類法更散。
@@ -140,6 +141,13 @@ _ENTRIES_FILE = "auto_kb_entries.json"
 # call_gemini 送出的輸出上限與 timeout；_run 印的模型設定那一行讀同一組，印的就是送的
 _MAX_OUTPUT_TOKENS = 4096
 _TIMEOUT_SECONDS = 60
+
+# kb_review_queue 的 status 與 origin，跟 migration 007 的 CHECK 相同（測試比對兩邊）
+_UNRESOLVED, _SUGGESTED, _REJECTED = "unresolved", "suggested", "rejected"
+_AUTO_KB, _MIGRATED = "auto_kb", "migrated"
+QUEUE_STATUSES = (_UNRESOLVED, _SUGGESTED, _REJECTED)
+QUEUE_ORIGINS = (_AUTO_KB, _MIGRATED)
+_ANSWER_FIELDS = ("jp_term", "tw_term", "en_term", "category", "notes", "deviation_reason")
 
 
 def call_gemini(terms: list[str], api_key: str, model_name: str) -> list[dict]:
@@ -258,7 +266,7 @@ def _run(mode: str) -> None:
         # tw_term→tw_term map lets Step 5 strip brackets from [[TW term]] that are
         # already translated; value equals key because no further mapping is needed.
         known_tw: dict[str, str] = {str(r["tw_term"]): str(r["tw_term"]) for r in kb_rows}
-        # jp_term→tw_term for the WHOLE KB, not just this run's Gemini output.
+        # jp_term→tw_term for the WHOLE KB: the only jp→tw source Step 5 patches from.
         # Without this a term added to the KB *after* its [[marker]] was written is
         # unfixable: Step 2 filters it out as "known" so Gemini never sees it again,
         # and Step 5 never had it in the map — the marker stays bracketed forever.
@@ -269,6 +277,14 @@ def _run(mode: str) -> None:
         logger.info("知識庫現有術語：%d 個（JP）＋ %d 個（TW）", len(existing_jp), len(known_tw))
     except Exception as exc:
         logger.error("無法讀取 knowledge_base 表格：%s", exc)
+        sys.exit(0)
+
+    # 讀不到佇列就不知道哪些詞已有建議或已駁回，同樣中止：不送模型、不修補
+    try:
+        queue_rows = _select_all(lambda: supabase.table("kb_review_queue").select("jp_term, status, origin"), "jp_term")
+        queue: dict[str, dict] = {str(r["jp_term"]): r for r in queue_rows}
+    except Exception as exc:
+        logger.error("無法讀取 kb_review_queue 表格：%s", exc)
         sys.exit(0)
 
     # Step 2 — collect [[term]] misses from FFXIV articles
@@ -286,13 +302,13 @@ def _run(mode: str) -> None:
             logger.error("無法查詢 articles 表格：%s", exc)
             sys.exit(0)
 
-    unknown_terms: set[str] = set()
+    unknown_terms: dict[str, set] = {}  # 詞 -> 標記出現在哪幾篇（不發布的輸入沒有 id）
     for row in article_rows:
         text = json.dumps(row.get("analysis") or {}, ensure_ascii=False)
         for m in MARKER_RE.finditer(text):
             term = m.group(1).strip()
             if term not in existing_terms and term not in IGNORED_MARKERS:
-                unknown_terms.add(term)
+                unknown_terms.setdefault(term, set()).add(row.get("id"))
 
     # ⚠️ 這裡曾經是 `sys.exit(0)`，而那讓 Step 5 的修補**永遠到不了**。
     # 起初無害：Step 5 只處理「本輪 Gemini 剛解出來的詞」，沒有未知詞就真的沒事做。
@@ -301,56 +317,86 @@ def _run(mode: str) -> None:
     # 這個早退，把自己關在門外。2026-08-31 實測：三個標記全部「已知或忽略」→
     # log 印「沒有未知術語需要解析，結束」→ 一列都沒被修補。
     # 所以未知集為空只該跳過 Gemini（Step 3/4），不該跳過修補（Step 5）。
+    logger.info("發現未知術語 %d 個：%s", len(unknown_terms), ", ".join(sorted(unknown_terms)) or "（無）")
+    decided = [queue[t]["status"] for t in unknown_terms if t in queue]
+    to_send = sorted(t for t in unknown_terms if t not in queue or queue[t]["status"] == _UNRESOLVED)
+    answers: list = []
     if not unknown_terms:
         if dry:
             logger.info("沒有未知術語需要解析，跳過 Gemini")
         else:
             logger.info("沒有未知術語需要解析，跳過 Gemini；Step 5 的修補仍會執行")
-        gemini_entries: list[dict] = []
+    elif not to_send:
+        logger.info("未知術語都已有建議或已駁回，這一次不送模型")
     else:
-        logger.info("發現未知術語 %d 個：%s", len(unknown_terms), ", ".join(sorted(unknown_terms)))
         # Step 3 — call Gemini
-        gemini_entries = call_gemini(list(unknown_terms), gemini_api_key, gemini_model)
+        reply = call_gemini(to_send, gemini_api_key, gemini_model)
+        if not isinstance(reply, list):
+            logger.warning("模型的回答不是清單（%s），這一次沒有新建議", type(reply).__name__)
+        elif not reply:
+            logger.warning("模型沒有回答任何詞，這一次沒有新建議")
+        else:
+            answers = reply
+    logger.info("略過送模型：已有建議 %d 個、已駁回 %d 個", decided.count(_SUGGESTED), decided.count(_REJECTED))
+    logger.info("送模型 %d 個；模型回答 %d 個", len(to_send), len(answers))
 
-    # Step 4 — insert valid entries
-    newly_added: dict[str, str] = {}  # jp_term -> tw_term
-    would_write: list[dict] = []
-    for entry in gemini_entries:
-        jp = (entry.get("jp_term") or "").strip()
-        tw = (entry.get("tw_term") or "").strip()
-        if not jp or not tw:
-            logger.warning("[KB AUTO-MISS] 跳過無效 Gemini 回應項目：%s", entry)
+    # Step 4 — store the answers as suggestions（MUST NOT 寫 knowledge_base，spec 024 FR-007）
+    suggested: list[dict] = []
+    malformed = 0
+    for entry in answers:
+        answer, problem = _parse_answer(entry)
+        if answer is None:
+            malformed += 1
+            logger.warning("[KB AUTO-MISS] 格式不合，%s：%s", problem, entry)
             continue
-        if jp in existing_jp:
+        jp = answer["jp_term"]
+        status = queue[jp]["status"] if jp in queue else _UNRESOLVED
+        if jp in existing_terms:
             logger.info("術語 %s 已存在，跳過", jp)
             continue
-        row = {
-            "jp_term": jp,
-            "tw_term": tw,
-            "en_term": entry.get("en_term") or "",
-            "category": entry.get("category") or "",
-            "notes": entry.get("notes") or "",
-            "auto_generated": True,
-        }
-        if dry:
-            would_write.append(row)
-            newly_added[jp] = tw
+        if status != _UNRESOLVED:
+            logger.info("術語 %s %s，不覆寫", jp, "已駁回" if status == _REJECTED else "已有建議")
             continue
-        try:
-            supabase.table("knowledge_base").insert(row).execute()
-            newly_added[jp] = tw
-            logger.info("[KB AUTO] 新增術語：%s → %s", jp, tw)
-        except Exception as exc:
-            logger.warning("無法寫入術語 %s：%s", jp, exc)
+        if jp not in unknown_terms:
+            logger.warning("術語 %s 不在這次送出的詞裡，仍存成建議", jp)
+        if not dry:
+            row = {
+                "jp_term": jp,
+                "status": _SUGGESTED,
+                "suggested_tw": answer["tw_term"],
+                "en_term": answer["en_term"],
+                "category": answer["category"],
+                "notes": answer["notes"],
+                "deviation_reason": answer["deviation_reason"],
+                "origin": _AUTO_KB,
+                "article_ids": sorted(unknown_terms.get(jp, ())),
+                "suggested_run": (os.environ.get("GITHUB_RUN_ID") or "").strip(),
+                "updated_at": _now(),
+            }
+            try:
+                supabase.table("kb_review_queue").upsert(row, on_conflict="jp_term").execute()
+            except Exception as exc:
+                logger.warning("無法寫入建議 %s：%s", jp, exc)
+                continue
+            logger.info("[KB AUTO] 新建建議：%s → %s", jp, answer["tw_term"])
+        suggested.append(answer)
+        queue[jp] = {"jp_term": jp, "status": _SUGGESTED, "origin": _AUTO_KB}
 
     if dry:
+        logger.info("[不發布] 待確認：會新建建議 %d 個；格式不合略過 %d 個（逐項印原因）", len(suggested), malformed)
+        # 偏離理由只進佇列，不進這個檔（research R4）；欄位照舊
+        would_write = [
+            {**{k: v for k, v in a.items() if k != "deviation_reason"}, "auto_generated": True} for a in suggested
+        ]
         _report_would_write(mode, would_write, sorted(unknown_terms))
+    else:
+        logger.info("待確認：新建建議 %d 個；格式不合略過 %d 個（逐項印原因）", len(suggested), malformed)
 
     # Step 5 — inline re-resolution
-    # replacement_map covers: (a) newly Gemini-resolved jp→tw, (b) already-known
-    # tw→tw so [[TW term]] brackets get stripped, (c) every KB jp→tw, so a
-    # manually-added term repairs markers written before it existed, and
-    # (d) TW_NORMALISATION, merged LAST so it outranks every KB-derived entry.
+    # replacement_map covers: (a) already-known tw→tw so [[TW term]] brackets get
+    # stripped, (b) every KB jp→tw, so a confirmed term repairs markers written
+    # before it existed, and (c) TW_NORMALISATION, merged LAST so it outranks every
+    # KB-derived entry. This run's answers are NOT in it: they await confirmation.
     #
     # ⚠️ Merge order between known_jp and known_tw is load-bearing and deliberately
     # keeps known_jp FIRST, i.e. known_tw still wins on collisions. 25 strings are
@@ -368,10 +414,10 @@ def _run(mode: str) -> None:
     # 值等於鍵 ＝ 只拆括號、保留原文（那些詞都嵌在句子裡，整段移除會讀不通）。
     ignored_map: dict[str, str] = {t: t for t in IGNORED_MARKERS}
     replacement_map: dict[str, str] = {
-        **known_jp, **known_tw, **ignored_map, **newly_added, **TW_NORMALISATION,
+        **known_jp, **known_tw, **ignored_map, **TW_NORMALISATION,
     }
-    all_miss_terms: set[str] = set()
-    would_patch = 0
+    all_miss_terms: dict[str, set] = {}  # 修補後仍未解的詞 -> 標記還在哪幾篇
+    patched = 0
 
     for row in article_rows:
         text = json.dumps(row.get("analysis") or {}, ensure_ascii=False)
@@ -388,25 +434,36 @@ def _run(mode: str) -> None:
         patched_text = MARKER_RE.sub(replace_marker, text)
 
         if replaced and dry:
-            would_patch += 1
+            patched += 1
         elif replaced:
             try:
                 patched_analysis = json.loads(patched_text)
                 article_id = row["id"]  # type: ignore[index]
                 supabase.table("articles").update({"analysis": patched_analysis}).eq("id", article_id).execute()
                 logger.info("文章 %s 已內聯修補術語", article_id)
+                patched += 1
             except Exception as exc:
                 logger.warning("無法更新文章 %s：%s", row["id"], exc)
 
         # collect still-unresolved terms in this article
         for m in MARKER_RE.finditer(patched_text):
-            all_miss_terms.add(m.group(1).strip())
+            all_miss_terms.setdefault(m.group(1).strip(), set()).add(row.get("id"))
 
+    # Step 6 — 未解的詞進佇列，已收錄的詞移出佇列
+    in_kb = sorted(t for t in queue if t in existing_terms)
     if dry:
-        logger.info(run_mode.skip_write_line("articles 的內聯修補", would_patch))
+        logger.info("[不發布] 佇列：會寫入未解 %d 個（新增 %d 個）；會移除已收錄 %d 個，沒有寫入",
+                    len(all_miss_terms), len(all_miss_terms.keys() - queue.keys()), len(in_kb))
+        logger.info(run_mode.skip_write_line("articles 的內聯修補", patched))
+    else:
+        just_suggested = {a["jp_term"] for a in suggested}
+        still_open = {t: ids for t, ids in all_miss_terms.items() if t not in just_suggested}
+        added, removed = _sync_queue(supabase, queue, still_open, in_kb)
+        logger.info("佇列：未解 %d 個（新增 %d 個）；移除已收錄 %d 個", len(all_miss_terms), added, removed)
+        logger.info("修補：%d 篇（只用術語庫已有的詞）", patched)
     if all_miss_terms:
         logger.warning("========== ⚠️  KB AUTO-MISS 術語待審查 ==========")
-        logger.warning("以下術語在本次 Gemini 解析中無法確認翻譯：")
+        logger.warning("以下術語還沒有確認的譯名：")
         for t in sorted(all_miss_terms):
             logger.warning("  • %s", t)
         if dry:
@@ -418,8 +475,57 @@ def _run(mode: str) -> None:
     if dry:
         logger.info("Auto-KB 完成：沒有寫入術語庫與文章，%d 個術語仍待審查", len(all_miss_terms))
         return
-    logger.info("Auto-KB 完成：新增 %d 個術語，%d 個術語仍待審查",
-                len(newly_added), len(all_miss_terms))
+    # 新增固定是 0：收錄要經確認（scripts/kb_review.py），這支不寫術語庫
+    logger.info("Auto-KB 完成：新增 0 個術語，%d 個術語仍待審查", len(all_miss_terms))
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _parse_answer(entry) -> tuple[dict | None, str]:
+    """模型回答的一項：回傳（各欄位的字串, ""）；格式不合時回傳（None, 原因）。沒給的選填欄位是空字串。"""
+    if not isinstance(entry, dict):
+        return None, "不是物件"
+    answer = {}
+    for field in _ANSWER_FIELDS:
+        value = entry.get(field) or ""
+        if not isinstance(value, str):
+            return None, f"{field} 不是字串"
+        answer[field] = value
+    for field in ("jp_term", "tw_term"):
+        answer[field] = answer[field].strip()
+        if not answer[field]:
+            return None, f"缺 {field}"
+    return answer, ""
+
+
+def _sync_queue(supabase, queue: dict[str, dict], still_open: dict[str, set], in_kb: list[str]) -> tuple[int, int]:
+    """未解的詞：沒有列的建成 unresolved，已有的只更新 article_ids 與 updated_at；in_kb 的列刪掉。
+    回傳（新增, 移除）的列數；單筆失敗印原因、繼續下一筆。"""
+    added = removed = 0
+    table = "kb_review_queue"
+    for term, ids in sorted(still_open.items()):
+        row = {"article_ids": sorted(ids), "updated_at": _now()}
+        try:
+            if term in queue:
+                if queue[term]["origin"] == _MIGRATED:
+                    # 遷移列的 article_ids 是含舊譯名的文章（FR-014），標記出現的文章不蓋掉它
+                    del row["article_ids"]
+                supabase.table(table).update(row).eq("jp_term", term).execute()
+            else:
+                row |= {"jp_term": term, "status": _UNRESOLVED, "origin": _AUTO_KB}
+                supabase.table(table).upsert(row, on_conflict="jp_term", ignore_duplicates=True).execute()
+                added += 1
+        except Exception as exc:
+            logger.warning("無法把未解的詞 %s 寫進佇列：%s", term, exc)
+    for term in in_kb:
+        try:
+            supabase.table(table).delete().eq("jp_term", term).execute()
+            removed += 1
+        except Exception as exc:
+            logger.warning("無法從佇列移除 %s：%s", term, exc)
+    return added, removed
 
 
 def _analysis_output_rows() -> list[dict]:
@@ -445,7 +551,7 @@ def _analysis_output_rows() -> list[dict]:
 
 
 def _report_would_write(mode: str, entries: list[dict], unknown_terms: list[str]) -> None:
-    """不發布的第二級：Step 4 會寫進 knowledge_base 的列，逐條印出並寫進 ANALYSIS_OUTPUT_DIR。"""
+    """不發布的第二級：Step 4 會存成待確認建議的項目，逐條印出並寫進 ANALYSIS_OUTPUT_DIR。"""
     logger.info("[不發布] 術語收錄：會寫入 %d 條，沒有寫入", len(entries))
     for e in entries:
         logger.info("  • %s → %s｜en_term：%s｜category：%s｜notes：%s",

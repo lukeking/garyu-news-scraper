@@ -37,6 +37,7 @@ FILES=(
     supabase_migrations/004_hot_topic_novelty.sql
     supabase_migrations/005_add_image_url.sql
     supabase_migrations/006_vector_extension_schema.sql
+    supabase_migrations/007_kb_review_queue.sql
 )
 
 for f in "${FILES[@]}"; do

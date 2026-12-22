@@ -17,16 +17,16 @@
 
 ## Phase 2: Foundational（片 2 的前提）
 
-- [ ] T002 [FR-007] 新增 `supabase_migrations/007_kb_review_queue.sql`（欄位、CHECK、RLS、`NOTIFY pgrst`，見 `contracts/review-queue.md`），`scripts/setup_test_db.sh` 的 FILES 加這一支
-- [ ] T003 [FR-007] 新增 `tests/integration/test_kb_review_queue.py`：表存在、`status`／`origin` 不合法時被拒、以 `jp_term` upsert 不重複（本機 Supabase 54331／54332）
+- [-] T002 [FR-007] 新增 `supabase_migrations/007_kb_review_queue.sql`（欄位、CHECK、RLS、`NOTIFY pgrst`，見 `contracts/review-queue.md`），`scripts/setup_test_db.sh` 的 FILES 加這一支
+- [-] T003 [FR-007] 新增 `tests/integration/test_kb_review_queue.py`：表存在、`status`／`origin` 不合法時被拒、以 `jp_term` upsert 不重複（本機 Supabase 54331／54332）
 
 ## Phase 3: User Story 2 - 收錄前經人確認（片 2，P1，先 merge）
 
 **Goal**: auto-kb 的回答只進 `kb_review_queue`；維護者在 agent session 確認才進 `knowledge_base`。
 **Independent Test**: 不發布的跑法與假 client：術語庫 0 筆寫入、建議的詞 0 篇修補；確認一個詞後它進術語庫。
 
-- [ ] T004 [US2] [FR-007, FR-009, FR-010, FR-012] 先寫測試 `tests/unit/test_auto_kb_review_queue.py`（假 client）：沒有 `knowledge_base` insert；回答 upsert 成 `suggested`、帶 `deviation_reason`；`suggested`／`rejected` 不送模型；修補對照表不含這一次的回答；未解的詞 upsert 成 `unresolved`；已在術語庫的佇列列被刪；佇列讀不到時不送模型、不修補；`contracts/review-queue.md` 的 log 句子逐字
-- [ ] T005 [US2] [FR-007, FR-009, FR-010, FR-012] 照 `contracts/review-queue.md` 改 `scripts/auto_kb.py`，T004 轉綠；不發布的跑法照現行不寫任何表
+- [-] T004 [US2] [FR-007, FR-009, FR-010, FR-012] 先寫測試 `tests/unit/test_auto_kb_review_queue.py`（假 client）：沒有 `knowledge_base` insert；回答 upsert 成 `suggested`、帶 `deviation_reason`；`suggested`／`rejected` 不送模型；修補對照表不含這一次的回答；未解的詞 upsert 成 `unresolved`；已在術語庫的佇列列被刪；佇列讀不到時不送模型、不修補；`contracts/review-queue.md` 的 log 句子逐字
+- [-] T005 [US2] [FR-007, FR-009, FR-010, FR-012] 照 `contracts/review-queue.md` 改 `scripts/auto_kb.py`，T004 轉綠；不發布的跑法照現行不寫任何表
 - [ ] T006 [P] [US2] [FR-008, FR-014] 先寫測試 `tests/unit/test_kb_review.py`：`--target` 跟連線主機對不上就拒跑；`confirm`（照建議、改譯名、`migrated` 改譯名時印文章）；`reject`；`list`；`migrate` 的選列（時間界、自動與人工、已在佇列）與不帶 `--apply` 不寫
 - [ ] T007 [US2] [FR-008, FR-014] 新增 `scripts/kb_review.py`，T006 轉綠
 - [ ] T008 [US2] [FR-007, FR-008] 修訂 `.specify/memory/constitution.md`：VI 兩句、Operations & Deployment 一句（研究 R7），2.3.2 → 2.4.0，Sync Impact Report
