@@ -1,6 +1,6 @@
 # Research: 週報錯開與驗收拆分
 
-spec：`specs/023-weekly-schedule-split/spec.md`。讀數都是 2026-12-19 讀的；「提案」是 plan 的選擇，還沒有人定過。
+spec：`specs/023-weekly-schedule-split/spec.md`。讀數沒有另外標日期的都是 2026-12-19 讀的（R1、R5、R9 有 2026-12-22 的讀數，各自標了）；「提案」是 plan 的選擇，還沒有人定過。
 
 ## R1 兩支 routine 的現況（實測）
 
@@ -9,8 +9,10 @@ spec：`specs/023-weekly-schedule-split/spec.md`。讀數都是 2026-12-19 讀�
 - 過期提醒：`trig_01FZbTNiS7Sh4db8FucgSPsd`，cron `0 4 * * 1`，model `claude-sonnet-5-5`，tools 多 `ToolSearch`、`PushNotification`，connector 只有 Google Calendar；
   開場 prompt 指向 `FOCUS-CHECK.md`，讀不到時的推播文字還寫「週三」。下一次 12-21 04:08Z。
 - 兩支都在執行時從 `main` 讀 repo 的檔：改那幾個檔就是改 live 的 routine（`README.md`「改它們＝改 routine 的行為」）。
-- **Decision（提案）**：保留兩個 trigger，改成交通那一支（驗收改 cron `0 7 * * 2`、提醒維持 `0 4 * * 1`，兩支都換開場 prompt）；
-  FFXIV 各新建一支（驗收 `0 7 * * 6`、提醒 `0 4 * * 5`），model、tools、connector 照交通那一支抄。改與建都在切換時做，做之前問、做完用 `get` 讀回（FR-011）。
+- **Decision（已定 2026-12-22）**：保留兩個 trigger，改成交通那一支（驗收改 cron `0 7 * * 2`、提醒維持 `0 4 * * 1`，兩支都換開場 prompt）；
+  FFXIV 各新建一支（驗收 `0 7 * * 6`、提醒 `0 4 * * 5`），model、tools、connector 照交通那一支抄。改與建照 R5 的逐支時段做，做之前問、做完用 `get` 讀回（FR-011）。
+- 2026-12-22 用 `get` 讀回：兩支的 model 都是 `claude-sonnet-5-6`，`updated_at` 是 2026-12-22 05:00Z（上面 12-19 讀到的是 `claude-sonnet-5`、`claude-sonnet-5-5`；誰改的沒有查到）。
+  新建的兩支照建的那一刻讀回的值抄。
 - **Alternatives**：四支都新建、舊的停用——run 紀錄斷在舊 ID，README 的 ID 全換；沒有換來什麼。
 
 ## R2 Linear recurring（部分實測）
@@ -18,7 +20,7 @@ spec：`specs/023-weekly-schedule-split/spec.md`。讀數都是 2026-12-19 讀�
 - project 最近六張：recurring 產生的 issue 標題「週報驗收」、`dueDate` 是週一，提早一週在週一約 16:07Z 建好，`createdBy` 是空的
   （`GAR-101`：12-14 16:07Z 建、到期 12-21）。
 - recurring 本身的設定讀不到：Linear MCP 沒有讀或改 recurring 的工具，`list_templates`（team Garyu）回空。
-- **Decision（提案）**：交通那個 recurring 改標題「週報驗收（交通）」，FFXIV 新建一個（標題「週報驗收（FFXIV）」、到期週五、同樣提早一週），
+- **Decision（兩張 issue 與標題已定 2026-12-19；舊標題由交通驗收認領已定 2026-12-22）**：交通那個 recurring 改標題「週報驗收（交通）」，FFXIV 新建一個（標題「週報驗收（FFXIV）」、到期週五、同樣提早一週），
   由維護者在網頁上設。驗收找 issue 的規則容得下沒改名的舊標題與自己寫過的標題（`contracts/verify-routine.md`「找 issue」），
   recurring 沒設好時照現行「0 張就補建」自己建、報告第一行標出——所以 recurring 晚設不會讓驗收失敗，只會多一行標記。
 - 已經產生、標題還是「週報驗收」的 issue（`GAR-101` 到期 12-21，之後每週一張）在切換前都由舊 routine 照舊處理；
@@ -50,22 +52,33 @@ spec：`specs/023-weekly-schedule-split/spec.md`。讀數都是 2026-12-19 讀�
 - 切換週週一、週五兩次的 7 天重疊 3 天，重疊的靠標題指紋擋；不缺：週五那次往回看到週一前 3 天。之後週五接週五，7 天首尾相接（排程延遲造成的重疊或縫跟現在一樣）。
 - **Decision**：不改。
 
-## R5 切換週與「本期」（FR-010；做法提案）
+## R5 切換週與「本期」（FR-010；逐支時段已定 2026-12-22）
 
 M＝切換週的週一。切換週在切換前的片都 merge 之後由維護者選，最早 2027-01-04（前一週 12-28 照舊排程，FOCUS 照舊在 12-31 07:00Z 前滾）。
 
 | 改什麼 | 改的時段 | 新排程第一次觸發 | 那一刻認定的本期 | 舊排程處理過嗎 |
 |---|---|---|---|---|
-| 交通驗收 cron 週四 → 週二 | 週四 M−4 那次跑完之後、週一 M 之前 | 週二 M+1 07:00Z | 週一 M 的交通週報、M−6～M−1 的 daily | 沒有：週四 M−4 驗的是 M−7 那一期 |
-| FFXIV 驗收（新建） | 同上 | 週六 M+5 07:00Z | 週五 M+4 的 FFXIV 週報，加週一 M 那一次（`FOCUS-ffxiv.md` 當週的一次性項目） | 沒有：週一 M 那次沒有舊的驗收會驗 |
-| 交通提醒改開場 prompt | 同上 | 週一 M 04:00Z | `FOCUS-traffic.md` 適用週 M | 沒有 |
-| FFXIV 提醒（新建） | 同上 | 週五 M+4 04:00Z | `FOCUS-ffxiv.md` 適用週 M+4 | 沒有 |
+| 交通驗收 cron 週四 → 週二 | 週四 M−4 07:00Z 那次跑完之後、週二 M+1 07:00Z 之前 | 週二 M+1 07:00Z | 週一 M 的交通週報、M−6～M−1 的 daily | 沒有：週四 M−4 驗的是 M−7 那一期 |
+| FFXIV 驗收（新建） | 週六 M−2 07:00Z 之後、週六 M+5 07:00Z 之前 | 週六 M+5 07:00Z | 週五 M+4 的 FFXIV 週報，加週一 M 那一次（`FOCUS-ffxiv.md` 當週的一次性項目） | 沒有：週一 M 那次沒有舊的驗收會驗 |
+| 交通提醒改開場 prompt | 週一 M−7 04:00Z 那次跑完之後、週一 M 04:00Z 之前 | 週一 M 04:00Z | `FOCUS-traffic.md` 適用週 M | 沒有：週一 M−7 那次檢查的是 `FOCUS.md` |
+| FFXIV 提醒（新建） | 週五 M−3 04:00Z 之後、週五 M+4 04:00Z 之前 | 週五 M+4 04:00Z | `FOCUS-ffxiv.md` 適用週 M+4 | 沒有 |
 | FFXIV 週報 cron 週一 → 週五、窗口設定 | 週一 M 的 FFXIV run 起跑之後（`gh run list` 看到它）、週五 M+4 00:00Z 之前 | 週五 M+4 00:00Z | 論壇窗口［M, M+4）；站上批次是 M 所在的 ISO 週（跟週一那批合成一批） | 沒有：週一 M 那次收的是［M−7, M） |
 | FFXIV recurring（新建） | 週五 M+4 之前（照交通那個提早一週建的形狀推論，要在週五 M−3 前設好才會提早建；沒量過） | 到期週五 M+4 的那一張 | 週五 M+4 | 沒有；沒設好時驗收自己建 |
 
+- 四支 routine 各排各的時段（已定 2026-12-22；原本寫成同一個時段「週四 M−4 那次跑完之後、週一 M 之前」）。上限是新排程第一次要跑的那一刻，下限是舊排程最後一次跑完；
+  時段從 cron 推出，2026-12-22 讀回兩支現有 routine 的 cron 與 `next_run_at`（12-24 07:00Z、12-28 04:08Z）相符。
+- FFXIV 兩支有下限：太早建，週五 M−3 的提醒會報過期（`FOCUS-ffxiv.md` 的適用週還沒滾），週六 M−2 的驗收會去驗不存在的週五週報、補建一張 issue。
+  下限寫的是 cron 的時刻，平台實際起跑會晚幾分鐘（交通提醒 12-28 的 `next_run_at` 是 04:08Z）：建在下限之後留一點時間，建完讀回 `next_run_at`，確認第一次是預期的那一天。
+- FFXIV 兩支的上限是它們自己第一次要跑的那一刻，但切換的 PR 要寫四支讀回的值（tasks T012 的 README），所以實際上要在那個 PR 轉 ready 之前建好：
+  它在週五 M+4 00:00Z 之前 merge，還要留 cold review 的時間。M＝2027-01-04 排在 01-04 到 01-05，離 01-08 00:00Z 兩天多。
+- 分開排的原因：改與建在本機 session 用 RemoteTrigger 做（雲端 session 內不能用 `/schedule` 是 2026-09-15 量的，之後沒有重量），週四 M−4 到週一 M 之間不保證有本機 session。
+- 交通驗收錯過週二 M+1 07:00Z 時：那個週二不會跑。補救是發現就改，改完手動 Run now 一次（`VERIFY.md` 的本期是今天或之前最近的週一，下一個週一之前跑都還是 M）。
+  到週四 M+3 07:00Z 還沒改，舊 cron 會照舊的開場 prompt 再跑一次：切換的 PR 已經 merge 的話 `PROMPT.md` 已刪，那次走舊 prompt 的退路，
+  把到期週一 M 那張的標題改成「routine 讀不到 PROMPT.md」；還沒 merge 的話它照舊檔連 FFXIV M 一起驗，週六 M+5 會再驗一次。
 - 週報的 cron 要等週一 M 那次真的起跑才 merge：GitHub 的排程常晚 4.5～13 小時（spec Assumptions），還沒起跑就換成週五，週一那次可能不跑。
 - 三次週報各驗一次（FR-013）：交通 M 由週二 M+1 驗；FFXIV M 與 M+4 由週六 M+5 驗（同一張 issue、同一份報告分兩節）；週四 M−4 是舊 routine 最後一次，驗的是 M−7 那一期。
-- 以 M＝2027-01-04 為例：週四 12-31 舊驗收最後一次；12-31 跑完到 01-04 04:00Z 之間改 routine；01-04 FFXIV 起跑後 merge cron；01-05 交通驗收；01-08 FFXIV 週報（窗口［01-04, 01-08））；
+- 以 M＝2027-01-04 為例：週一 12-28 04:00Z 舊提醒最後一次，之後到 12-30 改交通提醒；週四 12-31 舊驗收最後一次；01-04 到 01-05 07:00Z 之間改交通驗收、建 FFXIV 兩支
+  （要本機的兩段排在 12-28 下午到 12-30、01-04 到 01-05 15:00 台北，已定 2026-12-22）；01-04 FFXIV 起跑後 merge cron；01-05 交通驗收；01-08 FFXIV 週報（窗口［01-04, 01-08））；
   01-09 FFXIV 驗收（驗 01-04 與 01-08）；第二週的 FFXIV 驗收在 01-16。
 
 ## R6 routine 的檔案怎麼放（提案）
@@ -95,3 +108,16 @@ M＝切換週的週一。切換週在切換前的片都 merge 之後由維護者
 
 - 切換前一週（M−7）照舊排程：`FOCUS.md` 在週四 M−4 07:00Z 前滾。切換週：`FOCUS-traffic.md` 在週二 M+1 07:00Z 前、`FOCUS-ffxiv.md` 在週六 M+5 07:00Z 前滾到切換週，
   `FOCUS-ffxiv.md` 帶週一 M 那一次的一次性項目。切換那個 session 照 handoff 的期限程序問提醒。
+
+## R9 Linear connector 的工具改名（實測 2026-12-22）
+
+- 12-17 的驗收 run（`cse_017WJgkicBuNra8z2APTL87Y`）log 裡呼叫的是 `mcp__Linear__list_issues`、`mcp__Linear__save_issue`。
+- 2026-12-22 同一個 connector（`https://mcp.linear.app/mcp`）在本機 session 只有 `ListIssues`、`UpdateIssue`、`CreateIssue`、`RetrieveEntities`、`SearchEntities` 這一類名字，舊名一個都沒有；
+  列 issue 要給 project 的 id，不是名字。
+- 2026-12-22 12:02Z 手動跑 `trig_01CwfWU47Bh7w5r8NFKGQCED` 一次（`cse_017WJgkkb6UjLY7WnZBT5zPg`，開場 prompt 與 `PROMPT.md` 都沒改）：`ToolSearch` 選了新名，
+  呼叫 `SearchEntities`（找 project）、`ListIssues`、`UpdateIssue`，舊名沒有被呼叫；`result: success is_error=false turns=19 duration=128s`；
+  `GAR-101` 轉 In Review，project 的 issue 數前後都是 23（沒有補建）。
+- 12-17 那次從建立到最後一個事件約 8 分半，這次 128 秒；報告有沒有少做沒有對過。
+- **Decision（已定 2026-12-22）**：`PROMPT.md` 不動（只剩 12-24、12-31 兩次，切換時刪）。`VERIFY.md` 的「找 issue」「寫入」與開場 prompt 的退路改成寫要做的事
+  （列出 project 的 issue、不用模糊搜尋判斷存在；一次寫入標題、內文、狀態），現行工具名只當例子；另一個 PR、cold review，週二 M+1 07:00Z 之前 merge（tasks T019）。
+- **Alternatives**：照新名改寫——connector 再改名一次，字句又過期，而且這次量到模型自己換得過去。

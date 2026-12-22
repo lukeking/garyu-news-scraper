@@ -74,7 +74,7 @@ FFXIV 週報從週一改到週五，驗收拆成交通（週二）與 FFXIV（�
 | 4 讀回 | 讀回 | SC-001～SC-005 | 讀切換週與下一週的真 run、Linear、trigger run | 等 | 週六 M+12 之後 |
 
 - 片 1 與片 2 互不依賴，可以並行。片 3 要等兩片都 merge；切換週 M 在那之後由維護者選（research R5）。
-- 「上線」：論壇窗口在片 3 merge 時上線（env 跟著 PR 一起設好）；驗收與提醒在第 2 步改 trigger 時上線（`quickstart.md` 片 3）。
+- 「上線」：論壇窗口在片 3 merge 時上線（env 跟著 PR 一起設好）；驗收與提醒在第 1、2 步改、建 trigger 時上線（`quickstart.md` 片 3）。
 - 讀回那一列的 `due:` 寫週六 M+12 之後；它是會自己響的提醒（憲章 Layered Acceptance）。
 
 ## Project Structure

@@ -1,7 +1,9 @@
 # 契約：驗收與過期提醒的 routine（FR-004～FR-009、FR-011、FR-013）
 
 已定（2026-12-19）：交通驗收週二 07:00Z、FFXIV 驗收週六 07:00Z；各一張 issue，標題「週報驗收（交通）」「週報驗收（FFXIV）」，到期日是各自週報那天；
-過期提醒在各自週報那天 04:00Z。其餘（檔名、開場 prompt 的字句、舊標題怎麼認領）是提案（research R1、R2、R6）。
+過期提醒在各自週報那天 04:00Z。檔名（research R6）已隨片 2 進 `main`。
+已定（2026-12-22）：兩支改、兩支建（research R1），各支的時段照 research R5；開場 prompt 的骨架照下面兩段；舊標題「週報驗收」由交通驗收認領（research R2）。
+開場 prompt 的退路與 `VERIFY.md` 裡 Linear 的操作要改成寫要做的事、現行工具名只當例子（research R9，tasks T019）；下面的 `list_issues`、`save_issue` 到那個 PR 才改。
 
 ## 四支 trigger
 
