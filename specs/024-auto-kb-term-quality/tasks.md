@@ -34,6 +34,7 @@
 - [ ] T010 [US2] [FR-014] prod：片 2 merge 之後跑 `python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z`，對過清單再加 `--apply`；筆數與每一列的文章清單寫進 PR
 - [-] T026 [US2] [FR-011, SC-005] 標記已從所有文章消失的 `unresolved` 列由 auto-kb 清掉（`contracts/review-queue.md` 第 6 步，已定 2026-12-22）：先在 `tests/unit/test_auto_kb_review_queue.py` 寫會紅的測試，再改 `scripts/auto_kb.py`；不發布的跑法不判斷這一項
 - [-] T027 [US2] [FR-007, FR-012] `docs/dry-run.md` 跟著片 2 改：術語收錄不再寫術語庫、`auto_kb_entries.json` 是待確認的建議、不發布時佇列的句子、計數表的說明
+- [ ] T028 [US2] [FR-007, FR-008] `README.md` 跟著片 2 改：「FFXIV 知識庫」一節（auto-kb 只提出待確認的建議、確認與駁回用 `scripts/kb_review.py`、人工條目照舊直接寫）與模組表 `scripts/auto_kb.py` 那一列，加 `scripts/kb_review.py` 一列
 
 ## Phase 4: User Story 1 - 詞根一致性（片 1，PR `#281`，片 2 merge 之後）
 
@@ -70,7 +71,7 @@
 
 ## Dependencies & Execution Order
 
-- T002 → T003 → T004 → T005 → T026 → T027；T006 → T007（可與 T004～T005 平行）；T008 跟 T005 同一個 PR；T009 在片 2 merge 之前，T010 在 merge 之後。
+- T002 → T003 → T004 → T005 → T026 → T027；T006 → T007 → T028（可與 T004～T005 平行）；T008 跟 T005 同一個 PR；T009 在片 2 merge 之前，T010 在 merge 之後。
 - 片 2 merge → T011 → T012～T016 → T021、T022 → `#281` merge。
 - T017～T020 可在片 2 merge 之後開工；T023 在片 3 部署之後。
 - T025 最後，等真的 run。
@@ -93,7 +94,7 @@ T012（term_consistency 的測試）與 T014（auto-kb 的測試）不同檔，�
 | unit | tasks | outcome | prerequisites | verification | review paths | merge／split 理由 |
 |---|---|---|---|---|---|---|
 | RU1 佇列與 auto-kb 改寫 | T002、T003、T004、T005、T026、T027 | auto-kb 的回答只進佇列、未解的詞進佇列、術語庫 0 寫入 | `main` | `pytest tests/unit`、`pytest tests/integration`（本機） | `supabase_migrations/007_*`、`scripts/setup_test_db.sh`、`scripts/auto_kb.py`、兩支新測試、`docs/dry-run.md`、`contracts/review-queue.md` | 表與寫它的程式是同一個結果 |
-| RU2 確認腳本 | T006、T007 | 維護者能確認、駁回、遷移 | RU1 的表 | `pytest tests/unit/test_kb_review.py` | `scripts/kb_review.py`、測試、`contracts/review-queue.md` | 結果獨立，驗收不靠 auto-kb |
+| RU2 確認腳本 | T006、T007、T028 | 維護者能確認、駁回、遷移 | RU1 的表 | `pytest tests/unit/test_kb_review.py` | `scripts/kb_review.py`、測試、`README.md`、`contracts/review-queue.md` | 結果獨立，驗收不靠 auto-kb |
 | RU3 憲章 2.4.0 | T008 | 憲章字句跟收錄流程一致 | RU1 的設計 | 對需求審（cold review） | `.specify/memory/constitution.md`、`research.md` R7 | 規則字句，審法不同 |
 | RU4 詞根一致性 | T011、T012、T013、T014、T015、T016 | 詞根段、例外、偏離、三態、白名單、技能名規則 | 片 2 已 merge | `pytest tests/unit`、突變紀錄 | `src/term_consistency.py`、`scripts/auto_kb.py`、兩支測試、`contracts/auto-kb-prompt.md` | 同一份 prompt 與同一個報告 |
 | RU5 術語池 | T017、T018、T019 | 術語池讀端點、不分週、建議標未確認 | RU1 的表 | `npm test`；Worker 沒有 runner | `workers/api/src/index.js`、`pages/shared/app.js`、`pages/shared/shared.css`、測試、`contracts/term-pool-api.md` | 端點與讀它的頁面是同一個結果 |
