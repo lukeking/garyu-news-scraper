@@ -323,7 +323,7 @@ def test_step4_fills_optional_fields_with_empty_string(run_main):
 
 
 def test_step4_skips_entry_missing_a_required_field(run_main):
-    """缺 `jp_term` 或 `tw_term` 的項目跳過——不寫 KB，也不拿它去改文章。"""
+    """缺 `jp_term` 或 `tw_term` 的項目跳過——不存成建議，也不拿它去改文章。"""
     arts = [_article(22, "地名 [[グリダニア]] 與 [[ウルダハ]]")]
     db = run_main([], arts, gemini_entries=[
         {"jp_term": "グリダニア", "tw_term": ""},   # tw 空字串
@@ -331,7 +331,7 @@ def test_step4_skips_entry_missing_a_required_field(run_main):
         {"tw_term": "只有繁中"},                     # jp 整個缺席
     ])
 
-    assert db.inserted == []
+    assert [r["jp_term"] for r in db.queue if r["status"] == "suggested"] == [], "缺欄位的項目不該存成建議"
     assert _summary(db, 22) == "地名 [[グリダニア]] 與 [[ウルダハ]]", "跳過的項目不該改到文章"
     assert db.updates == []
 

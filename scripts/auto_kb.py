@@ -298,6 +298,7 @@ def _run(mode: str) -> None:
                 lambda: supabase.table("articles").select("id, analysis").eq("content_type", "ffxiv"), "id"
             )
             article_rows = [r for r in all_ffxiv if "[[" in json.dumps(r.get("analysis") or {}, ensure_ascii=False)]
+            logger.info("讀到 FFXIV 文章 %d 篇，其中帶標記 %d 篇", len(all_ffxiv), len(article_rows))
         except Exception as exc:
             logger.error("無法查詢 articles 表格：%s", exc)
             sys.exit(0)
@@ -450,7 +451,9 @@ def _run(mode: str) -> None:
             all_miss_terms.setdefault(m.group(1).strip(), set()).add(row.get("id"))
 
     # Step 6 — 未解的詞進佇列；已收錄的、標記已從所有文章消失的移出佇列
-    in_kb = sorted(t for t in queue if t in existing_terms)
+    # 遷移來的列只在它自己的詞進了術語庫才移除：只跟別列的譯名同字時，文章清單要留著（FR-014）
+    in_kb = sorted(t for t, r in queue.items()
+                   if t in existing_jp or (t in existing_terms and r["origin"] != _MIGRATED))
     if dry:
         logger.info("[不發布] 佇列：會寫入未解 %d 個（新增 %d 個）；會移除已收錄 %d 個，沒有寫入",
                     len(all_miss_terms), len(all_miss_terms.keys() - queue.keys()), len(in_kb))
@@ -463,8 +466,8 @@ def _run(mode: str) -> None:
         gone = sorted(t for t, r in queue.items() if r["status"] == _UNRESOLVED and r["origin"] == _AUTO_KB
                       and t not in all_miss_terms and t not in existing_terms)
         added = _record_unresolved(supabase, queue, still_open)
-        removed = _remove_from_queue(supabase, in_kb)
-        removed_gone = _remove_from_queue(supabase, gone, status=_UNRESOLVED)
+        removed = _remove_from_queue(supabase, in_kb, "已收錄")
+        removed_gone = _remove_from_queue(supabase, gone, "標記已消失", status=_UNRESOLVED)
         logger.info("佇列：未解 %d 個（新增 %d 個）；移除已收錄 %d 個；移除標記已消失 %d 個",
                     len(all_miss_terms), added, removed, removed_gone)
         logger.info("修補：%d 篇（只用術語庫已有的詞）", patched)
@@ -525,23 +528,25 @@ def _record_unresolved(supabase, queue: dict[str, dict], still_open: dict[str, s
                 supabase.table(table).upsert(row, on_conflict="jp_term", ignore_duplicates=True).execute()
                 added += 1
         except Exception as exc:
-            logger.warning("無法把未解的詞 %s 寫進佇列：%s", term, exc)
+            logger.warning("無法把未解的詞 %s 寫進佇列（%s）：%s", term, "更新" if term in queue else "新增", exc)
     return added
 
 
-def _remove_from_queue(supabase, terms: list[str], **only) -> int:
-    """逐筆刪掉佇列的列，回傳刪掉幾筆；only 是刪除時還要符合的欄位值，讀佇列之後被改掉的列不刪。
-    單筆失敗印原因、繼續下一筆。"""
+def _remove_from_queue(supabase, terms: list[str], why: str, **only) -> int:
+    """逐筆刪掉佇列的列，回傳實際刪掉幾筆；only 是刪除時還要符合的欄位值，讀佇列之後被改掉的列不刪。
+    沒刪到與失敗各印一句（帶 why：為什麼要移除）、繼續下一筆。"""
     removed = 0
     for term in terms:
         try:
             query = supabase.table("kb_review_queue").delete().eq("jp_term", term)
             for column, value in only.items():
                 query = query.eq(column, value)
-            query.execute()
-            removed += 1
+            if query.execute().data:
+                removed += 1
+            else:
+                logger.info("沒有從佇列移除 %s（%s）：沒有符合的列，讀佇列之後被改過或已不在", term, why)
         except Exception as exc:
-            logger.warning("無法從佇列移除 %s：%s", term, exc)
+            logger.warning("無法從佇列移除 %s（%s）：%s", term, why, exc)
     return removed
 
 

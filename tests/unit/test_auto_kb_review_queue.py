@@ -1,5 +1,5 @@
 """auto-kb 的回答只進待確認佇列（spec 024 FR-007、FR-009、FR-010、FR-012）：跑真的 main()，只換資料庫的 client 與 Gemini。
-假 DB 留著每張表的列：upsert 照欄位併進既有的列，讀取每次最多回 1000 列；log 句子用字面值寫。"""
+假 DB 留著每張表的列：upsert 照欄位併進既有的列，讀取只回指名的欄、每次最多 1000 列，刪除回被刪的列；log 句子用字面值寫。"""
 import copy
 import datetime
 import json
@@ -56,7 +56,7 @@ class _DB:
 
     def table(self, name):
         return SimpleNamespace(
-            select=lambda _cols: _Query(self, name, "select"),
+            select=lambda cols: _Query(self, name, "select", options={"cols": [c.strip() for c in cols.split(",")]}),
             insert=lambda row: _Query(self, name, "insert", row),
             upsert=lambda row, **options: _Query(self, name, "upsert", row, options),
             update=lambda patch: _Query(self, name, "update", patch),
@@ -72,10 +72,12 @@ class _DB:
         rows = self.rows[q.table]
         hit = [r for r in rows if all(r.get(c) == v for c, v in q.filters.items())]
         if q.op == "select":
-            return copy.deepcopy(sorted(hit, key=lambda r: r[q.order_col])[q.window])
+            page = sorted(hit, key=lambda r: r[q.order_col])[q.window]
+            return copy.deepcopy([{c: r.get(c) for c in q.options["cols"]} for r in page])
         if q.op == "delete":
             assert q.filters, "沒有篩選條件的刪除會清掉整張表"
             self.rows[q.table] = [r for r in rows if r not in hit]
+            return copy.deepcopy(hit)
         elif q.op == "update":
             assert q.filters, "沒有篩選條件的更新會改到整張表"
             for r in hit:
@@ -316,6 +318,15 @@ def test_a_migrated_row_keeps_the_articles_that_hold_its_old_translation(h):
     assert after == row
 
 
+def test_a_migrated_row_is_removed_only_when_its_own_term_is_in_the_knowledge_base(h):
+    kb = KB + [{"jp_term": "フリーカンパニー", "tw_term": "FC"}, {"jp_term": "收錄了", "tw_term": "乙"}]
+    queue = [_queued("FC", "suggested", origin="migrated", article_ids=[10, 11]),
+             _queued("收錄了", "suggested", origin="migrated"), _queued("拉拉菲爾族", "suggested")]
+    msgs = h.run([_article(1, "沒有標記")], kb=kb, queue=queue)
+    assert {t: r["article_ids"] for t, r in _queue(h).items()} == {"FC": [10, 11]}, "只跟別列的譯名同字，文章清單要留著"
+    assert _gone_line(0, 2, 0) in msgs
+
+
 def test_a_row_created_by_another_run_in_between_is_not_overwritten(h, monkeypatch):
     late = _queued("新詞", "suggested", suggested_tw="甲")
 
@@ -334,9 +345,9 @@ def test_a_failed_queue_write_is_named_not_counted_and_the_rest_go_on(h):
                  (OMEGA, {"jp_term": "後一個詞", "tw_term": "後譯"}),
                  queue=[_queued("ララ", "suggested"), _queued("拉拉菲爾族", "rejected"), _queued("舊詞", "unresolved")], fails=fails)
     assert "無法寫入建議 オメガ：模擬失敗" in msgs
-    assert "無法把未解的詞 オメガ 寫進佇列：模擬失敗" in msgs
-    assert "無法把未解的詞 舊詞 寫進佇列：模擬失敗" in msgs
-    assert "無法從佇列移除 ララ：模擬失敗" in msgs
+    assert "無法把未解的詞 オメガ 寫進佇列（新增）：模擬失敗" in msgs
+    assert "無法把未解的詞 舊詞 寫進佇列（更新）：模擬失敗" in msgs
+    assert "無法從佇列移除 ララ（已收錄）：模擬失敗" in msgs
     assert "待確認：新建建議 1 個；格式不合略過 0 個（逐項印原因）" in msgs
     assert "佇列：未解 4 個（新增 1 個）；移除已收錄 1 個；移除標記已消失 0 個" in msgs
     assert set(_queue(h)) == {"ララ", "舊詞", "後一個詞", "新詞"}
@@ -387,7 +398,7 @@ def test_a_removed_term_that_is_in_the_knowledge_base_is_counted_once(h):
 def test_a_failed_removal_of_a_gone_term_is_named_not_counted_and_the_rest_go_on(h):
     msgs = h.run([_article(1, "沒有標記")], queue=[_queued("消失一", "unresolved"), _queued("消失二", "unresolved")],
                  fails=[("kb_review_queue", "delete", "消失一")])
-    assert "無法從佇列移除 消失一：模擬失敗" in msgs
+    assert "無法從佇列移除 消失一（標記已消失）：模擬失敗" in msgs
     assert list(_queue(h)) == ["消失一"]
     assert _gone_line(0, 0, 1) in msgs
 
@@ -398,8 +409,10 @@ def test_a_row_that_got_a_suggestion_after_it_was_read_is_not_removed(h, monkeyp
         return []
 
     monkeypatch.setattr(auto_kb, "call_gemini", answer)
-    h.run([_article(1, "[[新詞]]")], None, queue=[_queued("消失的詞", "unresolved")])
+    msgs = h.run([_article(1, "[[新詞]]")], None, queue=[_queued("消失的詞", "unresolved")])
     assert _queue(h)["消失的詞"]["suggested_tw"] == "甲"
+    assert "沒有從佇列移除 消失的詞（標記已消失）：沒有符合的列，讀佇列之後被改過或已不在" in msgs
+    assert "佇列：未解 1 個（新增 1 個）；移除已收錄 0 個；移除標記已消失 0 個" in msgs
 
 
 # ── 讀不到就停；每一次 run 都印計數 ─────────────────────────────
@@ -414,11 +427,21 @@ def test_an_unreadable_table_ends_the_run_before_the_model_and_the_articles(h, t
 
 def test_a_run_without_unknown_terms_prints_its_reason_and_every_count(h):
     msgs = h.run([_article(1, "[[ララ]]")])
-    lines = ["發現未知術語 0 個：（無）", NO_UNKNOWN, "略過送模型：已有建議 0 個、已駁回 0 個", "送模型 0 個；模型回答 0 個",
+    lines = ["讀到 FFXIV 文章 1 篇，其中帶標記 1 篇", "發現未知術語 0 個：（無）", NO_UNKNOWN, "略過送模型：已有建議 0 個、已駁回 0 個", "送模型 0 個；模型回答 0 個",
              "待確認：新建建議 0 個；格式不合略過 0 個（逐項印原因）", "佇列：未解 0 個（新增 0 個）；移除已收錄 0 個；移除標記已消失 0 個",
              "修補：1 篇（只用術語庫已有的詞）"]
     assert [m for m in msgs if m in lines] == lines
     assert ALL_HANDLED not in msgs and NO_ANSWER not in msgs
+
+
+@pytest.mark.parametrize("articles, line", [
+    ([], "讀到 FFXIV 文章 0 篇，其中帶標記 0 篇"),
+    ([{"id": 1, "analysis": {"summary": "沒有標記"}}], "讀到 FFXIV 文章 1 篇，其中帶標記 0 篇"),
+])
+def test_the_log_tells_an_empty_read_from_articles_without_markers(h, articles, line):
+    msgs = h.run(articles, queue=[_queued("消失的詞", "unresolved")])
+    assert line in msgs
+    assert _gone_line(0, 0, 1) in msgs
 
 
 # ── 不發布的第二級 ─────────────────────────────────────────────

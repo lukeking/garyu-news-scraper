@@ -12,7 +12,7 @@
 3. 未知詞裡，佇列狀態是 `suggested` 或 `rejected` 的不送模型；其餘送出（一次呼叫）。
 4. 模型回答的每一項 upsert 成 `suggested`，帶建議欄位、`deviation_reason`、`suggested_run`；MUST NOT 寫 `knowledge_base`。
 5. Step 5 修補只用術語庫有的詞（`known_jp`、`known_tw`、`IGNORED_MARKERS`、`TW_NORMALISATION`），模型這一次的回答不進對照表。
-6. 修補後仍未解的詞 upsert 進佇列：沒有列的建成 `unresolved`；已有的只更新 `article_ids`、`updated_at`（`origin = migrated` 的列不更新 `article_ids`：那一欄是含舊譯名的文章，由 FR-014 推得）。佇列裡已在術語庫的詞刪掉。
+6. 修補後仍未解的詞 upsert 進佇列：沒有列的建成 `unresolved`；已有的只更新 `article_ids`、`updated_at`（`origin = migrated` 的列不更新 `article_ids`：那一欄是含舊譯名的文章，由 FR-014 推得）。佇列裡已在術語庫的詞刪掉；`origin = migrated` 的列只在它的 `jp_term` 是術語庫某一列的 `jp_term` 時才刪，只跟別列的譯名同字不刪（文章清單要留著）。
    狀態 `unresolved`、`origin = auto_kb`、而且這一次讀到的文章都不再帶這個標記的列也刪掉（已定 2026-12-22）；`suggested`、`rejected` 與遷移來的列不因為標記消失而刪。
 
 不發布的跑法（`GARYU_RUN_MODE` 的兩級，`src/run_mode.py`）照現行不寫任何表，佇列的寫入印成「會寫」的計數。
@@ -21,6 +21,7 @@
 ## auto-kb 的 log（字面，測試鎖住）
 
 ```text
+讀到 FFXIV 文章 N 篇，其中帶標記 N 篇
 發現未知術語 N 個：…
 略過送模型：已有建議 N 個、已駁回 N 個
 送模型 N 個；模型回答 N 個
@@ -30,6 +31,10 @@
 ```
 
 每一條不做的路徑（讀不到表、沒有未知詞、模型沒回答、全部已有建議）各印一句原因。
+
+- 「讀到 FFXIV 文章 N 篇」只在正式執行印：讀到 0 篇與「有文章、都沒有標記」在佇列那一行長得一樣，靠這一行分開。
+- 「未解 N 個」數的是修補後文章裡還帶標記的詞（已有建議、已駁回、這一次新建建議的都算），跟結尾「N 個術語仍待審查」是同一個數；不是 `status = unresolved` 的列數。
+- 兩個「移除」數的是實際刪掉的列：刪除時沒有符合的列（讀佇列之後被改過或已不在）印一句、不算進去。寫入與移除失敗的句子帶是哪一條路（新增、更新、已收錄、標記已消失）。
 
 ## 確認腳本 `scripts/kb_review.py`
 
