@@ -101,7 +101,7 @@ gh run download <run id> -n ffxiv-pool -D dry-run-<run id>/ffxiv-pool
 它只發 GET。列數用 PostgREST 的 `Prefer: count=exact` 從回應的 `Content-Range` 總數取，不抓列，所以不受單次 1000 列的上限影響（BACKLOG `GNS-20261103-f71`）。
 取不到的項目寫「未取得：原因」，不補值；未取得在比對時算沒有通過。
 
-spec 的「五個計數」在這裡是七項：報告數沒寫是哪一張表，兩張都數；最後部署時間有兩個站。
+spec 的「五個計數」在這裡是八項：報告數沒寫是哪一張表，兩張都數；最後部署時間有兩個站；待確認佇列是術語收錄改成寫進 `kb_review_queue`、不再直接寫術語庫時加的（spec 024，已定 2026-12-22）。
 
 | 項目 | 定義 | 請求 | 正式執行時會改它的寫入 |
 |---|---|---|---|
@@ -109,17 +109,19 @@ spec 的「五個計數」在這裡是七項：報告數沒寫是哪一張表，
 | 報告數（`articles`） | 整張表的列數 | `GET /rest/v1/articles?select=id&limit=1` | FFXIV 的文章、交通的新 buffer 列、buffer 過期刪除 |
 | buffer 筆數 | `articles` 裡 `content_type=traffic`、`hot_topic_analyzed=false` 的列數，不看過期時間 | 上一列再加 `content_type=eq.traffic&hot_topic_analyzed=eq.false` | 新的 buffer 列、過期刪除、報告把文章標成已分析 |
 | 彙整池未分析筆數 | buffer 筆數再限 `major_category` 在彙整類別裡：`pipeline_config` 的 `category_digest` 每一類加上它的 `include_categories` | 上一列再加 `major_category=in.(…)` | 同上，加上彙整的消耗（`mark_articles_analyzed`） |
-| 術語庫條目數 | `knowledge_base` 整張表的列數 | `GET /rest/v1/knowledge_base?select=jp_term&limit=1` | 週報與術語收錄都不寫它；維護者用 `scripts/kb_review.py` 確認一個詞時才新增 |
+| 術語庫條目數 | `knowledge_base` 整張表的列數 | `GET /rest/v1/knowledge_base?select=jp_term&limit=1` | 週報與術語收錄都不寫它；維護者用 `scripts/kb_review.py` 確認一個詞時新增一列（`confirm`），遷移舊條目時刪列（`migrate --apply`） |
+| 待確認佇列列數 | `kb_review_queue` 整張表的列數，不分狀態 | `GET /rest/v1/kb_review_queue?select=jp_term&limit=1` | 術語收錄（`auto-kb.yml`）新增的建議與未解的詞、移除已收錄與標記已消失的詞；維護者用 `scripts/kb_review.py` 確認一個詞（`confirm`，刪一列）或遷移舊條目（`migrate --apply`，加列） |
 | 最後部署時間（`garyu-traffic-news`、`garyu-ffxiv-news`） | Cloudflare Pages 專案的 `latest_deployment.created_on`，不分 production 與 preview | `GET https://api.cloudflare.com/client/v4/accounts/<CLOUDFLARE_ACCOUNT_ID>/pages/projects/<專案名>` | 週報的兩個部署步驟、`deploy-pages-*.yml` |
 
-- Supabase 的四張表用 `SUPABASE_SERVICE_ROLE_KEY`（沒有就用 `SUPABASE_KEY`）；部署時間用 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID`，只讀，這個 workflow 沒有部署步驟。
+- Supabase 的四張表只用 `SUPABASE_SERVICE_ROLE_KEY`，沒設時靠它們的六項都寫未取得，不退回 `SUPABASE_KEY`（已定 2026-12-22）：同一天量到那把 key 在正式資料庫讀 `articles`、`hot_topic_reports`、`knowledge_base` 都是 HTTP 200、0 列，前後都是 0 會被判成相同。
+- 部署時間用 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID`，只讀，這個 workflow 沒有部署步驟。
 - 部署時間的讀法照 Cloudflare 的 API 文件（Pages 的 Get project，讀 `result.latest_deployment.created_on`；需要 Pages Read 或 Pages Write 的權限），2026-11-15 讀的。
   現有的 token 有沒有這個權限、正式回應是不是這個形狀，第一次實跑（T021）才知道；取不到時那兩項寫「未取得：HTTP 403：…」之類的原因，比對不會通過。
 - buffer 與彙整池刻意不看 `buffer_expires_at`：週報讀 buffer 時篩「還沒過期」，但一次執行十幾分鐘，跨過過期時間的列會讓計數在沒有任何寫入時就變。
   不篩的話，只有真的刪掉過期列才會改變計數，那正是要抓的寫入。所以這裡的 buffer 筆數比執行紀錄裡 `buffer 中有 N 篇待分析文章` 大，兩者本來就不相等。
 - 彙整池這一項是所有彙整類別加起來的未分析列數，不分類別，也不扣掉分析當下排除的連結（`select_digest_pool` 的 `excluded_links`），
   所以不等於執行紀錄裡每個類別各自的池篇數。
-- 待確認佇列（`kb_review_queue`）不在這七項裡：不發布的執行如果寫了它，比對不會發現；「不發布時不寫佇列」由 `tests/unit/test_auto_kb_review_queue.py` 與 `tests/unit/test_auto_kb_dry_run.py` 守。
+- 待確認佇列只數列數，看不到兩種寫入：upsert 改寫既有的列（例如 `unresolved` 變成 `suggested`），以及同一次執行裡加一列又刪一列。那一半「不發布時不寫佇列」由 `tests/unit/test_auto_kb_review_queue.py` 與 `tests/unit/test_auto_kb_dry_run.py` 守。
 - 計數抓不到既有的列被改寫（例如同一週的報告被覆蓋、某篇文章的內容被改）；那一半由 `tests/unit/test_storage_dry_run.py` 與 `tests/unit/test_auto_kb_dry_run.py` 守。
 
 檔的格式（`take` 寫出的 JSON）：
@@ -150,8 +152,8 @@ gh run list --workflow auto-kb.yml --limit 3 --json databaseId,createdAt,updated
   （2026-11-15 `#225` 的 `f0fd1ef` 上有 `Cloudflare Pages: garyu-traffic-news`、`Cloudflare Pages: garyu-ffxiv-news` 兩項 check；同一天 `main` 的 `6551186` 上沒有，
   別種分支會不會建沒有查）。先看兩份計數的 `taken_at` 之間有沒有 commit 帶這兩項 check：`gh pr checks <PR>` 或
   `gh api "repos/{owner}/{repo}/commits/<sha>/check-runs" --jq '.check_runs[] | "\(.name) \(.started_at)"'`。有的話避開重跑一次。
-- 報告數（`hot_topic_reports`）、術語庫變了，buffer 與彙整池變少，或部署時間變了而那段時間沒有 push：每日的交通執行改不到這些。
-  先看同一段時間有沒有正式週報或 `deploy-pages-*.yml` 在跑；術語庫變了，看有沒有人在跑 `scripts/kb_review.py`（`auto-kb.yml` 只寫待確認佇列與修補文章，改不到這七項）；都沒有，就是這次不發布的執行寫進了東西，先停用、查是哪一個寫入沒有檢查模式。
+- 報告數（`hot_topic_reports`）、術語庫、待確認佇列變了，buffer 與彙整池變少，或部署時間變了而那段時間沒有 push：每日的交通執行改不到這些。
+  先看同一段時間有沒有正式週報或 `deploy-pages-*.yml` 在跑；術語庫變了，看有沒有人在跑 `scripts/kb_review.py`；待確認佇列變了，看有沒有正式的 `auto-kb.yml` 在跑，或有人在跑 `scripts/kb_review.py`（`auto-kb.yml` 在這八項裡只改得到待確認佇列：它修補文章時不增減列）；都沒有，就是這次不發布的執行寫進了東西，先停用、查是哪一個寫入沒有檢查模式。
 - 未取得：照那一行的原因處理（金鑰沒設、權限不夠、回應形狀不對），修好再跑一次；未取得的項目不能當成相同。
 
 ## 跟兩支正式的週報保持一致

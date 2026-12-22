@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -17,7 +18,8 @@ SUPABASE_URL = "https://fake-project.supabase.test"
 SERVICE_KEY = "service-key-for-test-only"
 CF_TOKEN = "cf-token-for-test-only"
 CF_ACCOUNT = "acct0123"
-KEYS = ["hot_topic_reports", "articles", "buffer", "digest_pool", "knowledge_base", "deploy_traffic", "deploy_ffxiv"]
+KEYS = ["hot_topic_reports", "articles", "buffer", "digest_pool", "knowledge_base", "kb_review_queue",
+        "deploy_traffic", "deploy_ffxiv"]
 DIGEST_YAML = "category_digest:\n  道安政策:\n    include_categories: [路權政策, 科技執法]\n  行人事故: {}\n"
 DIGEST_IN = 'in.("科技執法","行人事故","路權政策","道安政策")'
 CF_BASE = "https://api.cloudflare.com/client/v4/accounts/acct0123/pages/projects/"
@@ -53,7 +55,7 @@ class FakeRequests:
         return self.route(url, dict(params or {}))
 
 
-SUPABASE_TOTALS = {"hot_topic_reports": 812, "articles": 15234, "knowledge_base": 431}
+SUPABASE_TOTALS = {"hot_topic_reports": 812, "articles": 15234, "knowledge_base": 431, "kb_review_queue": 23}
 
 
 def ok_route(url, params):
@@ -123,7 +125,7 @@ def test_all_same_is_zero_and_last_line_says_so(tmp_path, capsys):
     a, b = counts_file(tmp_path / "a.json"), counts_file(tmp_path / "b.json")
     code, out = compare(tmp_path, capsys, a, b)
     assert code == 0
-    assert out[-1] == "[計數比對] 結果：7 項都相同"
+    assert out[-1] == "[計數比對] 結果：8 項都相同"
 
 
 def test_one_value_differs_is_nonzero_and_names_the_item(tmp_path, capsys):
@@ -248,6 +250,7 @@ def test_take_sends_only_the_pinned_get_requests_and_writes_the_file(tmp_path, c
         (rest + "articles", buffer, sb),
         (rest + "articles", {**buffer, "major_category": DIGEST_IN}, sb),
         (rest + "knowledge_base", {"select": "jp_term", "limit": "1"}, sb),
+        (rest + "kb_review_queue", {"select": "jp_term", "limit": "1"}, sb),
         (CF_BASE + "garyu-traffic-news", {}, {"Authorization": f"Bearer {CF_TOKEN}"}),
         (CF_BASE + "garyu-ffxiv-news", {}, {"Authorization": f"Bearer {CF_TOKEN}"}),
     ]
@@ -258,9 +261,11 @@ def test_take_sends_only_the_pinned_get_requests_and_writes_the_file(tmp_path, c
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00", data["taken_at"])
     values = {k: v.get("value") for k, v in data["items"].items()}
     assert values == {"hot_topic_reports": 812, "articles": 15234, "buffer": 760, "digest_pool": 47,
-                      "knowledge_base": 431, "deploy_traffic": "2026-11-09T04:18:00Z", "deploy_ffxiv": "2026-11-09T04:16:00Z"}
+                      "knowledge_base": 431, "kb_review_queue": 23,
+                      "deploy_traffic": "2026-11-09T04:18:00Z", "deploy_ffxiv": "2026-11-09T04:16:00Z"}
     assert list(data["items"]) == KEYS
-    assert printed[-1] == f"[計數] 結果：寫入 {out}（7 項，未取得 0 項）"
+    assert "[計數] 待確認佇列列數：23" in printed
+    assert printed[-1] == f"[計數] 結果：寫入 {out}（8 項，未取得 0 項）"
 
 
 def test_take_then_compare_round_trip_is_all_same(tmp_path, capsys, monkeypatch):
@@ -269,7 +274,7 @@ def test_take_then_compare_round_trip_is_all_same(tmp_path, capsys, monkeypatch)
     _, b, _ = take(tmp_path, capsys, "b.json")
     code, out = compare(tmp_path, capsys, str(a), str(b))
     assert code == 0
-    assert out[-1] == "[計數比對] 結果：7 項都相同"
+    assert out[-1] == "[計數比對] 結果：8 項都相同"
 
 
 @pytest.mark.parametrize("level", ["dry-input", "dry-full"])
@@ -333,7 +338,7 @@ def test_count_without_total_is_unavailable_not_filled_in(tmp_path, capsys, monk
     assert code == 0
     assert item(out, "buffer") == {"name": "buffer 筆數", "unavailable": reason}
     assert f"[計數] buffer 筆數：未取得：{reason}" in printed
-    assert printed[-1] == f"[計數] 結果：寫入 {out}（7 項，未取得 5 項）"
+    assert printed[-1] == f"[計數] 結果：寫入 {out}（8 項，未取得 6 項）"
 
 
 @pytest.mark.parametrize("status, body, reason", [
@@ -362,23 +367,63 @@ def test_request_exception_is_unavailable_and_names_only_the_type(tmp_path, caps
     assert "fake-project" not in "\n".join(printed)
 
 
+NO_SUPABASE = "未設 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY（只認這一把 key，不接受 SUPABASE_KEY）"
+
+
 def test_missing_supabase_env_skips_those_requests(tmp_path, capsys, monkeypatch):
     fake = use(monkeypatch)
     monkeypatch.delenv("SUPABASE_URL")
     _, out, printed = take(tmp_path, capsys)
-    reason = "未設 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY／SUPABASE_KEY"
-    for k in KEYS[:5]:
-        assert item(out, k)["unavailable"] == reason
+    for k in KEYS[:6]:
+        assert item(out, k)["unavailable"] == NO_SUPABASE
     assert [c["url"] for c in fake.calls] == [CF_BASE + "garyu-traffic-news", CF_BASE + "garyu-ffxiv-news"]
-    assert printed[-1] == f"[計數] 結果：寫入 {out}（7 項，未取得 5 項）"
+    assert printed[-1] == f"[計數] 結果：寫入 {out}（8 項，未取得 6 項）"
 
 
-def test_supabase_key_falls_back_to_supabase_key(tmp_path, capsys, monkeypatch):
+@pytest.mark.parametrize("service_key", [None, "", " \n"], ids=["沒設", "空字串", "只有空白"])
+def test_only_supabase_key_set_is_unavailable_and_sends_no_supabase_request(tmp_path, capsys, monkeypatch, service_key):
     fake = use(monkeypatch)
-    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY")
+    if service_key is None:
+        monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY")
+    else:
+        monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", service_key)
     monkeypatch.setenv("SUPABASE_KEY", "anon-for-test")
+    _, out, printed = take(tmp_path, capsys)
+    for k in ("hot_topic_reports", "articles", "buffer", "digest_pool", "knowledge_base", "kb_review_queue"):
+        assert item(out, k)["unavailable"] == NO_SUPABASE
+    assert [c["url"] for c in fake.calls] == [CF_BASE + "garyu-traffic-news", CF_BASE + "garyu-ffxiv-news"]
+    assert printed[-1] == f"[計數] 結果：寫入 {out}（8 項，未取得 6 項）"
+
+
+def test_missing_queue_table_is_unavailable_not_zero_and_fails_the_comparison(tmp_path, capsys, monkeypatch):
+    body = {"code": "PGRST205", "details": None, "hint": None,
+            "message": "Could not find the table 'public.kb_review_queue' in the schema cache"}
+    use(monkeypatch, lambda url, params: FakeResponse(404, body=body) if url.endswith("/kb_review_queue")
+        else ok_route(url, params))
+    _, a, printed = take(tmp_path, capsys, "a.json")
+    _, b, _ = take(tmp_path, capsys, "b.json")
+    reason = "HTTP 404：PGRST205 Could not find the table 'public.kb_review_queue' in the schema cache"
+    assert item(a, "kb_review_queue") == {"name": "待確認佇列列數", "unavailable": reason}
+    assert f"[計數] 待確認佇列列數：未取得：{reason}" in printed
+    code, out = compare(tmp_path, capsys, str(a), str(b))
+    assert code == 1
+    assert out[-1] == "[計數比對] 結果：不同 0 項（無）；未取得 1 項（kb_review_queue）"
+
+
+def _tables_named_in(paths):
+    return {t for p in paths for t in re.findall(r"""\.table\(\s*["'](\w+)["']""", p.read_text(encoding="utf-8"))}
+
+
+def test_every_table_the_weekly_programs_name_is_counted(tmp_path, capsys, monkeypatch):
+    fake = use(monkeypatch)
     take(tmp_path, capsys)
-    assert fake.calls[0]["headers"]["apikey"] == "anon-for-test"
+    counted = {c["url"].rsplit("/", 1)[1] for c in fake.calls if c["url"].startswith(SUPABASE_URL)}
+    repo = Path(_REPO)
+    auto_kb = _tables_named_in([repo / "scripts" / "auto_kb.py"])
+    src = _tables_named_in((repo / "src").rglob("*.py"))
+    assert "knowledge_base" in auto_kb and "hot_topic_reports" in src, "找表名的樣式沒有命中，這條檢查是空的"
+    missing = sorted((auto_kb | src) - counted)
+    assert not missing, f"程式碰得到、不發布的前後計數沒有數的表：{'、'.join(missing)}"
 
 
 @pytest.mark.parametrize("missing", ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"])
@@ -464,6 +509,13 @@ def test_source_does_not_read_the_run_mode_variable_itself():
         assert "GARYU_RUN_MODE" not in fh.read()
 
 
+def test_source_only_accepts_the_service_role_key():
+    with open(m.__file__, encoding="utf-8") as fh:
+        src = fh.read()
+    assert "supabase_api_key" not in src
+    assert not re.search(r"""["']SUPABASE_KEY["']""", src), "SUPABASE_KEY 只能出現在說明的句子裡，不能當成變數名去讀"
+
+
 def test_help_shows_both_modes_with_full_calls(capsys):
     with pytest.raises(SystemExit) as exc:
         m.main(["--help"])
@@ -471,3 +523,4 @@ def test_help_shows_both_modes_with_full_calls(capsys):
     text = capsys.readouterr().out
     assert "scripts/dry_run_counts.py take --out" in text
     assert "scripts/dry_run_counts.py compare" in text
+    assert "共八項" in text and "取一次八項計數" in text

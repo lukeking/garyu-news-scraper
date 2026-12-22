@@ -36,7 +36,7 @@
 - [X] T027 [US2] [FR-007, FR-012] `docs/dry-run.md` 跟著片 2 改：術語收錄不再寫術語庫、`auto_kb_entries.json` 是待確認的建議、不發布時佇列的句子、計數表的說明
 - [-] T028 [US2] [FR-007, FR-008] `README.md` 跟著片 2 改：「FFXIV 知識庫」一節（auto-kb 只提出待確認的建議、確認與駁回用 `scripts/kb_review.py`、人工條目照舊直接寫）與模組表 `scripts/auto_kb.py` 那一列，加 `scripts/kb_review.py` 一列；`src/main.py` 的 `[KB MISS]` 提示句（還寫 auto-kb job 會收錄有把握的術語）一起改
 - [-] T029 [US2] [FR-008, FR-014] 本機測試庫的 `knowledge_base` 表與確認腳本的整合測試（已定 2026-12-22）：新增 `db/knowledge_base.sql`（照 2026-12-22 從 prod 唯讀讀回的欄位，見 `data-model.md`），`scripts/setup_test_db.sh` 的 FILES 加這一支；新增 `tests/integration/test_kb_review.py`：`confirm`、`reject`、`migrate`（不帶與帶 `--apply`）對本機 54331 真的跑一次
-- [ ] T030 [US2] [FR-007] 不發布的前後計數加第八項 `kb_review_queue`（已定 2026-12-22）：`scripts/dry_run_counts.py`、`tests/unit/test_dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml` 與它的 parity 測試、`docs/dry-run.md`；Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，不退回 `SUPABASE_KEY`（已定 2026-12-22）
+- [-] T030 [US2] [FR-007] 不發布的前後計數加第八項 `kb_review_queue`（已定 2026-12-22）：`scripts/dry_run_counts.py`、`tests/unit/test_dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml` 與它的 parity 測試、`docs/dry-run.md`；Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，不退回 `SUPABASE_KEY`（已定 2026-12-22）
 - [-] T031 [US2] [FR-007] 新表只留 `service_role` 的授權（已定 2026-12-22）：`supabase_migrations/007_kb_review_queue.sql` 加 `REVOKE ALL … FROM anon, authenticated` 並更正註解，`tests/unit/test_auto_kb_review_queue.py` 釘住那一行；`docs/standing-cautions.md`「新表要在同一份 SQL 授權給 `service_role`」改成 2026-12-22 量到的事實；prod 套 REVOKE 之後的讀回記在 T009
 
 ## Phase 4: User Story 1 - 詞根一致性（片 1，PR `#281`，片 2 merge 之後）

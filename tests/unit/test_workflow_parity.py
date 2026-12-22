@@ -171,6 +171,8 @@ def forbidden_problems(dry, text):
             problems.append(f"有「驗證本週資料可由 Supabase 讀取」那一步：{s.get('name')}")
         if "CLOUDFLARE_API_TOKEN" in (s.get("env") or {}) and not run_of(s).startswith(TAKE):
             problems.append(f"CLOUDFLARE_API_TOKEN 只能給讀部署時間的計數步驟，這一步不是：{s.get('name')!r}")
+        if "SUPABASE_KEY" in (s.get("env") or {}) and run_of(s).startswith(TAKE):
+            problems.append(f"計數步驟只認 SUPABASE_SERVICE_ROLE_KEY，不給 SUPABASE_KEY：{s.get('name')!r}")
         if s.get("uses", "").startswith("cloudflare/"):
             problems.append(f"用了 Cloudflare 的 action：{s['uses']}")
     return problems
@@ -751,6 +753,12 @@ def _token_on_main(f):
     _set_env(MAIN, "CLOUDFLARE_API_TOKEN", "${{ secrets.CLOUDFLARE_API_TOKEN }}")(f)
 
 
+def _fallback_key_on_count(i):
+    def mutate(f):
+        [s for s in steps(f["dry"]) if run_of(s).startswith(TAKE)][i]["env"]["SUPABASE_KEY"] = "${{ secrets.SUPABASE_KEY }}"
+    return mutate
+
+
 def _add_verify(f):
     steps(f["dry"]).append({"name": "驗證本週資料可由 Supabase 讀取", "run": "echo ok"})
 
@@ -884,6 +892,8 @@ MUTATIONS = {
     "name 以 FFXIV 週報的名字開頭": (lambda f: f["dry"].update({"name": f["ffxiv"]["name"] + " 試跑"}), "trigger"),
     "加部署步驟": (_add_deploy, "forbidden"),
     "token 給了 main": (_token_on_main, "forbidden"),
+    "開始的計數又拿到 SUPABASE_KEY": (_fallback_key_on_count(0), "forbidden"),
+    "結束的計數又拿到 SUPABASE_KEY": (_fallback_key_on_count(1), "forbidden"),
     "加讀回驗證": (_add_verify, "forbidden"),
     "level 多一個值": (lambda f: f["dry"][True]["workflow_dispatch"]["inputs"]["level"]["options"].append("formal"), "level"),
     "level 不必填": (lambda f: f["dry"][True]["workflow_dispatch"]["inputs"]["level"].update({"required": False}), "level"),
