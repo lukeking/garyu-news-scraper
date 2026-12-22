@@ -24,6 +24,7 @@ fi
 
 # 套用順序：基礎 schema → db/ 的早期 migration → 交通管線的 migration。
 # 這個順序是實測出來的（2026-07-27），不是憑檔名猜的。
+# db/knowledge_base.sql 不依賴別的檔：正式環境的表是在 dashboard 建的，這份只給本機。
 FILES=(
     db/supabase_schema.sql
     db/supabase_migrations/001_add_content_fingerprint.sql
@@ -38,6 +39,7 @@ FILES=(
     supabase_migrations/005_add_image_url.sql
     supabase_migrations/006_vector_extension_schema.sql
     supabase_migrations/007_kb_review_queue.sql
+    db/knowledge_base.sql
 )
 
 for f in "${FILES[@]}"; do
