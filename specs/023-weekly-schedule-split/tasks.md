@@ -20,6 +20,7 @@
 | `023-weekly-schedule-split` | 0 規劃、1 論壇窗口 | 規劃文件、T001～T002 | 文字；功能本身 | 對需求讀過；單元測試 | 不用 |
 | `023-routine-files` | 2 routine 的新檔 | T003～T008 | 功能本身（規則文字） | 對需求與契約審；cold review | 不用 |
 | `023-cutover` | 3 切換 | T009～T017 | 排程與串接 | workflow 測試；trigger 讀回；不發布的 dry-run | 排程本身等，放在讀回 |
+| `023-linear-tool-wording` | 切換前的字句 | T019 | 功能本身（規則文字） | 對 research R9 的量測審；cold review | 不用 |
 | `023-readback` | 讀回 | T018 | 讀回 | 切換週與下一週的真 run | 要 |
 
 片 1 與片 2 沒有程式上的依賴，但 `tasks.md` 在片 0＋1 merge 之前只在這條分支上：片 2 的分支從這條分支的 tip 切，等片 0＋1 merge 之後合 `origin/main` 再開 PR（022 的做法）。
@@ -93,11 +94,18 @@
       `specs/BACKLOG.md` 的兩段：`GNS-20261019-dkm`「重開條件」的執行者（拿 `FOCUS.md` 的前兩週判定）與「這份清單自己的訊號」（每週四讀、`FOCUS.md` 沒滾動），
       改成交通驗收週二、`FOCUS-traffic.md`（#275 cold review 補）。
       憲章的 provenance 與 `specs/0*` 的歷史紀錄不改。
-- [ ] T013 [user] [US1, US3] [FR-010, FR-011] 切換操作（M＝2027-01-04，已定 2026-12-20；見 `quickstart.md` 開頭）：週四 M−4 舊驗收跑完（RemoteTrigger `list_runs`）之後、週一 M 04:00Z 之前，先把 research R5 那張表填上實際日期寫進片 3 的 PR 內文，
+- [ ] T013 [user] [US1, US3] [FR-010, FR-011] 切換操作（M＝2027-01-04，已定 2026-12-20；見 `quickstart.md` 開頭）：各支照 research R5 的逐支時段（已定 2026-12-22）：交通提醒在週一 M−7 那次跑完之後、週一 M 04:00Z 之前；
+      交通驗收在週四 M−4 舊驗收跑完（RemoteTrigger `list_runs`）之後、週二 M+1 07:00Z 之前；FFXIV 兩支在各自的下限之後、第一次要跑之前。動手前先把 research R5 那張表填上實際日期寫進片 3 的 PR 內文，
       經維護者核可再照 `contracts/verify-routine.md`「四支 trigger」改兩支、建兩支；四支都用 `get` 讀回 cron、開場 prompt、connector、`next_run_at`，讀數寫進 PR 內文。
       手動 Run now 試提醒時注意：`REMIND.md` 以今天當本期，不在交通週一、FFXIV 週五跑會報過期，那是預期的，不是設定錯。
 - [ ] T014 [user] [US1] [FR-005] Linear recurring：維護者在網頁上把交通那個改標題「週報驗收（交通）」、建 FFXIV 那個（到期週五、標題「週報驗收（FFXIV）」）；
       main 用 `list_issues` 讀回到期 M+4 那張是不是 recurring 建的、標題對不對——查證 spec Assumptions 的「recurring 能不能拆成兩個」；做不到就照記，驗收會自己建。
+
+### 切換前：Linear 工具名的字句（`023-linear-tool-wording`）
+
+- [ ] T019 [US1] [FR-005] `routines/weekly-verify/VERIFY.md` 的「找 issue」與「寫入」、`contracts/verify-routine.md` 開場 prompt 的退路：Linear 的操作改成寫要做的事
+      （列出 project 的 issue、不用模糊搜尋判斷存在；一次寫入標題、內文、狀態），現行工具名只當例子（research R9，已定 2026-12-22）。`PROMPT.md` 不動。
+      另一個 PR，cold review，週二 M+1 07:00Z 之前 merge。
 
 **Checkpoint**: 驗收的新檔在片 2 merge 後就在 `main`，但沒有 routine 讀；T013 之後兩支驗收各讀各的。
 
@@ -150,8 +158,9 @@
 
 - 片 0＋1（T001→T002）與片 2（T003～T008）互不依賴，可以並行；片 2 的 PR 在片 0＋1 merge 後才開（`tasks.md` 那時才在 `main`）。
 - 片 2 內：T003～T006 不同檔，可並行；T007 在它們之後；T008 動 README 與憲章，跟 T003～T006 不同檔，可並行。
-- 片 3 依賴片 1、片 2 都 merge，而且照 `quickstart.md` 片 3 的時序：T013、T014 在週四 M−4 跑完之後、週一 M 04:00Z 之前；T015 的交通那份在週一 M 04:00Z 前；
+- 片 3 依賴片 1、片 2 都 merge，而且照 `quickstart.md` 片 3 的時序：T013 照 research R5 的逐支時段，T014 在週四 M−4 跑完之後、週一 M 04:00Z 之前；T015 的交通那份在週一 M 04:00Z 前；
   T009→T010、T012、T016 進 `023-cutover` 的 PR，週一 M 的 FFXIV run 起跑之後、週五 M+4 00:00Z 之前 merge（T012 的 README 等 T013 讀回的值）；T011 在 merge 之後、週五之前；T017 在 PR 轉 ready 之前。
+- T019 是另一個 PR，週二 M+1 07:00Z 之前 merge（新的交通驗收第一次讀 `VERIFY.md` 的那一刻）。
 - T018 在週日 M+13。
 
 ### Parallel Opportunities
@@ -233,6 +242,16 @@
 - Review: `readback.md`、`specs/BACKLOG.md`
 - Merge or split: 憲章要求讀回自成一片
 - Unchecked assumptions: none
+
+### Unit 8: Linear 工具名的字句
+
+- Tasks: T019
+- Outcome: `VERIFY.md` 的「找 issue」「寫入」與開場 prompt 的退路寫的是要做的事，現行工具名只當例子
+- Prerequisites: research R9 的量測
+- Verification: 對 research R9 與 `contracts/verify-routine.md` 審文字；cold review。規則文字沒有 test runner，是 `degraded`：沒有 RED、沒有突變
+- Review: `routines/weekly-verify/VERIFY.md`、`contracts/verify-routine.md`
+- Merge or split: 要在週二 M+1 07:00Z 之前 merge，片 3 的 PR 可能晚於那一刻，所以另一個 PR
+- Unchecked assumptions: connector 之後會不會再改名查不到；字句寫成要做的事，就是為了不靠這個假設
 
 ## Implementation Strategy
 
