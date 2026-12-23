@@ -31,7 +31,7 @@
 - [X] T007 [US2] [FR-008, FR-014] 新增 `scripts/kb_review.py`，T006 轉綠
 - [X] T008 [US2] [FR-007, FR-008] 修訂 `.specify/memory/constitution.md`：VI 兩句、Technology Constraints 一句、Operations & Deployment 一句（研究 R7），2.3.2 → 2.4.0，Sync Impact Report
 - [X] T009 [US2] [FR-007] prod：片 2 merge 之前在 dashboard 套 `007_kb_review_queue.sql`，唯讀查詢讀回表、欄位、RLS、授權（T031 的 REVOKE 套用之後只剩 `postgres` 與 `service_role`），結果寫進 PR
-- [ ] T010 [US2] [FR-014] prod：片 2 merge 之後跑 `python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z`，對過清單再加 `--apply`；筆數與每一列的文章清單寫進 PR
+- [X] T010 [US2] [FR-014] prod：片 2 merge 之後跑 `python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z`，對過清單再加 `--apply`；筆數與每一列的文章清單寫進 PR
 - [X] T026 [US2] [FR-011, SC-005] 標記已從所有文章消失的 `unresolved` 列由 auto-kb 清掉（`contracts/review-queue.md` 第 6 步，已定 2026-12-22）：先在 `tests/unit/test_auto_kb_review_queue.py` 寫會紅的測試，再改 `scripts/auto_kb.py`；不發布的跑法不判斷這一項
 - [X] T027 [US2] [FR-007, FR-012] `docs/dry-run.md` 跟著片 2 改：術語收錄不再寫術語庫、`auto_kb_entries.json` 是待確認的建議、不發布時佇列的句子、計數表的說明
 - [X] T028 [US2] [FR-007, FR-008] `README.md` 跟著片 2 改：「FFXIV 知識庫」一節（auto-kb 只提出待確認的建議、確認與駁回用 `scripts/kb_review.py`、人工條目照舊直接寫）與模組表 `scripts/auto_kb.py` 那一列，加 `scripts/kb_review.py` 一列；`src/main.py` 的 `[KB MISS]` 提示句（還寫 auto-kb job 會收錄有把握的術語）一起改
