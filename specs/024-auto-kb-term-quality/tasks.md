@@ -27,17 +27,17 @@
 
 - [X] T004 [US2] [FR-007, FR-009, FR-010, FR-012] 先寫測試 `tests/unit/test_auto_kb_review_queue.py`（假 client）：沒有 `knowledge_base` insert；回答 upsert 成 `suggested`、帶 `deviation_reason`；`suggested`／`rejected` 不送模型；修補對照表不含這一次的回答；未解的詞 upsert 成 `unresolved`；已在術語庫的佇列列被刪；佇列讀不到時不送模型、不修補；`contracts/review-queue.md` 的 log 句子逐字
 - [X] T005 [US2] [FR-007, FR-009, FR-010, FR-012] 照 `contracts/review-queue.md` 改 `scripts/auto_kb.py`，T004 轉綠；不發布的跑法照現行不寫任何表
-- [-] T006 [P] [US2] [FR-008, FR-014] 先寫測試 `tests/unit/test_kb_review.py`：`--target` 跟連線主機對不上就拒跑；`confirm`（照建議、改譯名、`migrated` 改譯名時印文章）；`reject`；`list`；`migrate` 的選列（時間界、自動與人工、已在佇列）與不帶 `--apply` 不寫
-- [-] T007 [US2] [FR-008, FR-014] 新增 `scripts/kb_review.py`，T006 轉綠
+- [X] T006 [P] [US2] [FR-008, FR-014] 先寫測試 `tests/unit/test_kb_review.py`：`--target` 跟連線主機對不上就拒跑；`confirm`（照建議、改譯名、`migrated` 改譯名時印文章）；`reject`；`list`；`migrate` 的選列（時間界、自動與人工、已在佇列）與不帶 `--apply` 不寫
+- [X] T007 [US2] [FR-008, FR-014] 新增 `scripts/kb_review.py`，T006 轉綠
 - [X] T008 [US2] [FR-007, FR-008] 修訂 `.specify/memory/constitution.md`：VI 兩句、Technology Constraints 一句、Operations & Deployment 一句（研究 R7），2.3.2 → 2.4.0，Sync Impact Report
 - [X] T009 [US2] [FR-007] prod：片 2 merge 之前在 dashboard 套 `007_kb_review_queue.sql`，唯讀查詢讀回表、欄位、RLS、授權（T031 的 REVOKE 套用之後只剩 `postgres` 與 `service_role`），結果寫進 PR
 - [ ] T010 [US2] [FR-014] prod：片 2 merge 之後跑 `python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z`，對過清單再加 `--apply`；筆數與每一列的文章清單寫進 PR
 - [X] T026 [US2] [FR-011, SC-005] 標記已從所有文章消失的 `unresolved` 列由 auto-kb 清掉（`contracts/review-queue.md` 第 6 步，已定 2026-12-22）：先在 `tests/unit/test_auto_kb_review_queue.py` 寫會紅的測試，再改 `scripts/auto_kb.py`；不發布的跑法不判斷這一項
 - [X] T027 [US2] [FR-007, FR-012] `docs/dry-run.md` 跟著片 2 改：術語收錄不再寫術語庫、`auto_kb_entries.json` 是待確認的建議、不發布時佇列的句子、計數表的說明
-- [-] T028 [US2] [FR-007, FR-008] `README.md` 跟著片 2 改：「FFXIV 知識庫」一節（auto-kb 只提出待確認的建議、確認與駁回用 `scripts/kb_review.py`、人工條目照舊直接寫）與模組表 `scripts/auto_kb.py` 那一列，加 `scripts/kb_review.py` 一列；`src/main.py` 的 `[KB MISS]` 提示句（還寫 auto-kb job 會收錄有把握的術語）一起改
-- [-] T029 [US2] [FR-008, FR-014] 本機測試庫的 `knowledge_base` 表與確認腳本的整合測試（已定 2026-12-22）：新增 `db/knowledge_base.sql`（照 2026-12-22 從 prod 唯讀讀回的欄位，見 `data-model.md`），`scripts/setup_test_db.sh` 的 FILES 加這一支；新增 `tests/integration/test_kb_review.py`：`confirm`、`reject`、`migrate`（不帶與帶 `--apply`）對本機 54331 真的跑一次
-- [-] T030 [US2] [FR-007] 不發布的前後計數加第八項 `kb_review_queue`（已定 2026-12-22）：`scripts/dry_run_counts.py`、`tests/unit/test_dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml` 與它的 parity 測試、`docs/dry-run.md`；Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，不退回 `SUPABASE_KEY`（已定 2026-12-22）
-- [-] T031 [US2] [FR-007] 新表只留 `service_role` 的授權（已定 2026-12-22）：`supabase_migrations/007_kb_review_queue.sql` 加 `REVOKE ALL … FROM anon, authenticated` 並更正註解，`tests/unit/test_auto_kb_review_queue.py` 釘住那一行；`docs/standing-cautions.md`「新表要在同一份 SQL 授權給 `service_role`」改成 2026-12-22 量到的事實；prod 套 REVOKE 之後的讀回記在 T009
+- [X] T028 [US2] [FR-007, FR-008] `README.md` 跟著片 2 改：「FFXIV 知識庫」一節（auto-kb 只提出待確認的建議、確認與駁回用 `scripts/kb_review.py`、人工條目照舊直接寫）與模組表 `scripts/auto_kb.py` 那一列，加 `scripts/kb_review.py` 一列；`src/main.py` 的 `[KB MISS]` 提示句（還寫 auto-kb job 會收錄有把握的術語）一起改
+- [X] T029 [US2] [FR-008, FR-014] 本機測試庫的 `knowledge_base` 表與確認腳本的整合測試（已定 2026-12-22）：新增 `db/knowledge_base.sql`（照 2026-12-22 從 prod 唯讀讀回的欄位，見 `data-model.md`），`scripts/setup_test_db.sh` 的 FILES 加這一支；新增 `tests/integration/test_kb_review.py`：`confirm`、`reject`、`migrate`（不帶與帶 `--apply`）對本機 54331 真的跑一次
+- [X] T030 [US2] [FR-007] 不發布的前後計數加第八項 `kb_review_queue`（已定 2026-12-22）：`scripts/dry_run_counts.py`、`tests/unit/test_dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml` 與它的 parity 測試、`docs/dry-run.md`；Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，不退回 `SUPABASE_KEY`（已定 2026-12-22）
+- [X] T031 [US2] [FR-007] 新表只留 `service_role` 的授權（已定 2026-12-22）：`supabase_migrations/007_kb_review_queue.sql` 加 `REVOKE ALL … FROM anon, authenticated` 並更正註解，`tests/unit/test_auto_kb_review_queue.py` 釘住那一行；`docs/standing-cautions.md`「新表要在同一份 SQL 授權給 `service_role`」改成 2026-12-22 量到的事實；prod 套 REVOKE 之後的讀回記在 T009
 
 ## Phase 4: User Story 1 - 詞根一致性（片 1，PR `#281`，片 2 merge 之後）
 
