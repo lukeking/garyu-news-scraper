@@ -14,7 +14,8 @@
   Source: spec 024 (`specs/024-auto-kb-term-quality/`, FR-007, FR-008; research R7; tasks T008).
 
 ### Modified Principles
-- VI. Knowledge Base Integrity — the placeholder sentence and the auto-KB sentence.
+- VI. Knowledge Base Integrity — the placeholder sentence, the auto-KB sentence and the
+    sentence on the `auto_generated` column.
 
 ### Modified Sections
 - Technology Constraints → Knowledge Base (the "auto-expanded" clause).
@@ -29,8 +30,10 @@
 
 ### Templates Checked
 - ✅ `.specify/templates/` — holds no copies (the spec-kit templates are user-level since #179).
-- ✅ Principle VI's sentences on manual additions and on the `auto_generated` column — still
-    true: the rows the job wrote before this amendment and that stay in the table keep
+- ✅ Principle VI's sentence on manual additions — still true. Its sentence on the
+    `auto_generated` column said the column tells automated entries from manual ones; a
+    proposal a maintainer confirms is written with `false`, so the sentence now says what the
+    column marks. The rows the job wrote before this amendment and that stay in the table keep
     `auto_generated = true` (spec 024 FR-014 moves the most recent of them into the queue).
 - ✅ `docs/dry-run.md` — described the job as writing the knowledge base; rewritten with this
     amendment (spec 024 tasks T027).
@@ -153,7 +156,8 @@ be consulted by `src/analyzer.py` before generating any FFXIV summary.
   proposal enters `knowledge_base` only after a maintainer confirms it, and the job MUST NOT
   patch articles with an unconfirmed proposal.
 - Manual KB additions are made directly via the Supabase dashboard or a migration script;
-  no PR is required. The `auto_generated` column distinguishes automated from manual entries.
+  no PR is required. The `auto_generated` column marks the rows the auto-KB job wrote without
+  confirmation (`true`); entries a maintainer added or confirmed carry `false`.
 - Every term in the `knowledge_base` table MUST have a verified, accurate mapping —
   auto-generated entries are held to the same accuracy standard as manually added ones.
 - If the `knowledge_base` table is empty or unreachable at pipeline startup, the pipeline
@@ -319,4 +323,4 @@ wins unless the constitution is formally amended.
 - Complexity violations (e.g., a new cross-module dependency) MUST be documented in the
   plan's Complexity Tracking table before implementation begins.
 
-**Version**: 2.4.0 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-12-22
+**Version**: 2.4.0 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-12-23
