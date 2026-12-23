@@ -487,3 +487,6 @@ def test_migration_grants_only_service_role_and_enables_row_level_security():
     assert "ALTER TABLE public.kb_review_queue ENABLE ROW LEVEL SECURITY;" in sql
     assert "CREATE POLICY" not in sql
     assert sql.rstrip().endswith("NOTIFY pgrst, 'reload schema';")
+    made = sql.index("CREATE TABLE IF NOT EXISTS kb_review_queue")
+    for later in ("GRANT", "REVOKE", "ALTER TABLE"):
+        assert made < re.search(rf"^{later} ", sql, re.M).start(), f"{later} 排在建表之前：新庫上那張表還不存在"

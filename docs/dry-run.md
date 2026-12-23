@@ -114,6 +114,7 @@ spec 的「五個計數」在這裡是八項：報告數沒寫是哪一張表，
 | 最後部署時間（`garyu-traffic-news`、`garyu-ffxiv-news`） | Cloudflare Pages 專案的 `latest_deployment.created_on`，不分 production 與 preview | `GET https://api.cloudflare.com/client/v4/accounts/<CLOUDFLARE_ACCOUNT_ID>/pages/projects/<專案名>` | 週報的兩個部署步驟、`deploy-pages-*.yml` |
 
 - Supabase 的四張表只用 `SUPABASE_SERVICE_ROLE_KEY`，沒設時靠它們的六項都寫未取得，不退回 `SUPABASE_KEY`（已定 2026-12-22）：同一天量到那把 key 在正式資料庫讀 `articles`、`hot_topic_reports`、`knowledge_base` 都是 HTTP 200、0 列，前後都是 0 會被判成相同。
+- 數到哪幾張表，由單元測試對程式（`tests/unit/test_dry_run_counts.py`）：它讀這個 workflow 會跑的三支程式（`main.py`、`scripts/traffic_weekly_analysis.py`、`scripts/auto_kb.py`）與 `src/` 裡字面寫出的表名，每一張都要在計數裡。表名放在變數裡的呼叫它讀不到是哪張表，只釘住這種呼叫的個數：個數一變測試就紅，由改的人確認那張表有數。`scripts/` 其他的檔不在這條檢查裡。
 - 部署時間用 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID`，只讀，這個 workflow 沒有部署步驟。
 - 部署時間的讀法照 Cloudflare 的 API 文件（Pages 的 Get project，讀 `result.latest_deployment.created_on`；需要 Pages Read 或 Pages Write 的權限），2026-11-15 讀的。
   現有的 token 有沒有這個權限、正式回應是不是這個形狀，第一次實跑（T021）才知道；取不到時那兩項寫「未取得：HTTP 403：…」之類的原因，比對不會通過。

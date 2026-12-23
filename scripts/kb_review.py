@@ -48,11 +48,11 @@ def _now() -> str:
 
 
 def _connection(target: str) -> tuple[str, str, str]:
-    """回傳（網址, 金鑰, 主機）。只看那個目標自己的檔，不看行程的環境變數；缺變數或主機不符就拒絕。"""
+    """回傳（網址, 金鑰, 主機）。只看那個目標自己的檔，值照字面讀（不代入 ${名字}），不看行程的環境變數；缺變數或主機不符就拒絕。"""
     from dotenv import dotenv_values
 
     env_file, url_name, key_name, wanted = TARGETS[target]
-    values = dotenv_values(os.path.join(_REPO, env_file))
+    values = dotenv_values(os.path.join(_REPO, env_file), interpolate=False)
     found = {name: (values.get(name) or "").strip() for name in (url_name, key_name)}
     missing = "、".join(name for name, value in found.items() if not value)
     if missing:
@@ -187,6 +187,7 @@ def reject(sb, jp: str) -> int:
 def _migrated_entry(row: dict, articles: list[tuple[int, str]]) -> dict:
     """knowledge_base 的一列搬進佇列的樣子；article_ids 是 analysis 文字含那個譯名的 FFXIV 文章。"""
     needle = json.dumps(row["tw_term"], ensure_ascii=False)[1:-1]
+    blank = not row["tw_term"].strip()  # 空白的譯名是每一段文字的子字串，不拿來配文章
     return {
         "jp_term": row["jp_term"],
         "status": SUGGESTED,
@@ -195,7 +196,7 @@ def _migrated_entry(row: dict, articles: list[tuple[int, str]]) -> dict:
         "en_term": row["en_term"],
         "category": row["category"],
         "notes": row["notes"],
-        "article_ids": [aid for aid, text in articles if needle in text],
+        "article_ids": [] if blank else [aid for aid, text in articles if needle in text],
     }
 
 

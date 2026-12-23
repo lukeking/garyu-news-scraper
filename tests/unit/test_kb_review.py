@@ -1,5 +1,5 @@
 """確認腳本 scripts/kb_review.py（spec 024 FR-008、FR-014）：跑真的 main()，只換資料庫的 client 與 .env 所在的目錄。
-假 DB 照真的 client 的行為：讀取只回指名的欄、刪除回被刪的列、沒有篩選條件的更新與刪除一律拒絕。"""
+假 DB 照真的 client 的行為：讀取只回指名的欄、刪除回被刪的列、沒有篩選條件的更新與刪除一律拒絕、upsert 蓋掉同一個詞的列。"""
 import copy
 import os
 import re
@@ -71,13 +71,14 @@ class _DB:
         return SimpleNamespace(
             select=lambda cols: _Query(self, name, "select", cols=[c.strip() for c in cols.split(",")]),
             insert=lambda row: _Query(self, name, "insert", row),
+            upsert=lambda row: _Query(self, name, "upsert", row),
             update=lambda patch: _Query(self, name, "update", patch),
             delete=lambda: _Query(self, name, "delete"),
         )
 
     def run(self, q):
         key = KEYS[q.table]
-        call = (q.table, q.op, q.payload[key] if q.op == "insert" else q.filters.get(key))
+        call = (q.table, q.op, q.payload[key] if q.op in ("insert", "upsert") else q.filters.get(key))
         marks = {call, len(self.calls)}
         self.calls.append(call)
         self.between.get(call, lambda rows: None)(self.rows)  # 這個呼叫之前，別人改了資料
@@ -89,7 +90,7 @@ class _DB:
             assert q.filters.get(key) or q.order_col, "沒有排序的整表讀取，分頁會漏列"
             page = (sorted(hit, key=lambda r: r[q.order_col]) if q.order_col else hit)[q.window]
             return copy.deepcopy([{c: r[c] for c in q.cols} for r in page])
-        if q.op != "insert":
+        if q.op not in ("insert", "upsert"):
             assert q.filters.get(key), "沒有指名哪一個詞的更新或刪除會動到整張表"
         if marks & self.ignored:
             return []
@@ -99,8 +100,11 @@ class _DB:
             for r in hit:
                 r.update(copy.deepcopy(q.payload))
         else:
-            if any(r[key] == q.payload[key] for r in rows):
+            same = [r for r in rows if r[key] == q.payload[key]]
+            if same and q.op == "insert":
                 raise RuntimeError("23505 duplicate key")
+            for r in same:
+                rows.remove(r)
             hit = [self._new(q.table, q.payload)]
             rows.extend(hit)
         return copy.deepcopy(hit)
@@ -236,6 +240,36 @@ def test_a_missing_variable_is_refused_and_nothing_else_stands_in(h, monkeypatch
     assert h.clients == []
 
 
+@pytest.mark.parametrize("stand_in", ["同一個檔的另一個鍵", "行程的環境變數"])
+@pytest.mark.parametrize("target", ["prod", "local"])
+def test_a_value_that_points_at_another_variable_is_not_followed(h, monkeypatch, target, stand_in):
+    """`${名字}` 照字面讀，不代入別處的值：代入之後拿到的就不是那個變數自己的值。"""
+    url = {"prod": PROD_URL, "local": LOCAL_URL}[target]
+    values = {"SUPABASE_URL": url, "SUPABASE_TEST_URL": url}
+    if stand_in == "行程的環境變數":
+        monkeypatch.setenv("SUPABASE_KEY", "fake-from-the-process")
+    else:
+        values = {"SUPABASE_KEY": "fake-from-the-same-file", **values}
+    values |= dict.fromkeys(("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_TEST_SERVICE_ROLE_KEY"), "${SUPABASE_KEY}")
+    _env(h.env, **values)
+    _env(h.test_env, **values)
+    h.run("list", target=target)
+    assert h.clients == [(url, "${SUPABASE_KEY}")]
+
+
+@pytest.mark.parametrize("target, host, line", [
+    ("prod", "example.supabase.co", "[kb_review] 目標：prod（example.supabase.co）"),
+    ("local", "192.168.0.2:54331", "[kb_review] 拒絕：--target local 要求主機是 127.0.0.1:54331，設定指向 192.168.0.2:54331"),
+])
+def test_credentials_inside_the_url_are_never_printed(h, target, host, line):
+    url = f"https://nobody:not-a-password@{host}"
+    _env(h.env, SUPABASE_URL=url, SUPABASE_SERVICE_ROLE_KEY=FAKE_KEY)
+    _env(h.test_env, SUPABASE_TEST_URL=url, SUPABASE_TEST_SERVICE_ROLE_KEY=FAKE_KEY)
+    out = h.run("list", target=target)
+    assert line in out
+    assert not [ln for ln in out if "nobody" in ln or "not-a-password" in ln]
+
+
 def test_target_is_required(h):
     with pytest.raises(SystemExit) as exc:
         kb_review.main(["list"])
@@ -312,6 +346,15 @@ def test_a_blank_translation_is_refused(h, argv, tw):
 def test_a_term_already_in_the_knowledge_base_is_not_overwritten(h):
     h.run("confirm", "オメガ", "--tw", "奧米加", queue=[OMEGA], kb=[_kb("オメガ", "人工譯名")])
     _refused(h, "「オメガ」已經在 knowledge_base（譯名 人工譯名），不覆寫")
+
+
+def test_a_term_someone_else_writes_after_the_check_is_not_overwritten(h):
+    """別人的列在存在檢查之後、寫入之前出現。看那一列的內容：upsert 會不報錯就蓋掉它。"""
+    theirs = _kb("オメガ", "別人剛寫的譯名")
+    late = dict.fromkeys([(KB, "insert", "オメガ"), (KB, "upsert", "オメガ")], lambda rows: rows[KB].append(copy.deepcopy(theirs)))
+    out = h.run("confirm", "オメガ", queue=[OMEGA], between=late)
+    assert (h.db.rows[KB], h.db.rows[QUEUE]) == ([theirs], [OMEGA])
+    assert (h.code, out[-1]) == (1, "[kb_review] 停在「寫 knowledge_base」：23505 duplicate key")
 
 
 @pytest.mark.parametrize("argv", [("confirm", "沒有的詞", "--tw", "譯名"), ("reject", "沒有的詞")])
@@ -470,6 +513,14 @@ def test_since_must_be_a_timestamp_with_a_timezone(h, argv):
 def test_a_translation_with_json_escapes_is_still_found(h):
     out = h.run("migrate", "--since", SINCE, kb=[_auto("詞", '甲"乙')], articles=[{"id": 1, "analysis": {"summary": '有甲"乙'}}])
     assert out[1].endswith("含這個譯名的文章 1 篇：1")
+
+
+@pytest.mark.parametrize("tw", ["", " "])
+def test_a_blank_translation_matches_no_article(h, tw):
+    """空字串是每一段文字的子字串，一個空白也在每一篇的 JSON 裡。"""
+    out = h.run("migrate", "--since", SINCE, "--apply", kb=[_auto("詞", tw)], articles=ARTICLES)
+    assert out[1].endswith("含這個譯名的文章 0 篇：（無）")
+    assert _terms(h, QUEUE)["詞"]["article_ids"] == []
 
 
 def test_articles_past_the_page_limit_are_searched(h):

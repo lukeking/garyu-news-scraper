@@ -46,7 +46,7 @@ python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z [
 ```
 
 - `--target` 必填：`prod` 要求主機是 `*.supabase.co`，`local` 要求 `127.0.0.1:54331`；對不上就拒跑，不退回預設（`test-write-destination`）。
-  `prod` 只讀 repo 根目錄 `.env` 的 `SUPABASE_URL` 與 `SUPABASE_SERVICE_ROLE_KEY`；`local` 只讀 `.env.test.local` 的 `SUPABASE_TEST_URL` 與 `SUPABASE_TEST_SERVICE_ROLE_KEY`（`scripts/setup_test_db.sh` 產生）。缺變數就拒跑，不拿另一組代替。
+  `prod` 只讀 repo 根目錄 `.env` 的 `SUPABASE_URL` 與 `SUPABASE_SERVICE_ROLE_KEY`；`local` 只讀 `.env.test.local` 的 `SUPABASE_TEST_URL` 與 `SUPABASE_TEST_SERVICE_ROLE_KEY`（`scripts/setup_test_db.sh` 產生）。缺變數就拒跑，不拿另一組代替。值照字面讀：寫成 `${別的變數}` 的不代入，否則拿到的會是同一個檔的別的鍵或行程環境的值。
 - `confirm`：寫一列 `knowledge_base`（`auto_generated = false`；notes 是建議的 notes，加「<日期> 確認」與 `--note`），刪佇列那一列，讀回兩邊。
   `origin = migrated` 且譯名改過時，印出 `article_ids`，提醒那幾篇的舊譯名要另外處理。印一句「修補要再跑一次 auto-kb」。
   順序：先寫 `knowledge_base` 並讀回，才刪佇列那一列並讀回；任何一步失敗就停、印是哪一步，前面已經寫進去的不收回（佇列那一列沒刪到時，下一次 auto-kb 會把它當已收錄移除）。
@@ -54,3 +54,5 @@ python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z [
 - `reject`：把狀態改成 `rejected`、清掉建議欄位，讀回。
 - `migrate`：選 `auto_generated = true` 且 `created_at` 晚於 `--since` 的列；不帶 `--apply` 只列出；帶了才搬進佇列（`suggested`、`origin = migrated`、`article_ids` 是含該譯名的文章）並從 `knowledge_base` 刪掉。
   每一列的順序：先寫佇列並讀回，才刪 `knowledge_base` 那一列並讀回；第一個失敗就停、印是哪一列的哪一步，已經搬完的列留在佇列，重跑時不重複搬。
+  「含該譯名」是字串比對（文章 `analysis` 的 JSON 文字裡出現那個譯名）：短的譯名會連含那幾個字的別的詞一起配到（單字「光」配到「日光浴」），配到哪幾篇在不帶 `--apply` 的列出看得到；要不要設長度下限未定。空白的譯名不配任何文章。
+  佇列已經有那個詞時不算一次失敗，在任何寫入之前判定：同內容的遷移列（上一次停在兩次寫入之間）接著做完，更新 `article_ids` 再刪 `knowledge_base` 那一列；內容、狀態或來源不同的不搬並印原因，其餘照搬，帶 `--apply` 時 exit 1（不帶時 exit 0）。

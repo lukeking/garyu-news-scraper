@@ -52,10 +52,9 @@ for f in "${FILES[@]}"; do
     fi
 done
 
-# 授權給 service_role。表是用 postgres 這個角色透過 psql 直接建的，不會自動帶上
-# Supabase 平常給的 grant，所以 PostgREST 會回 42501 permission denied。
-# 只授權 service_role（測試用的那把金鑰），不給 anon／authenticated——
-# 這些表沒有 RLS，給 anon 等於本機任何人拿 anon key 就能讀寫。
+# 授權給 service_role。2026-12-22 量到本機的預設權限（pg_default_acl）會讓 postgres 用 psql 建的表
+# 自動授權給 anon、authenticated、service_role，所以這一段對 service_role 是多一層保險，不是必要條件。
+# 這裡只寫 service_role（測試用的那把金鑰），不另外授權給 anon／authenticated。
 docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -q <<'SQL' >/dev/null
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;

@@ -552,6 +552,10 @@ def env_problems(f):
         step = find_run(dry, cmd)
         if step is not None and not want <= set(step.get("env") or {}):
             problems.append(f"{cmd} 少了產物路徑：{sorted(want - set(step.get('env') or {}))}")
+    for s in steps(dry):
+        lacking = sorted({"SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"} - set(s.get("env") or {}))
+        if run_of(s).startswith(TAKE) and lacking:
+            problems.append(f"計數步驟 {s.get('name')!r} 少了 {lacking}：Supabase 的四張表只認這一組")
     return problems
 
 
@@ -756,6 +760,12 @@ def _token_on_main(f):
 def _fallback_key_on_count(i):
     def mutate(f):
         [s for s in steps(f["dry"]) if run_of(s).startswith(TAKE)][i]["env"]["SUPABASE_KEY"] = "${{ secrets.SUPABASE_KEY }}"
+    return mutate
+
+
+def _count_step_loses(i, key):
+    def mutate(f):
+        [s for s in steps(f["dry"]) if run_of(s).startswith(TAKE)][i]["env"].pop(key)
     return mutate
 
 
@@ -1051,6 +1061,10 @@ MUTATIONS = {
     "不發布的交通分析帶了類別": (_set_env(TRAFFIC, "GARYU_CATEGORY", CATEGORY_EXPR), "env"),
     "計數步驟的 secret 打錯": (lambda f: _step(f["dry"], lambda s: run_of(s).startswith(TAKE))["env"].update(
         {"SUPABASE_URL": "${{ secrets.SUPABASE_URI }}"}), "env"),
+    "開始的計數少了 SUPABASE_URL": (_count_step_loses(0, "SUPABASE_URL"), "env"),
+    "開始的計數少了 service role key": (_count_step_loses(0, "SUPABASE_SERVICE_ROLE_KEY"), "env"),
+    "結束的計數少了 SUPABASE_URL": (_count_step_loses(1, "SUPABASE_URL"), "env"),
+    "結束的計數少了 service role key": (_count_step_loses(1, "SUPABASE_SERVICE_ROLE_KEY"), "env"),
     "產物目錄不一致": (_set_env(TRAFFIC, "TRAFFIC_POOL_DIR", "elsewhere"), "env"),
     "術語收錄少了產物目錄": (_set_env(AUTO_KB, "ANALYSIS_OUTPUT_DIR", None), "env"),
     "timeout 不同": (lambda f: the_job(f["dry"]).update({"timeout-minutes": 20}), "job"),

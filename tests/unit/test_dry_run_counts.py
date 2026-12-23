@@ -410,8 +410,11 @@ def test_missing_queue_table_is_unavailable_not_zero_and_fails_the_comparison(tm
     assert out[-1] == "[計數比對] 結果：不同 0 項（無）；未取得 1 項（kb_review_queue）"
 
 
-def _tables_named_in(paths):
-    return {t for p in paths for t in re.findall(r"""\.table\(\s*["'](\w+)["']""", p.read_text(encoding="utf-8"))}
+def _table_calls(paths):
+    """回傳（字面寫出的表名, 表名不是字面值的呼叫數）；後一種這條檢查讀不到是哪張表。"""
+    texts = [p.read_text(encoding="utf-8") for p in paths]
+    named = {t for text in texts for t in re.findall(r"""\.table\(\s*["'](\w+)["']""", text)}
+    return named, sum(len(re.findall(r"""\.table\(\s*[^\s"']""", text)) for text in texts)
 
 
 def test_every_table_the_weekly_programs_name_is_counted(tmp_path, capsys, monkeypatch):
@@ -419,11 +422,14 @@ def test_every_table_the_weekly_programs_name_is_counted(tmp_path, capsys, monke
     take(tmp_path, capsys)
     counted = {c["url"].rsplit("/", 1)[1] for c in fake.calls if c["url"].startswith(SUPABASE_URL)}
     repo = Path(_REPO)
-    auto_kb = _tables_named_in([repo / "scripts" / "auto_kb.py"])
-    src = _tables_named_in((repo / "src").rglob("*.py"))
-    assert "knowledge_base" in auto_kb and "hot_topic_reports" in src, "找表名的樣式沒有命中，這條檢查是空的"
-    missing = sorted((auto_kb | src) - counted)
+    # 不發布的 workflow 跑的三支程式與 src；scripts/ 其他的檔不在這條檢查裡
+    programs = [repo / "main.py", repo / "scripts" / "traffic_weekly_analysis.py", repo / "scripts" / "auto_kb.py"]
+    entry, unseen_entry = _table_calls(programs)
+    src, unseen_src = _table_calls((repo / "src").rglob("*.py"))
+    assert "knowledge_base" in entry and "hot_topic_reports" in src, "找表名的樣式沒有命中，這條檢查是空的"
+    missing = sorted((entry | src) - counted)
     assert not missing, f"程式碰得到、不發布的前後計數沒有數的表：{'、'.join(missing)}"
+    assert (unseen_entry, unseen_src) == (2, 0), "表名不是字面值的呼叫這條檢查讀不到：確認那張表有數，再改這裡的數字"
 
 
 @pytest.mark.parametrize("missing", ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"])

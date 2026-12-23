@@ -30,8 +30,8 @@
 - Q: 還沒有建議的未解詞，標記後來從所有文章消失時怎麼處理？ → A: auto-kb 每次清掉（已定 2026-12-22）：狀態 `unresolved`、來源 `auto_kb`、這一次讀到的文章都不再帶這個標記的列刪掉並印計數；已有建議、已駁回、遷移來的列不動（`contracts/review-queue.md` 第 6 步）。
 - Q: 確認腳本的寫入路徑怎麼驗？本機測試庫沒有 `knowledge_base` 表，只用假 client 的話，`confirm` 與 `migrate --apply` 第一次碰到真的資料庫會是 prod。 → A: 加本機表與整合測試（已定 2026-12-22）：照 prod 唯讀讀回的欄位寫建表 SQL 進 repo，`confirm`、`reject`、`migrate` 對本機測試庫真的跑一次（tasks T029）。
 - Q: 不發布的前後計數要不要涵蓋 `kb_review_queue`？這個改動之前 auto-kb 寫的 `knowledge_base` 在計數裡，之後它寫的表不在。 → A: 片 2 加第八項（已定 2026-12-22；tasks T030）。
-- Q: T009 讀回 prod 時發現新表對 `anon`、`authenticated` 也有完整授權（專案的預設權限仍會授權給它們），怎麼處理？ → A: 撤掉（已定 2026-12-22）：007 加 `REVOKE ALL ON public.kb_review_queue FROM anon, authenticated`，prod 套用後讀回（tasks T031）。表開了 RLS 又沒有 policy，這兩個角色的 key 讀到的是 HTTP 200、0 列而不是錯誤；撤掉之後是權限錯誤。
-- Q: 不發布的計數沒有 service role key 時會退回 `SUPABASE_KEY`，而那把 key 在 prod 的每張表都讀到 0 列（2026-12-22 量），怎麼處理？ → A: Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，沒有就寫未取得（已定 2026-12-22；併進 tasks T030）。
+- Q: T009 讀回 prod 時發現新表對 `anon`、`authenticated` 也有完整授權（專案的預設權限仍會授權給它們），怎麼處理？ → A: 撤掉（已定 2026-12-22）：007 加 `REVOKE ALL ON public.kb_review_queue FROM anon, authenticated`，prod 套用後讀回（tasks T031）。表開了 RLS 又沒有 policy，用 `SUPABASE_KEY` 那一把 key 讀到的是 HTTP 200、0 列而不是錯誤（量的只有這一把，它是哪個角色的 key 沒有記）；撤掉之後是權限錯誤。
+- Q: 不發布的計數沒有 service role key 時會退回 `SUPABASE_KEY`，而那把 key 在 prod 量過的四張表（`articles`、`hot_topic_reports`、`knowledge_base`、撤掉授權之前的 `kb_review_queue`）都讀到 0 列（2026-12-22 量），怎麼處理？ → A: Supabase 的計數只認 `SUPABASE_SERVICE_ROLE_KEY`，沒有就寫未取得（已定 2026-12-22；併進 tasks T030）。
 - Q: `docs/standing-cautions.md`「新表要在同一份 SQL 授權給 `service_role`」的前提（新表不再自動授權）2026-12-22 量到對這個專案不成立，怎麼處理？ → A: 這個 PR 更正成量到的事實（已定 2026-12-22；tasks T031）。
 
 ## User Scenarios & Testing *(mandatory)*
