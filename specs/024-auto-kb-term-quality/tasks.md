@@ -59,6 +59,8 @@
 - [ ] T017 [US3] [FR-011] 在 `workers/api/src/index.js` 加 `GET /api/term-pool`（`contracts/term-pool-api.md`）
 - [ ] T018 [US3] [FR-011] 先寫測試（`pages/shared` 的 `node --test`）：`renderTermPool` 讀端點、跟週次無關、建議標成未確認、端點失敗時不顯示並印原因
 - [ ] T019 [US3] [FR-011] 改 `pages/shared/app.js` 的 `renderTermPool` 與 `pages/shared/shared.css` 的未確認樣式，T018 轉綠
+- [ ] T032 [US2] [FR-008] 先寫測試再改 `scripts/kb_review.py` 的 `confirm`：確認時能改 `en_term`、`category` 與 notes（現在只能用 `--tw` 換譯名、用 `--note` 在 notes 後面加一句，其餘原樣帶進術語庫）；`contracts/review-queue.md` 與 FR-008 的字句（現在只寫可以改譯名）跟著改。起因：2026-12-23 確認遷移的 15 個詞時，三列的英文名、分類與 notes 要另寫腳本直接改（`#285` 留言 `issuecomment-7993842428`）。併進片 3 的 PR（已定 2026-12-23）
+- [ ] T033 [US2] [FR-014] 「含這個譯名的文章」是字串比對，譯名是常用詞時會配到無關的文章（2026-12-23：`靈魂` 配到 5 篇，只有 1 篇是那個技能；`contracts/review-queue.md` 寫的長度下限還是未定）。先定做法（遷移已經跑完，`migrate` 留不留一起定），再寫測試與實作。併進片 3 的 PR（已定 2026-12-23）
 - [ ] T020 [US3] 片 3 的 PR：`python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md GNS-20261203-95z`，同一個 PR 用 `backlog.py add` 開讀回那一列（`due:` 是片 3 merge 後第一次排程 auto-kb 的隔天）
 
 ## Phase 6: Polish & Cross-Cutting
@@ -76,7 +78,7 @@
 
 - T002 → T003 → T004 → T005 → T026 → T027；T006 → T007 → T029 → T028（可與 T004～T005 平行）；T030 在 T005 之後；T031 在 T009 套表之後；T008 跟 T005 同一個 PR；T009 在片 2 merge 之前，T010 在 merge 之後。
 - 片 2 merge → T011 → T012～T016 → T021、T022 → `#281` merge。
-- T017～T020 可在片 2 merge 之後開工；T023 在片 3 部署之後。
+- T017～T020 可在片 2 merge 之後開工；T032、T033 跟片 3 同一個 PR（已定 2026-12-23）；T023 在片 3 部署之後。
 - T025 最後，等真的 run。
 
 ## Parallel Example
@@ -102,5 +104,6 @@ T012（term_consistency 的測試）與 T014（auto-kb 的測試）不同檔，�
 | RU4 詞根一致性 | T011、T012、T013、T014、T015、T016 | 詞根段、例外、偏離、三態、白名單、技能名規則 | 片 2 已 merge | `pytest tests/unit`、突變紀錄 | `src/term_consistency.py`、`scripts/auto_kb.py`、兩支測試、`contracts/auto-kb-prompt.md` | 同一份 prompt 與同一個報告 |
 | RU5 術語池 | T017、T018、T019 | 術語池讀端點、不分週、建議標未確認 | RU1 的表 | `npm test`；Worker 沒有 runner | `workers/api/src/index.js`、`pages/shared/app.js`、`pages/shared/shared.css`、測試、`contracts/term-pool-api.md` | 端點與讀它的頁面是同一個結果 |
 | RU8 不發布的第八項計數與新表授權 | T030、T031 | 不發布的前後比對涵蓋 `kb_review_queue`、Supabase 的計數只認 service role key；新表只留 `service_role` 的授權 | RU1 的表 | `pytest tests/unit/test_dry_run_counts.py`、`tests/unit/test_workflow_parity.py`、`tests/unit/test_auto_kb_review_queue.py`；prod 讀回授權 | `scripts/dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml`、測試、`docs/dry-run.md`、`supabase_migrations/007_*`、`docs/standing-cautions.md` | 都在讓錯的 key 出聲，結果不靠確認腳本 |
+| RU9 確認時改欄位與文章清單 | T032、T033 | 維護者確認時能改英文名、類別與 notes；文章清單不配到無關的文章 | RU2 的腳本 | `pytest tests/unit/test_kb_review.py`、`pytest tests/integration/test_kb_review.py`（本機） | `scripts/kb_review.py`、兩支測試、`contracts/review-queue.md`、`spec.md` 的 FR-008 | 同一支腳本的兩個缺口，2026-12-23 確認 15 個詞時撞到 |
 | RU6（verification-only） | T001、T009、T010、T020、T021、T022、T023、T024 | 基準、prod 套表與遷移、BACKLOG、量測、簽核、spec-wide review | 各自的片 | 讀回與量測的讀數寫進 PR | 各 PR 內文 | 只跑既有入口、改紀錄 |
 | RU7（verification-only） | T025 | 上線後讀回 | 片 2、片 3 上線 | 讀指名的 run | 讀回那一列 | 等真的 run |
