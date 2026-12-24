@@ -113,7 +113,7 @@ def _run(mode: str, categories: list, skipped: list) -> None:
         logger.warning("以下術語出現在 FFXIV 分析結果中但未收錄於 Supabase knowledge_base 表：")
         for term in kb_misses:
             logger.warning("  • %s", term)
-        logger.warning("週報後的 auto-kb job 會收錄有把握的術語；其餘請直接寫進 knowledge_base 表（auto_generated = false），不需要 PR。")
+        logger.warning("週報後的 auto-kb job 會替有把握的術語提出建議，用 scripts/kb_review.py 確認後才收錄；其餘請直接寫進 knowledge_base 表（auto_generated = false），不需要 PR。")
         logger.warning("==============================================")
 
     logger.info("========== 執行完成，共 %d 篇 ==========", len(all_analyzed))

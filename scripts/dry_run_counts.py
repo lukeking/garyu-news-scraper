@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""不發布執行前後的五個計數（spec 020 SC-001，共七項）：take 只發 GET、取數寫成 JSON，compare 比對兩份。
+"""不發布執行前後的五個計數（spec 020 SC-001，共八項）：take 只發 GET、取數寫成 JSON，compare 比對兩份。
 取不到的項目寫「未取得：原因」，不補值。各項的定義與讀法見 docs/dry-run.md。"""
 import argparse
 import json
@@ -23,10 +23,12 @@ ITEMS = [
     ("buffer", "buffer 筆數"),
     ("digest_pool", "彙整池未分析筆數"),
     ("knowledge_base", "術語庫條目數"),
+    ("kb_review_queue", "待確認佇列列數"),
     ("deploy_traffic", "最後部署時間（garyu-traffic-news）"),
     ("deploy_ffxiv", "最後部署時間（garyu-ffxiv-news）"),
 ]
 NAMES = dict(ITEMS)
+NO_SUPABASE = "未設 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY（只認這一把 key，不接受 SUPABASE_KEY）"
 
 
 class Unavailable(Exception):
@@ -98,21 +100,20 @@ def _deploy_time(account, token, project):
 
 
 def _fetchers():
-    from src.storage import supabase_api_key
-
     base = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
-    key = supabase_api_key()
+    # 不退回 SUPABASE_KEY（已定 2026-12-22）：它在正式資料庫讀到 HTTP 200、0 列，前後都是 0 會被判成相同（docs/dry-run.md）
+    key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
     token = (os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip()
     account = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip()
 
     def supabase(table, params):
         if not base or not key:
-            raise Unavailable("未設 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY／SUPABASE_KEY")
+            raise Unavailable(NO_SUPABASE)
         return _count(base, key, table, params)
 
     def digest():
         if not base or not key:
-            raise Unavailable("未設 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY／SUPABASE_KEY")
+            raise Unavailable(NO_SUPABASE)
         quoted = ",".join(f'"{c}"' for c in _digest_categories())
         return _count(base, key, "articles", {"select": "id", **BUFFER, "major_category": f"in.({quoted})"})
 
@@ -127,6 +128,7 @@ def _fetchers():
         "buffer": lambda: supabase("articles", {"select": "id", **BUFFER}),
         "digest_pool": digest,
         "knowledge_base": lambda: supabase("knowledge_base", {"select": "jp_term"}),
+        "kb_review_queue": lambda: supabase("kb_review_queue", {"select": "jp_term"}),
         "deploy_traffic": lambda: deploy("garyu-traffic-news"),
         "deploy_ffxiv": lambda: deploy("garyu-ffxiv-news"),
     }
@@ -237,7 +239,7 @@ EPILOG = """呼叫方式（從 repo 根目錄）：
 
 take 只發 GET：Supabase 的 REST（Prefer: count=exact，列數從 Content-Range 取，不抓列）與 Cloudflare 的
 GET /accounts/{account}/pages/projects/{project}（latest_deployment.created_on）。
-環境變數：SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY（沒有就用 SUPABASE_KEY）、CLOUDFLARE_API_TOKEN、
+環境變數：SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY（不接受 SUPABASE_KEY）、CLOUDFLARE_API_TOKEN、
 CLOUDFLARE_ACCOUNT_ID；彙整類別讀 PIPELINE_CONFIG_YML_PATH（預設 config/pipeline_config.yml）。本機會載入 .env，已設的環境變數優先。
 結束碼：take 寫出檔是 0（有未取得的項目也是 0，比對時算沒通過），沒寫檔是 2；
 compare 全部相同是 0，有不同或未取得是 1，檔案找不到、不是 JSON 或形狀不對是 2。最後一行一定是「結果：」那一行。"""
@@ -247,7 +249,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="scripts/dry_run_counts.py", description=__doc__.splitlines()[0],
                                      epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    p_take = sub.add_parser("take", help="取一次七項計數，印出並寫成 JSON")
+    p_take = sub.add_parser("take", help="取一次八項計數，印出並寫成 JSON")
     p_take.add_argument("--out", required=True, help="寫出的 JSON 路徑；上層目錄不存在就建")
     p_cmp = sub.add_parser("compare", help="比對兩份計數檔，逐項印出，最後一行是結果")
     p_cmp.add_argument("before", help="開頭取的那一份")

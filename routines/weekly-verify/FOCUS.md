@@ -15,7 +15,7 @@
 - 兩支各找到一個本週一的 run，`event` 都是 `schedule` → ✅；少一支，或不是排程觸發 → 標在報告最前面。
 - 每一支的 log 逐字引用含 `[類別] 只跑 ` 的那行：交通那一支預期 `[類別] 只跑 traffic；略過 ffxiv（GARYU_CATEGORY）`，FFXIV 那一支預期 `[類別] 只跑 ffxiv；略過 traffic（GARYU_CATEGORY）`。**沒有這行**、或類別不對 → FAIL（那一支跑了兩類，或跑錯類）。
 - 每一支的 log 數 `--- [traffic] 開始處理 ---` 與 `--- [ffxiv] 開始處理 ---` 各幾行：自己那一類 1 行、另一類 0 行 → ✅；另一類不是 0 行 → FAIL。
-- 兩支各自的「驗證本週資料可由 Supabase 讀取」那一步（`gh run view <ID> --json jobs`）：`conclusion` 各是什麼。交通那一支的排在部署之後，失敗時照 PROMPT.md 步驟 2 寫出是哪一種（沒有新的交通列、收集失敗，或驗證那一步自己失敗）；FFXIV 那一支的排在部署之前，失敗時部署不會跑，一併寫出 `Deploy FFXIV Pages to Cloudflare` 的 `conclusion`。
+- 兩支各自的「驗證本週資料可由 Supabase 讀取」那一步（`gh run view <ID> --json jobs`）：`conclusion` 各是什麼。交通那一支的排在部署之後，失敗時照 PROMPT.md 步驟 2 寫出是哪一種（沒有新的交通列、收集失敗，或驗證那一步自己失敗；「週報程式失敗時讓 run 失敗」也失敗時寫成週報程式失敗）；FFXIV 那一支的排在部署之前，失敗時部署不會跑，一併寫出 `Deploy FFXIV Pages to Cloudflare` 的 `conclusion`。
 - 兩支的 `createdAt` 與 job 的起訖時間列成表（只記錄）。11-23：交通 `createdAt` 04:34:44Z、job 04:34:47Z → 04:37:05Z；FFXIV `createdAt` 06:30:25Z、job 06:30:28Z → 06:36:46Z（兩支的 cron 都是 00:00Z）。
   11-30：交通 `createdAt` 04:56:50Z、job 04:56:53Z → 05:02:48Z；FFXIV `createdAt` 07:00:15Z、job 07:00:18Z → 07:27:13Z（上限 60 篇、論壇 42 版的第一週）。
   12-07：交通 `createdAt` 05:00:28Z、job 05:00:31Z → 05:04:19Z；FFXIV `createdAt` 06:59:41Z、job 06:59:43Z → 07:25:33Z。
@@ -111,8 +111,8 @@ PR #132 替兩個查詢都加了分頁。指紋那半 09-15 起每個 run 都 > 
 
 **啟用的 FFXIV 來源數**：逐字引用週報 log 的 `載入 N 個啟用 FFXIV 來源`。預期 N = 43（11-30 週報起，`GNS-20261123-aqq`：日文、英文論壇再加 32 個版，權重 70；Lodestone 權重 60 → 90；`ffxiv.max_selected` 30 → 60）。11-16、11-23 是 11（spec 019：拿掉 `Reddit r/ffxiv` 與論壇列表頁 `FFXIV JP Forum`，加收英文官方論壇五個版 `FFXIV EN Forum - <版>`）。其他值 → 在報告標出（prod 的 `SOURCES_FFXIV_YML` 被改過），本節照做，各條的對照篇數不適用。
 
-**先找 `[ffxiv] 處理失敗：` 開頭的行**（不管上面的 N 是多少都找）。有 → 逐字引用，標在報告最前面：那一週沒有 FFXIV 報告，`main.py` 那一步本身不會失敗；這時下面的 `FFXIV 候選池` 那行多半也不存在。
-拆開之後，FFXIV 那一支的讀回驗證只認 FFXIV 的列，這種時候多半會跟著失敗、部署不跑（見 (9) 的第四條）；拆之前 job 不會標紅。
+**先找 `[ffxiv] 處理失敗：` 開頭的行**（不管上面的 N 是多少都找）。有 → 逐字引用，標在報告最前面：那一週沒有 FFXIV 報告；這時下面的 `FFXIV 候選池` 那行多半也不存在。
+`#280`（2026-12-21 merge）之後的 run，`main.py` 那一步這時以失敗結束（log 有含 `[類別] ffxiv 處理失敗，這次執行以失敗結束` 的那行）：後面只有「上傳 FFXIV 候選池內容」照跑，讀回驗證與部署都不跑。之前的 run 那一步不會失敗，讀回驗證只認 FFXIV 的列，多半跟著失敗、部署不跑（見 (9) 的第四條）。
 訊息裡有 `ffxiv.max_selected 必須為正整數` ＝ prod `PIPELINE_CONFIG_YML` 的上限值設錯了（spec 019 的契約：只有這一行會出聲）。沒有這行 → 寫「沒有」，往下做。
 
 再看週報 log 有沒有 `FFXIV 候選池 ` 開頭的那行（平常是 `FFXIV 候選池 N 篇：…`；候選池空的時候是 `FFXIV 候選池 0 篇`，沒有冒號——那也算有）。**沒有這行** → FAIL，逐字引用 FFXIV 那段的最後幾行，本節其餘不做。有 → 做下面：

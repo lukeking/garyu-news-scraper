@@ -3,6 +3,7 @@
 # 本 repo 把它設為 main 的 required status check（2026-10-31），缺標籤的 PR merge 不了。
 # draft 期間不查標籤：cold review 一定在 PR 開出來之後才做，開出來就查只會每次先紅一次。
 # draft 本來就不能 merge，所以轉 ready 時才查，merge 前的訊號不會少；清單與 regex 壞掉照樣在 draft 就紅。
+# 同一個 job 另有一步只出聲的檢查（2026-12-23）：PR 內文的 `## 審核` 寫了沒有，說明在那一步上面。
 name: cold-review
 
 on:
@@ -18,6 +19,35 @@ jobs:
   cold-review:
     runs-on: ubuntu-latest
     steps:
+      # 門鈴 GUB-20261122-g8g（bare-repo 的 PR 424）：中間一階與 SDD 的 PR 轉 ready 時，內文要寫 `## 審核`（work-tiers §二、§四）。
+      # 只出聲、不擋：checker 印 ::warning:: 或 ::notice::、exit 0；這一步本身出錯也只標紅這一步，不讓 job 失敗
+      # （continue-on-error）。這個 job 是 main 的 required check，少了它，這一步出錯就會擋 merge。
+      # checker 是 ~/.agents/bin/check_pr_review_section.py 的原樣複製（這裡的 workflow 讀不到私有的 bare；bare 改它時會再發
+      # 門鈴）。從 base 那個 commit 抓，base 還沒有這支時印 notice 跳過。這份 workflow 用 pull_request 觸發，跑的是 merge ref
+      # （`refs/pull/N/merge`，PR head 合進 base 的那個 commit）上的版本，所以 PR 改得到這一步本身，從 base 抓只保護腳本內容；
+      # 只出聲的期間接受。
+      # 事件清單沒有 edited：轉 ready 之後才補 `## 審核` 不會重跑，log 留著的是轉 ready 那一刻的結果。
+      - name: 中間一階與 SDD 的 PR 要寫審核結果
+        if: ${{ github.event.pull_request.state == 'open' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          if ! gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$REPO/contents/.github/scripts/check_pr_review_section.py?ref=$BASE_SHA" > checker.py 2> err.txt; then
+            if grep -q 'HTTP 404' err.txt; then
+              echo "::notice::base 上還沒有 .github/scripts/check_pr_review_section.py，這一步跳過。"
+              exit 0
+            fi
+            echo "::error::讀不到 check_pr_review_section.py：$(head -1 err.txt)"
+            exit 1
+          fi
+          python3 checker.py --event "$GITHUB_EVENT_PATH"
+
       - name: 動到 cold review 路徑的 PR 要有標籤
         env:
           GH_TOKEN: ${{ github.token }}

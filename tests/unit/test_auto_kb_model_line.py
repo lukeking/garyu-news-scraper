@@ -52,15 +52,16 @@ class _Query:
 
 
 class _DB:
-    """supabase client 的替身：術語庫是空的，articles 回 rows；insert、update 記在 writes。"""
+    """supabase client 的替身：術語庫與佇列是空的，articles 回 rows；insert、upsert、update 記在 writes。"""
 
     def __init__(self, rows):
         self.rows, self.writes = rows, []
 
     def table(self, name):
         return SimpleNamespace(
-            select=lambda _cols: _Query([] if name == "knowledge_base" else self.rows),
+            select=lambda _cols: _Query(self.rows if name == "articles" else []),
             insert=lambda row: self.writes.append((name, row)) or _Query([]),
+            upsert=lambda row, **_options: self.writes.append((name, row)) or _Query([]),
             update=lambda patch: self.writes.append((name, patch)) or _Query([]),
         )
 
@@ -175,7 +176,8 @@ def test_formal_run_prints_the_same_line_once(h):
     assert _lines(msgs) == [line]
     assert msgs[0] == line
     assert [_model(p) for p in h.posts] == ["gemini-3.8-flash"]
-    assert h.db.writes == []
+    assert [(table, row["jp_term"], row["status"]) for table, row in h.db.writes] == [
+        ("kb_review_queue", "資料庫裡的詞", "unresolved")]
 
 
 def test_line_is_printed_before_the_environment_checks(h, monkeypatch):

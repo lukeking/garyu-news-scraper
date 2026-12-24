@@ -1,19 +1,26 @@
 <!--
 ## Sync Impact Report
 
-**Version change**: 2.3.1 → 2.3.2
-**Bump rationale**: PATCH — one wording fix inside Layered Acceptance. The read-back clause named
-  the file it goes into (`routines/weekly-verify/FOCUS.md`); spec 023 splits that file into one
-  FOCUS file per weekly verification routine (traffic, FFXIV), so the clause now names the file by
-  its role: the weekly FOCUS file the verification routine covering that run reads. The rule
-  itself is unchanged and holds both before and after the switch-over.
-  Source: spec 023 (`specs/023-weekly-schedule-split/`, FR-008; plan「憲章」; tasks T008).
+**Version change**: 2.3.2 → 2.4.0
+**Bump rationale**: MINOR — Principle VI gains a rule: a translation the auto-KB job proposes
+  enters the knowledge base only after a maintainer confirms it. Until now the job wrote its
+  answers into `knowledge_base` itself, so one MUST inside VI is inverted ("MUST only write"
+  confident terms becomes "MUST NOT write"). Not MAJOR: no principle is removed or redefined.
+  What VI protects (the knowledge base as the sole, verified source of FFXIV term
+  translations) is unchanged; the amendment puts a gate in front of it. By this document's own
+  history, a constraint inside a principle that changes materially is MINOR (1.3.0), and a
+  principle renamed and redefined is MAJOR (2.0.0). Not PATCH: what the job is allowed to
+  write changes.
+  Source: spec 024 (`specs/024-auto-kb-term-quality/`, FR-007, FR-008; research R7; tasks T008).
 
 ### Modified Principles
-- None
+- VI. Knowledge Base Integrity — the placeholder sentence, the auto-KB sentence and the
+    sentence on the `auto_generated` column.
 
 ### Modified Sections
-- Layered Acceptance → Process (the read-back clause).
+- Technology Constraints → Knowledge Base (the "auto-expanded" clause).
+- Operations & Deployment → the item on auto-generated entries. Its periodic-review sentence
+    stays, now scoped to the rows that still carry `auto_generated = true`.
 
 ### Added Sections
 - None
@@ -23,10 +30,18 @@
 
 ### Templates Checked
 - ✅ `.specify/templates/` — holds no copies (the spec-kit templates are user-level since #179).
-- ✅ `routines/weekly-verify/README.md` — its「每週維護」still names `FOCUS.md`, which is right
-    until the switch-over; spec 023 rewrites it in the switch-over slice (tasks T012).
-- ✅ `routines/weekly-verify/FOCUS-traffic.md`, `FOCUS-ffxiv.md` — each has a「還沒讀回的項目」
-    section that each roll carries forward; changed with this amendment.
+- ✅ Principle VI's sentence on manual additions — still true. Its sentence on the
+    `auto_generated` column said the column tells automated entries from manual ones; a
+    proposal a maintainer confirms is written with `false`, so the sentence now says what the
+    column marks. The rows the job wrote before this amendment and that stay in the table keep
+    `auto_generated = true` (spec 024 FR-014 moves the most recent of them into the queue).
+- ✅ `docs/dry-run.md` — described the job as writing the knowledge base; rewritten with this
+    amendment (spec 024 tasks T027).
+- ✅ `README.md`「FFXIV 知識庫」and its module table, and the `[KB MISS]` hint that
+    `src/main.py` logs — say the job collects terms by itself; rewritten with this amendment
+    (spec 024 tasks T028).
+- ✅ `.github/workflows/auto-kb.yml` — the workflow is named "Auto KB Expansion"; a name, no
+    rule restated; unchanged.
 
 ### Deferred Items
 - None
@@ -132,12 +147,17 @@ be consulted by `src/analyzer.py` before generating any FFXIV summary.
 - The knowledge base is stored in the Supabase `knowledge_base` table and queried at
   analysis runtime; it is the sole source of truth for FFXIV term translations.
 - The AI analyzer MUST NOT invent game-term translations or romanizations. Unknown terms
-  MUST be written as `[[term]]` placeholders so they can be resolved by the auto-KB job.
-- The auto-KB job (`scripts/auto_kb.py`) runs weekly after the pipeline and MUST only write
-  terms it can resolve with high confidence (sourced from official TW patch notes, TW wikis,
-  or established community usage); it MUST NOT guess or include low-confidence entries.
+  MUST be written as `[[term]]` placeholders; the auto-KB job resolves a placeholder once
+  its term has a confirmed entry in the `knowledge_base` table.
+- The auto-KB job (`scripts/auto_kb.py`) runs weekly after the pipeline and MUST NOT write
+  the `knowledge_base` table. It proposes translations only for terms it can resolve with
+  high confidence (sourced from official TW patch notes, TW wikis, or established community
+  usage) and MUST NOT guess; its proposals are stored in the `kb_review_queue` table. A
+  proposal enters `knowledge_base` only after a maintainer confirms it, and the job MUST NOT
+  patch articles with an unconfirmed proposal.
 - Manual KB additions are made directly via the Supabase dashboard or a migration script;
-  no PR is required. The `auto_generated` column distinguishes automated from manual entries.
+  no PR is required. The `auto_generated` column marks the rows the auto-KB job wrote without
+  confirmation (`true`); entries a maintainer added or confirmed carry `false`.
 - Every term in the `knowledge_base` table MUST have a verified, accurate mapping —
   auto-generated entries are held to the same accuracy standard as manually added ones.
 - If the `knowledge_base` table is empty or unreachable at pipeline startup, the pipeline
@@ -155,7 +175,8 @@ they are configuration and live where they are set (Principles II and IV).
   `docs/external-services.md`.
 - **Storage**: Supabase (PostgreSQL); writes use the `service_role` key.
 - **Knowledge Base**: Supabase `knowledge_base` table; queried at analysis runtime by
-  `src/analyzer.py`; auto-expanded by `scripts/auto_kb.py`.
+  `src/analyzer.py`. `scripts/auto_kb.py` proposes entries into `kb_review_queue`; a
+  maintainer's confirmation moves them into `knowledge_base` (Principle VI).
 - **Sources**: public feeds, pages and APIs, as configured (Principle II).
 - **Public API**: Cloudflare Worker (`workers/api/`); serves the `articles` data to frontends.
 - **Frontend**: Cloudflare Pages (`pages/`); separate deployments for traffic and FFXIV.
@@ -188,9 +209,13 @@ Standard operating procedures that all contributors MUST follow.
 - To add or modify KB terms manually: insert or update rows in the Supabase `knowledge_base`
   table directly (dashboard or migration script). Set `auto_generated = false` for manually
   verified entries. No PR required.
-- Auto-generated KB entries are written by `scripts/auto_kb.py` after each weekly pipeline
-  run. They take effect on the next pipeline run. Review auto-generated entries periodically
-  via the Supabase dashboard to verify accuracy.
+- After each weekly pipeline run, `scripts/auto_kb.py` stores the translations it proposes
+  in `kb_review_queue`. A maintainer confirms or rejects each one with
+  `scripts/kb_review.py`. A confirmed term is written to `knowledge_base` with
+  `auto_generated = false`; the next auto-KB run patches the articles that carry its
+  placeholder, and analysis uses it from the next pipeline run. No PR required. Rows that
+  still carry `auto_generated = true` were written before confirmation was required; review
+  them periodically via the Supabase dashboard to verify accuracy.
 
 ## Layered Acceptance
 
@@ -298,4 +323,4 @@ wins unless the constitution is formally amended.
 - Complexity violations (e.g., a new cross-module dependency) MUST be documented in the
   plan's Complexity Tracking table before implementation begins.
 
-**Version**: 2.3.2 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-12-20
+**Version**: 2.4.0 | **Ratified**: 2026-04-25 | **Last Amended**: 2026-12-23

@@ -95,14 +95,37 @@ Luke 同日裁示不修，記在這裡。
 
 ### 新表要在同一份 SQL 授權給 `service_role`
 
-原出處：Supabase 官方通知（2026-10-20 收到）與 changelog 45329；2026-10-21 盤點本 repo。
+原出處：Supabase 官方通知（2026-10-20 收到）與 changelog 45329；2026-10-21 盤點本 repo；2026-12-22 對 prod 與本機測試庫唯讀讀回（spec 024 的 T009）。
 
-2026-10-30 起，`public` 裡新建的表不再自動授權給 Data API 的角色（`anon`／`authenticated`／`service_role`），
-sequences 一併撤銷；既有的表不受影響。本 repo 的 Python、Actions、Worker 都經 Data API 以 `service_role`
-存取，新表少了授權就回 `42501 permission denied`。
+通知寫的是 2026-10-30 起，`public` 裡新建的表不再自動授權給 Data API 的角色（`anon`／`authenticated`／`service_role`），
+sequences 一併撤銷；既有的表不受影響。2026-12-22 量到這個專案還不是這樣：當天在 dashboard 的 SQL Editor 建的
+`kb_review_queue`，三個角色都拿到完整授權，`pg_default_acl` 裡 `postgres` 在 `public` 的預設權限也還列著它們；
+本機測試庫的同一張表也一樣。專案的 Data API 設定沒有查，之後會不會變成通知寫的樣子不知道，所以建表的 SQL 兩種情況都要顧到。
+本 repo 的 Python、Actions、Worker 都經 Data API 以 `service_role` 存取：專案變成通知寫的樣子之後，新表少了授權會回 `42501 permission denied`；
+照 2026-12-22 量到的樣子，漏寫 GRANT 的新表仍會自動拿到授權，不會失敗。
 
 - 建表的 SQL 同一份寫 `grant select, insert, update, delete on public.<表> to service_role;`，
   先例是 `supabase_migrations/002_traffic_pipeline.sql`。`serial` 主鍵的 sequence 也要授權（`nextval` 需要 USAGE）。
+- 同一份 SQL 寫 `revoke all on public.<表> from anon, authenticated;`（已定 2026-12-22），先例是
+  `supabase_migrations/007_kb_review_queue.sql`。開了 RLS、沒有 policy 的表，用 `SUPABASE_KEY` 那一把 key 讀到的是 HTTP 200、0 列，
+  不是錯誤，讀的程式分不出「表是空的」和「key 不對」：同一天用它數 `articles`、`hot_topic_reports`、
+  `knowledge_base`，三張都回 0 列，service role 數得到列。量的只有這一把（它是哪個角色的 key 沒有記），`authenticated` 的 key 沒有量過。
+  撤掉授權之後讀到的是 `42501 permission denied`（prod 用同一把 key 讀 `kb_review_queue` 是 HTTP 401；本機用 `SET ROLE anon` 驗過）。
+  這三張既有的表仍有這兩個角色的授權，沒有動。
 - 只給 `service_role`。不要照通知信的範本也給 `anon`／`authenticated`：沒有任何元件用這兩個角色。
-- **本機整合測試抓不到漏寫**：`scripts/setup_test_db.sh` 在所有 SQL 套用完之後，把 public 的每張表都授權給
-  `service_role`，所以漏寫 GRANT 的新表本機照樣會過，要到 prod 第一次排程執行才失敗。
+- **本機整合測試抓不到漏寫**：本機測試庫的預設權限（`pg_default_acl`）讓 `postgres` 建的新表自動授權給三個角色（2026-12-22 量），
+  `scripts/setup_test_db.sh` 在所有 SQL 套用完之後又把 public 的每張表都授權給 `service_role`，所以漏寫 GRANT 的新表本機照樣會過。
+  prod 照 2026-12-22 量到的樣子也不會失敗；專案變成通知寫的樣子之後，才會在 prod 第一次排程執行時失敗。漏寫 REVOKE 也看不出來：
+  整合測試只用 service role 的 key。
+
+### 建、搬 extension 或改型別所在的 schema 之後，接著跑 `NOTIFY pgrst, 'reload schema';`
+
+原出處：2026-12-21 交通週報 run `50717900367` 的寫入失敗（`#280` 由此而來）；同日對 prod 唯讀查 `extensions.pgrst_ddl_watch()`。
+
+PostgREST 靠 schema cache 認型別。Supabase 的 `extensions.pgrst_ddl_watch()` 只在部分 DDL（建表改表、建函式、建型別等）之後發 reload，
+清單裡沒有 `CREATE EXTENSION`、`ALTER EXTENSION`。2026-12-20 pgvector 從 `public` 搬到 `extensions` 之後，cache 還記著 `public.vector`，
+帶 `embedding` 欄的寫入以 `42704 type "public.vector" does not exist` 失敗，到 12-21 手動 `NOTIFY` 才恢復。
+
+- 在 prod 建、搬 extension，或改型別所在的 schema，同一次操作接著跑 `NOTIFY pgrst, 'reload schema';`。
+- 寫入出現 `type "public.<型別>" does not exist`（42704）時，先查 schema cache 重載過沒有，再查程式。
+- 只有交通的寫入帶 `embedding`（daily 與週報都走 `src/storage.py` 的 `upsert_traffic_buffer`），這類失敗會先出現在交通；FFXIV 不帶這一欄。

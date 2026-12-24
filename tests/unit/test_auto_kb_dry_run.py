@@ -52,6 +52,7 @@ ENTRIES = [
 ]
 ENTRY_LINES = ["  • 絶バハムート討滅戦 → 絕巴哈姆特討滅戰｜en_term：UCoB｜category：副本｜notes：4.11（2018）",
                "  • オメガ → 歐米茄｜en_term：｜category：｜notes："]
+READS = {("knowledge_base", "select"), ("kb_review_queue", "select")}
 UNKNOWN = ["オメガ", "某個沒人知道的詞", "絶バハムート討滅戦"]
 
 
@@ -107,12 +108,21 @@ class _DB:
         return SimpleNamespace(
             select=lambda _cols: _Query(self, name, "select"),
             insert=lambda row: _Query(self, name, "insert", row),
+            upsert=lambda row, **_options: _Query(self, name, "upsert", row),
             update=lambda patch: _Query(self, name, "update", patch),
+            delete=lambda: _Query(self, name, "delete"),
         )
 
 
 def _ops(db, op):
     return [(table, payload) for table, o, payload in db.calls if o == op]
+
+
+def _suggestions(db):
+    """正式模式存進佇列的建議，換成 auto_kb_entries.json 的欄位來比。"""
+    return [{"jp_term": r["jp_term"], "tw_term": r["suggested_tw"], "en_term": r["en_term"], "category": r["category"],
+             "notes": r["notes"], "auto_generated": True} for t, r in _ops(db, "upsert")
+            if t == "kb_review_queue" and r["status"] == "suggested"]
 
 
 def _touched(db):
@@ -195,14 +205,14 @@ def test_dry_full_sends_this_runs_markers_and_writes_nothing(h):
     assert _ops(h.db, "insert") == [], "不發布時不寫 knowledge_base"
     assert _ops(h.db, "update") == [], "不發布時不改 articles"
     assert h.gemini_calls == [UNKNOWN], "未知術語取自這次的分析輸出，不取資料庫裡待處理的 articles"
-    assert _touched(h.db) == {("knowledge_base", "select")}, "術語庫照常讀，其他什麼都不碰"
+    assert _touched(h.db) == READS, "術語庫與佇列照常讀，其他什麼都不碰"
     assert (len(h.posts), h.exit) == (1, "returned")
     assert msgs[0] == START["dry-full"]
     assert f"{INPUT_HEAD}{h.input} 的 4 篇，其中 3 篇帶標記" in msgs
     i = msgs.index(WOULD_WRITE.format(2))
     assert msgs[i + 1:i + 3] == ENTRY_LINES
     assert msgs.count(PATCH_SKIP.format(2)) == 1
-    assert msgs[-2:] == [DRY_DONE.format(1), _end(1)]
+    assert msgs[-2:] == [DRY_DONE.format(3), _end(1)], "這一次的回答不修補，三個詞都還沒定稿"
 
 
 def test_dry_full_leaves_the_entries_it_would_write_in_the_analysis_output_dir(h):
@@ -215,7 +225,7 @@ def test_dry_full_leaves_the_entries_it_would_write_in_the_analysis_output_dir(h
 
 def test_dry_full_does_not_say_added_patched_or_shown(h):
     msgs = h.run("dry-full")
-    assert not [m for m in msgs if m.startswith("[KB AUTO] 新增術語")]
+    assert not [m for m in msgs if m.startswith("[KB AUTO] ")]
     assert not [m for m in msgs if "已內聯修補術語" in m]
     assert not [m for m in msgs if m.startswith("Auto-KB 完成：新增")]
     assert POOL_FORMAL not in msgs
@@ -225,11 +235,12 @@ def test_dry_full_does_not_say_added_patched_or_shown(h):
 def test_dry_full_would_write_what_formal_writes_from_the_same_articles(h):
     h.articles = [{"id": i, "analysis": a["analysis"]} for i, a in enumerate(THIS_RUN, 1)]
     h.run(None)
-    formal_inserts = [row for _, row in _ops(h.db, "insert")]
+    assert _ops(h.db, "insert") == []
+    formal_suggestions = _suggestions(h.db)
     formal_patches = len(_ops(h.db, "update"))
-    assert (formal_inserts, formal_patches) == (ENTRIES, 2)
+    assert (formal_suggestions, formal_patches) == (ENTRIES, 2)
     msgs = h.run("dry-full")
-    assert _read(h.entries_file)["entries"] == formal_inserts
+    assert _read(h.entries_file)["entries"] == formal_suggestions
     assert PATCH_SKIP.format(formal_patches) in msgs
 
 
@@ -282,7 +293,7 @@ def test_unset_output_dir_says_so_and_does_not_fall_back_to_the_database(h, monk
     monkeypatch.delenv("ANALYSIS_OUTPUT_DIR")
     msgs = h.run("dry-full")
     assert f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（未設 ANALYSIS_OUTPUT_DIR）" in msgs
-    assert _touched(h.db) == {("knowledge_base", "select")}
+    assert _touched(h.db) == READS
     assert h.gemini_calls == []
     assert NO_UNKNOWN_DRY in msgs and WOULD_WRITE.format(0) in msgs
     assert "術語收錄會寫入的條目：未設 ANALYSIS_OUTPUT_DIR，不寫檔" in msgs
@@ -294,7 +305,7 @@ def test_missing_input_file_says_so_and_still_leaves_an_empty_artifact(h):
     h.input.unlink()
     msgs = h.run("dry-full")
     assert f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（找不到 {h.input}）" in msgs
-    assert _touched(h.db) == {("knowledge_base", "select")}
+    assert _touched(h.db) == READS
     assert h.gemini_calls == []
     assert _read(h.entries_file)["entry_count"] == 0
     assert msgs[-1] == _end(0)
@@ -304,7 +315,7 @@ def test_unreadable_input_file_warns_and_sends_nothing(h):
     h.input.write_text("{", encoding="utf-8")
     msgs = h.run("dry-full")
     assert [m for m in msgs if m.startswith(f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（讀不了 {h.input}：")]
-    assert _touched(h.db) == {("knowledge_base", "select")}
+    assert _touched(h.db) == READS
     assert h.gemini_calls == []
     assert msgs[-1] == _end(0)
 
@@ -315,7 +326,7 @@ def test_input_file_of_the_wrong_shape_warns_and_sends_nothing(h, text):
     msgs = h.run("dry-full")
     assert f"{INPUT_HEAD}沒有這次的 FFXIV 分析輸出（讀不了 {h.input}：articles 不是物件的清單）" in msgs
     assert (h.exit, h.gemini_calls) == ("returned", [])
-    assert _touched(h.db) == {("knowledge_base", "select")}
+    assert _touched(h.db) == READS
     assert msgs[-1] == _end(0)
 
 
@@ -351,9 +362,12 @@ def test_unreadable_knowledge_base_stops_and_prints_the_closing_line(h):
     assert msgs == [START["dry-full"], MODEL_LINE, "無法讀取 knowledge_base 表格：讀不到術語庫", _end(0)]
 
 
-def test_a_run_that_raises_after_a_request_still_counts_it(h):
-    h.replies = [_Resp('["不是物件"]')]
-    with pytest.raises(AttributeError):
+def test_a_run_that_raises_after_a_request_still_counts_it(h, monkeypatch):
+    def broken(*_args):
+        raise ArithmeticError("請求之後才壞掉")
+
+    monkeypatch.setattr(auto_kb.artifacts, "write_json", broken)
+    with pytest.raises(ArithmeticError):
         h.run("dry-full")
     assert _ops(h.db, "insert") == []
     assert (h.msgs[0], h.msgs[-1]) == (START["dry-full"], _end(1))
@@ -372,17 +386,18 @@ def test_formal_mode_reads_the_database_not_the_output_and_says_so_as_before(h):
     h.articles = DB_PENDING + [{"id": i, "analysis": a["analysis"]} for i, a in enumerate(THIS_RUN, 1)]
     msgs = h.run(None)
     assert h.gemini_calls == [sorted(UNKNOWN + ["資料庫裡的詞"])]
-    assert [row for _, row in _ops(h.db, "insert")] == ENTRIES
+    assert _ops(h.db, "insert") == [], "不寫術語庫"
+    assert _suggestions(h.db) == ENTRIES
     assert [table for table, _ in _ops(h.db, "update")] == ["articles", "articles"]
     assert not [m for m in msgs if m.startswith("[不發布]")]
     assert "" not in msgs, "正式模式不該印空行"
-    assert "[KB AUTO] 新增術語：絶バハムート討滅戦 → 絕巴哈姆特討滅戰" in msgs
-    assert "[KB AUTO] 新增術語：オメガ → 歐米茄" in msgs
+    assert "[KB AUTO] 新建建議：絶バハムート討滅戦 → 絕巴哈姆特討滅戰" in msgs
+    assert "[KB AUTO] 新建建議：オメガ → 歐米茄" in msgs
     assert ["文章 1 已內聯修補術語", "文章 2 已內聯修補術語"] == [m for m in msgs if "已內聯修補術語" in m]
     assert POOL_FORMAL in msgs and POOL_DRY not in msgs
     assert not h.entries_file.exists()
     assert h.exit == "returned"
-    assert msgs[-1] == "Auto-KB 完成：新增 2 個術語，2 個術語仍待審查"
+    assert msgs[-1] == "Auto-KB 完成：新增 0 個術語，4 個術語仍待審查"
 
 
 def test_the_script_finds_src_when_only_its_own_directory_is_on_the_path(tmp_path):
