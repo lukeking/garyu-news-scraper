@@ -192,12 +192,12 @@ async function supabaseGetAll(env, path, searchParams) {
 async function handleWeeks(env, url) {
   const params = new URLSearchParams();
   params.set("select", "week_id,analysis,content_type");
-  params.set("order", "week_id.desc");
+  params.set("order", "week_id.desc,id.desc");
   const contentType = url.searchParams.get("content_type");
   if (contentType && CONTENT_TYPE_VALUES.has(contentType)) {
     params.set("content_type", `eq.${contentType}`);
   }
-  const rows = await supabaseGet(env, "articles", params);
+  const rows = await supabaseGetAll(env, "articles", params);
   return jsonResponse(aggregateWeeks(rows));
 }
 
