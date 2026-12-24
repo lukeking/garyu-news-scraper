@@ -51,6 +51,8 @@ def test_single_character_base_is_ignored():
 def test_ascii_base_must_match_whole_word():
     assert tc.base_terms_for("FCハウス", KB) == [("FC", "公會")]
     assert tc.base_terms_for("FCX", KB) == []
+    assert tc.base_terms_for("XFC", KB) == []
+    assert tc.base_terms_for("FC2", KB) == [] and tc.base_terms_for("2FC", KB) == []
 
 
 # ── 使用情境：人工列 notes 的第一句（FR-002、FR-003）──────────────
@@ -63,7 +65,10 @@ def test_ascii_base_must_match_whole_word():
     ("2.0 的主題標題。", "2.0 的主題標題"),
     ("改名自 2026-12-20。", "改名自 2026-12-20"),
     ("系統名【舊稱】。", "系統名【舊稱】"),
-], ids=["first-of-two", "no-full-stop", "padded", "not-only-lookup", "starts-with-number", "date-inside", "bracket-inside"])
+    ("2026 年改版後的名稱。", "2026 年改版後的名稱"),
+    ("2026-12 起的活動。", "2026-12 起的活動"),
+], ids=["first-of-two", "no-full-stop", "padded", "not-only-lookup", "starts-with-number", "date-inside", "bracket-inside",
+        "year-only", "year-and-month"])
 def test_human_base_carries_the_first_sentence_of_its_notes(notes, usage):
     assert f"- パーティ → 隊伍（{usage}）\n" in _section(["パーティリスト"], [_row("パーティ", "隊伍", notes)])
 
