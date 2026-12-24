@@ -39,6 +39,9 @@
 - Q: FR-002 寫 notes「只寫 EN 直查」的不附，`research.md` R5 寫「第一句是 EN 直查」的不附，照哪一個？ → A: 照 R5，FR-002 與 Edge Cases 的字跟著改（已定 2026-12-24）。兩種讀法在術語庫差 1 列（id 25，notes 是「EN 直查。」後面接更正紀錄）。
 - Q: 生成後的三態回報，同一次回答裡的其他新詞要不要也當詞根？ → A: 也算，寫進契約（已定 2026-12-24）：同一批兩個建議互相對不上時回報列得出來。過去 9 次 run 有 7 次出現這種成對的待譯詞，共 15 對。
 - Q: 沒附使用情境的詞根、已確認的例外，log 要不要印？ → A: 印（已定 2026-12-24）：計數那一行底下每個沒附的詞根一行原因，回報加一行已確認的例外的個數；單一字元的詞不當詞根，不印（`contracts/auto-kb-prompt.md`）。
+- Q: T033「含這個譯名的文章」的字串比對會配到無關的文章，遷移已經跑完，`migrate` 留不留、比對怎麼處理？ → A: 拿掉 `migrate`（已定 2026-12-24）：FR-014 的遷移在 2026-12-23 做完，2026-12-24 讀 prod 的 `kb_review_queue` 是 0 列、沒有遷移來的列，而這個比對只存在 `migrate` 裡；`contracts/review-queue.md` 的那一段與長度下限那個未定一起拿掉（tasks T033）。
+- Q: Worker 的 `/api/term-pool` 要不要先寫測試？`tasks.md` 原本記 Worker 沒有 runner。 → A: 先寫（已定 2026-12-24；tasks T034）：`workers/api/src/index.js` 沒有 import，2026-12-24 在 node 直接 import 成功；測試放 `tests/js/`、把 `fetch` 換成假的，不加新套件。
+- Q: prod 三張既有的表（`articles`、`hot_topic_reports`、`knowledge_base`）對 `anon`、`authenticated` 的授權撤不撤？ → A: 撤，另一個 PR（已定 2026-12-24；tasks T035、T036）。2026-12-24 讀 prod：三張表 RLS 開著、沒有 policy，兩個角色各有完整授權；repo 裡的程式（Python、Actions、Worker）都先拿 `service_role` 的 key。
 
 ## User Scenarios & Testing *(mandatory)*
 
