@@ -513,6 +513,13 @@ def test_list_reads_past_the_page_limit(h):
 
 # ── 已拿掉的 migrate ───────────────────────────────────────────
 
+def test_a_subcommand_that_main_does_not_dispatch_is_refused_before_any_write(h, monkeypatch):
+    args = kb_review.argparse.Namespace(target="local", command="purge", jp_term="オメガ")
+    monkeypatch.setattr(kb_review.argparse.ArgumentParser, "parse_args", lambda self, argv=None: args)
+    h.run("purge", "オメガ", queue=[OMEGA])
+    _refused(h, "子指令 purge 沒有接上")
+
+
 def test_migrate_is_no_longer_a_subcommand(h):
     row = _kb("ペット", "寵物", auto_generated=True)
     h.run("migrate", "--since", "2026-12-20T12:00:00Z", "--apply", kb=[row])

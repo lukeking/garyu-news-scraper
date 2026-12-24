@@ -216,7 +216,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "confirm":
             return confirm(sb, args.jp_term, args.tw, args.note, en=args.en, category=args.category,
                            replace_notes=args.replace_notes)
-        return reject(sb, args.jp_term)
+        if args.command == "reject":
+            return reject(sb, args.jp_term)
+        raise _Refused(f"子指令 {args.command} 沒有接上")
     except _Refused as exc:
         _say(f"拒絕：{exc}")
         return 2
