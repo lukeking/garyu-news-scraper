@@ -86,6 +86,14 @@ export function loadApp(config = TRAFFIC_CONFIG, opts = {}) {
   return { ...api, window: dom.window };
 }
 
+/** kb_review_queue 的 status 有哪幾個值，從 migration 007 的 CHECK 讀：術語池測試的案例要涵蓋每一個。 */
+export function queueStatuses() {
+  const sql = fs.readFileSync(path.join(HERE, '..', '..', 'supabase_migrations', '007_kb_review_queue.sql'), 'utf8');
+  const m = sql.match(/CHECK \(status IN \(([^)]*)\)\)/);
+  if (!m) throw new Error('harness 過期：migration 007 找不到 status 的 CHECK');
+  return Array.from(m[1].matchAll(/'([^']+)'/g), x => x[1]);
+}
+
 /** 一篇最小的 traffic 文章；欄位名與 `articles` 表一致。 */
 export function article(over = {}) {
   return {

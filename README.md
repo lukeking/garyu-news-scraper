@@ -168,12 +168,12 @@ Dashboard → Pages 專案 → Settings → Functions → Service bindings → A
 Pipeline 執行後若出現 `[KB MISS]` 日誌，代表分析結果裡有未收錄的術語（以 `[[term]]` 標記）。
 
 - 週報跑完後，`scripts/auto_kb.py`（`auto-kb.yml`）替有把握的術語提出譯名，存進 `kb_review_queue` 表等確認；它不寫 `knowledge_base`，只用 `knowledge_base` 已有的詞修補文章。
-- 維護者在 agent session 用 `scripts/kb_review.py` 列出、確認（可以改譯名）或駁回；確認的詞才寫進 `knowledge_base`，下一次 auto-kb 執行時換進文章。
+- 維護者在 agent session 用 `scripts/kb_review.py` 列出、確認（可以改譯名、英文名、類別與 notes）或駁回；確認的詞才寫進 `knowledge_base`，下一次 auto-kb 執行時換進文章。
 - 人工條目照舊直接寫進 `knowledge_base` 表（`auto_generated = false`），不需要 PR；譯名可以用 `ffxiv-term-translator` subagent 查。
 
 ```bash
 python scripts/kb_review.py --target prod list
-python scripts/kb_review.py --target prod confirm <jp_term> [--tw <譯名>] [--note <一句>]
+python scripts/kb_review.py --target prod confirm <jp_term> [--tw <譯名>] [--en <英文名>] [--category <類別>] [--replace-notes <整段 notes>] [--note <一句>]
 python scripts/kb_review.py --target prod reject <jp_term>
 ```
 

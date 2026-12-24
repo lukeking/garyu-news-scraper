@@ -176,6 +176,19 @@ async function supabaseGet(env, path, searchParams) {
   return res.json();
 }
 
+// PostgREST 單次回傳有上限（prod 是 1000 列），超過的列不報錯就讀不到，所以逐頁讀到空頁為止。
+// 不拿「這一頁比較短」當結尾：上限被調小時每一頁都短。呼叫的一方要帶 order，頁與頁之間才不會漏列。
+async function supabaseGetAll(env, path, searchParams) {
+  const rows = [];
+  for (;;) {
+    const params = new URLSearchParams(searchParams);
+    params.set("offset", String(rows.length));
+    const page = await supabaseGet(env, path, params);
+    if (!page.length) return rows;
+    rows.push(...page);
+  }
+}
+
 async function handleWeeks(env, url) {
   const params = new URLSearchParams();
   params.set("select", "week_id,analysis,content_type");
@@ -197,6 +210,28 @@ async function handleTags(env, url) {
   }
   const rows = await supabaseGet(env, "articles", params);
   return jsonResponse(aggregateTags(rows));
+}
+
+// 整個庫裡還沒定稿的詞，不分週（spec 024 FR-011，契約 contracts/term-pool-api.md）。
+// suggested_tw 出不出現只看 status，不看欄位有沒有值。
+function termPoolEntry(row) {
+  return {
+    term: row.jp_term,
+    status: row.status,
+    ...(row.status === "suggested" ? { suggested_tw: row.suggested_tw } : {}),
+    article_count: (row.article_ids || []).length,
+  };
+}
+
+async function handleTermPool(env, url) {
+  if (url.searchParams.get("content_type") !== "ffxiv") {
+    return errorResponse("content_type must be ffxiv", 400);
+  }
+  const params = new URLSearchParams();
+  params.set("select", "jp_term,status,suggested_tw,article_ids");
+  params.set("order", "jp_term.asc");
+  const rows = await supabaseGetAll(env, "kb_review_queue", params);
+  return jsonResponse({ terms: rows.map(termPoolEntry) });
 }
 
 async function handleHotTopics(env, url) {
@@ -387,6 +422,9 @@ export default {
       }
       if (url.pathname === "/api/tags") {
         return await handleTags(env, url);
+      }
+      if (url.pathname === "/api/term-pool") {
+        return await handleTermPool(env, url);
       }
       if (url.pathname === "/api/hot-topics") {
         return await handleHotTopics(env, url);

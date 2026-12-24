@@ -109,8 +109,8 @@ spec 的「五個計數」在這裡是八項：報告數沒寫是哪一張表，
 | 報告數（`articles`） | 整張表的列數 | `GET /rest/v1/articles?select=id&limit=1` | FFXIV 的文章、交通的新 buffer 列、buffer 過期刪除 |
 | buffer 筆數 | `articles` 裡 `content_type=traffic`、`hot_topic_analyzed=false` 的列數，不看過期時間 | 上一列再加 `content_type=eq.traffic&hot_topic_analyzed=eq.false` | 新的 buffer 列、過期刪除、報告把文章標成已分析 |
 | 彙整池未分析筆數 | buffer 筆數再限 `major_category` 在彙整類別裡：`pipeline_config` 的 `category_digest` 每一類加上它的 `include_categories` | 上一列再加 `major_category=in.(…)` | 同上，加上彙整的消耗（`mark_articles_analyzed`） |
-| 術語庫條目數 | `knowledge_base` 整張表的列數 | `GET /rest/v1/knowledge_base?select=jp_term&limit=1` | 週報與術語收錄都不寫它；維護者用 `scripts/kb_review.py` 確認一個詞時新增一列（`confirm`），遷移舊條目時刪列（`migrate --apply`） |
-| 待確認佇列列數 | `kb_review_queue` 整張表的列數，不分狀態 | `GET /rest/v1/kb_review_queue?select=jp_term&limit=1` | 術語收錄（`auto-kb.yml`）新增的建議與未解的詞、移除已收錄與標記已消失的詞；維護者用 `scripts/kb_review.py` 確認一個詞（`confirm`，刪一列）或遷移舊條目（`migrate --apply`，加列） |
+| 術語庫條目數 | `knowledge_base` 整張表的列數 | `GET /rest/v1/knowledge_base?select=jp_term&limit=1` | 週報與術語收錄都不寫它；維護者用 `scripts/kb_review.py` 確認一個詞時新增一列（`confirm`） |
+| 待確認佇列列數 | `kb_review_queue` 整張表的列數，不分狀態 | `GET /rest/v1/kb_review_queue?select=jp_term&limit=1` | 術語收錄（`auto-kb.yml`）新增的建議與未解的詞、移除已收錄與標記已消失的詞；維護者用 `scripts/kb_review.py` 確認一個詞（`confirm`，刪一列） |
 | 最後部署時間（`garyu-traffic-news`、`garyu-ffxiv-news`） | Cloudflare Pages 專案的 `latest_deployment.created_on`，不分 production 與 preview | `GET https://api.cloudflare.com/client/v4/accounts/<CLOUDFLARE_ACCOUNT_ID>/pages/projects/<專案名>` | 週報的兩個部署步驟、`deploy-pages-*.yml` |
 
 - Supabase 的四張表只用 `SUPABASE_SERVICE_ROLE_KEY`，沒設時靠它們的六項都寫未取得，不退回 `SUPABASE_KEY`（已定 2026-12-22）：同一天量到那把 key 在正式資料庫讀 `articles`、`hot_topic_reports`、`knowledge_base` 都是 HTTP 200、0 列，前後都是 0 會被判成相同。

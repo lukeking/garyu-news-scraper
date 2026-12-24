@@ -56,29 +56,38 @@
 **Goal**: 術語池列出整個庫裡還沒定稿的詞，建議的譯名標成未確認。
 **Independent Test**: `npm test`；部署後切三個週次，術語池相同。
 
-- [ ] T017 [US3] [FR-011] 在 `workers/api/src/index.js` 加 `GET /api/term-pool`（`contracts/term-pool-api.md`）
-- [ ] T018 [US3] [FR-011] 先寫測試（`pages/shared` 的 `node --test`）：`renderTermPool` 讀端點、跟週次無關、建議標成未確認、端點失敗時不顯示並印原因
-- [ ] T019 [US3] [FR-011] 改 `pages/shared/app.js` 的 `renderTermPool` 與 `pages/shared/shared.css` 的未確認樣式，T018 轉綠
-- [ ] T032 [US2] [FR-008] 先寫測試再改 `scripts/kb_review.py` 的 `confirm`：確認時能改 `en_term`、`category` 與 notes（現在只能用 `--tw` 換譯名、用 `--note` 在 notes 後面加一句，其餘原樣帶進術語庫）；`contracts/review-queue.md` 與 FR-008 的字句（現在只寫可以改譯名）跟著改。起因：2026-12-23 確認遷移的 15 個詞時，三列的英文名、分類與 notes 要另寫腳本直接改（`#285` 留言 `issuecomment-7993842428`）。併進片 3 的 PR（已定 2026-12-23）
-- [ ] T033 [US2] [FR-014] 「含這個譯名的文章」是字串比對，譯名是常用詞時會配到無關的文章（2026-12-23：`靈魂` 配到 5 篇，只有 1 篇是那個技能；`contracts/review-queue.md` 寫的長度下限還是未定）。先定做法（遷移已經跑完，`migrate` 留不留一起定），再寫測試與實作。併進片 3 的 PR（已定 2026-12-23）
-- [ ] T020 [US3] 片 3 的 PR：`python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md GNS-20261203-95z`，同一個 PR 用 `backlog.py add` 開讀回那一列（`due:` 是片 3 merge 後第一次排程 auto-kb 的隔天）
+- [X] T034 [US3] [FR-011] 先寫測試（`tests/js/` 的 `node --test`，已定 2026-12-24）：import `workers/api/src/index.js`、把 `fetch` 換成假的，鎖住 `contracts/term-pool-api.md` 的每一條——`content_type` 不是 `ffxiv` 回 400、依 `jp_term` 排序、`suggested_tw` 只在 `suggested` 時出現；契約的「讀全部列」讀成佇列超過單次回傳上限（1000 列，`GNS-20261103-f71` 小節 2026-12-14 的量測）時仍回全部列（讀法，2026-12-24）；Supabase 讀不到時回錯誤、不回空清單
+- [X] T017 [US3] [FR-011] 在 `workers/api/src/index.js` 加 `GET /api/term-pool`（`contracts/term-pool-api.md`），T034 轉綠
+- [X] T018 [US3] [FR-011] 先寫測試（`pages/shared` 的 `node --test`）：`renderTermPool` 讀端點、跟週次無關、建議標成未確認、端點失敗時不顯示並印原因
+- [X] T019 [US3] [FR-011] 改 `pages/shared/app.js` 的 `renderTermPool` 與 `pages/shared/shared.css` 的未確認樣式，T018 轉綠
+- [X] T032 [US2] [FR-008] 先寫測試再改 `scripts/kb_review.py` 的 `confirm`：確認時能改 `en_term`、`category` 與 notes（現在只能用 `--tw` 換譯名、用 `--note` 在 notes 後面加一句，其餘原樣帶進術語庫）；`contracts/review-queue.md` 與 FR-008 的字句（現在只寫可以改譯名）跟著改。起因：2026-12-23 確認遷移的 15 個詞時，三列的英文名、分類與 notes 要另寫腳本直接改（`#285` 留言 `issuecomment-7993842428`）。併進片 3 的 PR（已定 2026-12-23）
+- [X] T033 [US2] [FR-014] 拿掉 `scripts/kb_review.py` 的 `migrate` 子指令（已定 2026-12-24）：「含這個譯名的文章」是字串比對，譯名是常用詞時會配到無關的文章（2026-12-23：`靈魂` 配到 5 篇，只有 1 篇是那個技能），而這個比對只存在 `migrate` 裡；遷移在 2026-12-23 做完，2026-12-24 讀 prod 的 `kb_review_queue` 是 0 列。先改測試（`migrate` 的測試拿掉，加一條這個子指令已不存在的測試），再拿掉程式、`contracts/review-queue.md` 的那一段（連同長度下限那個未定）與其他提到它的地方（先搜再改）。`confirm` 與 auto-kb 對 `origin = migrated` 的列的處理不動（提案：資料表的 CHECK 仍允許這個來源，拿掉要連 `scripts/auto_kb.py` 與 schema 一起改）。併進片 3 的 PR（已定 2026-12-23）
+- [X] T020 [US3] 片 3 的 PR：`python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md GNS-20261203-95z`，同一個 PR 用 `backlog.py add` 開讀回那一列（`due:` 是片 3 merge 後第一次排程 auto-kb 的隔天）。讀回那一列是 `GNS-20261224-cbb`（`due: 2026-12-29`）；移出的那一節節尾 2026-12-20 還沒做的那一批搬進它的小節（已定 2026-12-24）
 
 ## Phase 6: Polish & Cross-Cutting
 
 - [X] T021 [SC-001] main 用 9 次 run 的待譯詞重放現在的術語庫，逐詞比對附了什麼，數字寫進 `#281` 內文
 - [X] T022 [SC-002, FR-005, FR-016] 估呼叫次數給維護者，同意後跑 4 次（研究 R8，那一批加幾個全漢字技能名），三種數字與技能名的建議逐次寫進 `#281` 內文
 - [ ] T023 [SC-005, FR-011] 片 3 部署後：`curl` `/api/term-pool?content_type=ffxiv` 的筆數對 `kb_review_queue` 的唯讀查詢；切三個週次截圖給維護者簽核
-- [ ] T024 spec-wide review（`speckit-implement` step 9a），在最後一個片的 PR 跑
+- [ ] T024 spec-wide review（`speckit-implement` step 9a），在 T035 的 PR 跑（已定 2026-12-24：Phase 8 加進來之後，完成最後一個 task 的是那個 PR；片 3 的 PR 在「## 審核」寫自己兩個 review 單位的結果）
 
 ## Phase 7: Post-merge read-back
 
-- [ ] T025 [SC-003, SC-004, SC-005] 讀回：片 2 上線後第一次排程的 auto-kb（FFXIV 週報之後）的 log 計數、該 run 時段 `knowledge_base` 0 筆新增、文章 0 筆被未確認的建議修補、術語池列出新建議；第一次確認之後讀回術語庫、文章、術語池。結果寫進讀回那一列與片 4 的 PR
+- [ ] T025 [SC-003, SC-004, SC-005] 讀回：片 2 上線後第一次排程的 auto-kb（FFXIV 週報之後）的 log 計數、該 run 時段 `knowledge_base` 0 筆新增、文章 0 筆被未確認的建議修補、術語池列出新建議；第一次確認之後讀回術語庫、文章、術語池。結果寫進讀回那一列（`GNS-20261224-cbb`）與片 4 的 PR
+
+## Phase 8: 既有三張表的授權（另一片、另一個 PR，已定 2026-12-24）
+
+**Goal**: `articles`、`hot_topic_reports`、`knowledge_base` 只留 `service_role` 的授權，拿錯 key 讀到的是權限錯誤，不是 0 列。
+**Independent Test**: 本機測試庫用 `anon` 讀這三張表得到 `42501`；prod 套用後讀回 `information_schema.role_table_grants`。
+
+- [ ] T035 新的 `supabase_migrations/008_*.sql`：撤掉 `anon`、`authenticated` 在 `articles`、`hot_topic_reports`、`knowledge_base` 的全部授權；`scripts/setup_test_db.sh` 的 FILES 加這一支；先寫測試（做法照 T031 對 `kb_review_queue` 的那一條）；`docs/standing-cautions.md`「這三張既有的表仍有這兩個角色的授權」那一句跟著改。開工前先查 repo 以外有沒有東西用這兩個角色讀這三張表（2026-12-24 只查了 repo 裡的程式：都經 `service_role`）
+- [ ] T036 prod 套用（開跑前要核可）並讀回授權，讀數寫進那個 PR 的內文
 
 ## Dependencies & Execution Order
 
 - T002 → T003 → T004 → T005 → T026 → T027；T006 → T007 → T029 → T028（可與 T004～T005 平行）；T030 在 T005 之後；T031 在 T009 套表之後；T008 跟 T005 同一個 PR；T009 在片 2 merge 之前，T010 在 merge 之後。
 - 片 2 merge → T011 → T012～T016 → T021、T022 → `#281` merge。
-- T017～T020 可在片 2 merge 之後開工；T032、T033 跟片 3 同一個 PR（已定 2026-12-23）；T023 在片 3 部署之後。
+- T017～T020 可在片 2 merge 之後開工；T032、T033 跟片 3 同一個 PR（已定 2026-12-23）；T023 在片 3 部署之後。T034 在 T017 之前；T035、T036 是另一個 PR，不擋片 3（已定 2026-12-24）。
 - T025 最後，等真的 run。
 
 ## Parallel Example
@@ -102,8 +111,9 @@ T012（term_consistency 的測試）與 T014（auto-kb 的測試）不同檔，�
 | RU2 確認腳本 | T006、T007、T028、T029 | 維護者能確認、駁回、遷移 | RU1 的表 | `pytest tests/unit/test_kb_review.py`、`pytest tests/integration/test_kb_review.py`（本機） | `scripts/kb_review.py`、兩支測試、`db/knowledge_base.sql`、`scripts/setup_test_db.sh`、`README.md`、`src/main.py`（一句 log）、`contracts/review-queue.md` | 結果獨立，驗收不靠 auto-kb |
 | RU3 憲章 2.4.0 | T008 | 憲章字句跟收錄流程一致 | RU1 的設計 | 對需求審（cold review） | `.specify/memory/constitution.md`、`research.md` R7 | 規則字句，審法不同 |
 | RU4 詞根一致性 | T011、T012、T013、T014、T015、T016 | 詞根段、例外、偏離、三態、白名單、技能名規則 | 片 2 已 merge | `pytest tests/unit`、突變紀錄 | `src/term_consistency.py`、`scripts/auto_kb.py`、兩支測試、`contracts/auto-kb-prompt.md` | 同一份 prompt 與同一個報告 |
-| RU5 術語池 | T017、T018、T019 | 術語池讀端點、不分週、建議標未確認 | RU1 的表 | `npm test`；Worker 沒有 runner | `workers/api/src/index.js`、`pages/shared/app.js`、`pages/shared/shared.css`、測試、`contracts/term-pool-api.md` | 端點與讀它的頁面是同一個結果 |
+| RU5 術語池 | T034、T017、T018、T019 | 術語池讀端點、不分週、建議標未確認 | RU1 的表 | `npm test`（Worker 端點的測試也在 `tests/js/`，已定 2026-12-24） | `workers/api/src/index.js`、`pages/shared/app.js`、`pages/shared/shared.css`、測試、`contracts/term-pool-api.md` | 端點與讀它的頁面是同一個結果 |
 | RU8 不發布的第八項計數與新表授權 | T030、T031 | 不發布的前後比對涵蓋 `kb_review_queue`、Supabase 的計數只認 service role key；新表只留 `service_role` 的授權 | RU1 的表 | `pytest tests/unit/test_dry_run_counts.py`、`tests/unit/test_workflow_parity.py`、`tests/unit/test_auto_kb_review_queue.py`；prod 讀回授權 | `scripts/dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml`、測試、`docs/dry-run.md`、`supabase_migrations/007_*`、`docs/standing-cautions.md` | 都在讓錯的 key 出聲，結果不靠確認腳本 |
-| RU9 確認時改欄位與文章清單 | T032、T033 | 維護者確認時能改英文名、類別與 notes；文章清單不配到無關的文章 | RU2 的腳本 | `pytest tests/unit/test_kb_review.py`、`pytest tests/integration/test_kb_review.py`（本機） | `scripts/kb_review.py`、兩支測試、`contracts/review-queue.md`、`spec.md` 的 FR-008 | 同一支腳本的兩個缺口，2026-12-23 確認 15 個詞時撞到 |
-| RU6（verification-only） | T001、T009、T010、T020、T021、T022、T023、T024 | 基準、prod 套表與遷移、BACKLOG、量測、簽核、spec-wide review | 各自的片 | 讀回與量測的讀數寫進 PR | 各 PR 內文 | 只跑既有入口、改紀錄 |
+| RU9 確認時改欄位與文章清單 | T032、T033 | 維護者確認時能改英文名、類別與 notes；`migrate` 與它的字串比對拿掉（已定 2026-12-24） | RU2 的腳本 | `pytest tests/unit/test_kb_review.py`、`pytest tests/integration/test_kb_review.py`（本機） | `scripts/kb_review.py`、兩支測試、`contracts/review-queue.md`、`spec.md` 的 FR-008、`plan.md` 的 FR-014 列、`quickstart.md`、`data-model.md`、`docs/dry-run.md` | 同一支腳本的兩個缺口，2026-12-23 確認 15 個詞時撞到 |
+| RU10 既有三張表的授權 | T035 | 三張表只留 `service_role` 的授權 | `main` | 本機測試庫的測試；prod 讀回授權 | `supabase_migrations/008_*`、`scripts/setup_test_db.sh`、測試、`docs/standing-cautions.md` | 驗收的是 prod 權限與讀回，跟術語池無關，另一個 PR（已定 2026-12-24） |
+| RU6（verification-only） | T001、T009、T010、T020、T021、T022、T023、T024、T036 | 基準、prod 套表與遷移、BACKLOG、量測、簽核、spec-wide review | 各自的片 | 讀回與量測的讀數寫進 PR | 各 PR 內文 | 只跑既有入口、改紀錄 |
 | RU7（verification-only） | T025 | 上線後讀回 | 片 2、片 3 上線 | 讀指名的 run | 讀回那一列 | 等真的 run |

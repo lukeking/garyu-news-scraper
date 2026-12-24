@@ -15,7 +15,7 @@
 **Language/Version**: Python 3（GitHub Actions 上是 3.11）；Worker 與前端是 JavaScript
 **Primary Dependencies**: supabase-py、requests（Gemini REST）；Cloudflare Worker（`workers/api/`，PostgREST）；Cloudflare Pages（`pages/`）
 **Storage**: Supabase：`knowledge_base`（不改 schema）、新表 `kb_review_queue`（migration 007）、`articles`（只修補標記，不改 schema）
-**Testing**: `python -m pytest tests/unit`（auto-kb、詞根、確認腳本、遷移腳本，假 client）；`python -m pytest tests/integration`（新表，本機 Supabase 54331／54332）；`npm test`（`pages/shared/app.js` 的術語池）；Worker 沒有 runner
+**Testing**: `python -m pytest tests/unit`（auto-kb、詞根、確認腳本，假 client；遷移的測試隨 `migrate` 在片 3 拿掉）；`python -m pytest tests/integration`（新表，本機 Supabase 54331／54332）；`npm test`（`pages/shared/app.js` 的術語池），以及 Worker 的 `/api/term-pool`（`tests/js/` import Worker 那支檔，已定 2026-12-24）
 **Target Platform**: GitHub Actions（auto-kb，跟在 FFXIV 週報後面）；Cloudflare Worker／Pages（merge 到 `main` 自動部署）；維護者的 agent session（確認）
 **Project Type**: 排程的資料 pipeline ＋ 公開 API ＋ 靜態頁
 **Performance Goals**: 不適用；auto-kb 一次 run 仍是一次生成式呼叫（最多重試 3 次），輸出上限 4096 tokens 不變
@@ -56,12 +56,12 @@
 | FR-008 | test: 確認與駁回; procedure text: 確認步驟; measurement: SC-004 | 新的 `tests/unit/test_kb_review.py`、`tests/integration/test_kb_review.py`（本機 54331，已定 2026-12-22）；`quickstart.md` 片 2；片 4 讀回 |
 | FR-009 | test | 新流程對 `knowledge_base` 零寫入（FR-007 那支）；`src/analyzer.py` 不改 |
 | FR-010 | test | 已有建議、已駁回的詞不在送模型的清單；重跑不新增列 |
-| FR-011 | test: 前端; none: Worker; rendered sign-off | `npm test` 鎖 `renderTermPool` 讀端點的結果；Worker 沒有 runner，merge 部署後 curl 讀回寫進片 3 PR；術語池截圖給維護者看 |
+| FR-011 | test: 前端與 Worker; rendered sign-off | `npm test` 鎖 `renderTermPool` 讀端點的結果，與 Worker 端點的回應（`tests/js/`：import Worker 那支檔、`fetch` 換成假的，已定 2026-12-24）；merge 部署後 curl 讀回寫進片 3 PR；術語池截圖給維護者看 |
 | FR-012 | test | log 句子字面鎖住（`contracts/review-queue.md`） |
 | FR-013 | test | 片 1 的突變：拿掉例外、拿掉使用情境、對調人工與自動，各自讓一條測試紅；結果寫進片 1 PR |
 | FR-015 | test | `tests/unit`：prompt 的白名單含「魔物」 |
 | FR-016 | test: 規則字句; measurement: 模型照不照 | `tests/unit` 鎖 prompt 含這條規則；SC-002 的那一批加幾個全漢字技能名，看建議 |
-| FR-014 | test: 選列; measurement: prod 執行 | `tests/unit/test_kb_review.py` 的遷移選列（時間界、自動與人工、已在佇列）；prod 執行的筆數與文章清單寫進片 2 PR |
+| FR-014 | test: 確認時印文章; measurement: prod 執行 | `tests/unit/test_kb_review.py`：遷移來的列改了譯名（或駁回後再確認）時印出文章清單；prod 執行的筆數與文章清單寫在片 2 PR（`#285`，2026-12-23）。遷移選列的測試隨 `migrate` 子指令在片 3 拿掉（已定 2026-12-24，tasks T033） |
 | SC-001 | measurement | 片 1：main 用 9 次 run 的待譯詞重放現在的術語庫，逐詞比對，數字寫進 PR |
 | SC-002 | measurement | 片 1 轉 ready 前：同一批含詞根的詞實際呼叫至少 2 次（有、沒有詞根段各一組），三種數字逐次列出；先估次數、經維護者同意 |
 | SC-003 | measurement | 片 4：片 2 上線後第一次排程的 auto-kb：log 的計數、`knowledge_base` 該 run 時段 0 筆新增、文章 0 筆被未確認的建議修補、術語池列得出新建議 |

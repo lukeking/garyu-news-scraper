@@ -470,6 +470,8 @@ async function init() {
     if (link) $('report-' + link.slug).scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  renderTermPool();   // 不等它：術語池跟週次無關，讀不到也不影響文章
+
   const res = await fetch(`${API_BASE}/weeks?content_type=${C.contentType}`).catch(() => null);
   if (!res || !res.ok) {
     $('article-list').innerHTML = '<div class="empty"><h3>尚無資料</h3><p>請等待第一次週報產生</p></div>';
@@ -602,38 +604,40 @@ function renderAll() {
     : currentArticles;
   renderStats(visible);
   renderCards(currentArticles);
-  renderTermPool(visible);
 }
 
-function renderTermPool(articles) {
+// 整個庫裡還沒定稿的詞，不分週（spec 024 FR-011）：只在 init() 讀一次端點，切週、切篩選都不重畫。
+async function renderTermPool() {
   if (C.contentType !== 'ffxiv') return;
   const pool = document.getElementById('unknown-term-pool');
   const tagsEl = document.getElementById('term-pool-tags');
   if (!pool || !tagsEl) return;
 
-  const termRe = /\[\[([^\]]+)\]\]/g;
-  const termSet = new Set();
-  articles.forEach(a => {
-    const text = JSON.stringify(a.analysis || {});
-    let m;
-    while ((m = termRe.exec(text)) !== null) {
-      termSet.add(m[1].trim());
-    }
-  });
+  let terms = [];
+  try {
+    const res = await fetch(`${API_BASE}/term-pool?content_type=${C.contentType}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    if (!Array.isArray(body.terms)) throw new Error('回應沒有 terms 清單');
+    terms = body.terms;
+  } catch (e) {
+    console.warn(`術語池讀不到，不顯示：${e.message}`);
+  }
 
-  if (!termSet.size) {
+  if (!terms.length) {
     pool.style.display = 'none';
     return;
   }
 
   pool.style.display = '';
-  const terms = [...termSet];
-  tagsEl.innerHTML = terms.map(t => {
-    // 字級與抖動由 term 自身決定，不用 Math.random()：renderTermPool 是從
-    // renderAll() 呼叫的，用隨機數會讓每次切週／切篩選整池位置重新亂跳。
-    const size = (0.9 + termHash(t, 1) * 0.5).toFixed(2);      // 0.90–1.40rem
-    const dy = (termHash(t, 2) * 8 - 4).toFixed(1);            // ±4px，小於 row-gap
-    return `<span class="term-tag" style="font-size:${size}rem;transform:translateY(${dy}px)">${esc(t)}</span>`;
+  tagsEl.innerHTML = terms.map(({ term, suggested_tw }) => {
+    // 字級與抖動由 term 自身決定，不用 Math.random()：用隨機數會讓每次開頁整池位置重新亂跳。
+    const size = (0.9 + termHash(term, 1) * 0.5).toFixed(2);      // 0.90–1.40rem
+    const dy = (termHash(term, 2) * 8 - 4).toFixed(1);            // ±4px，小於 row-gap
+    const suggestion = suggested_tw
+      ? ` <span class="term-suggestion">${esc(suggested_tw)} <span class="term-unconfirmed">未確認</span></span>`
+      : '';
+    return `<span class="term-tag${suggestion ? ' term-suggested' : ''}" style="font-size:${size}rem;transform:translateY(${dy}px)">${esc(term)}${suggestion}</span>`;
   }).join('');
 }
 

@@ -141,6 +141,14 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 .tag-chip:hover { border-color: var(--accent2); color: var(--accent2); }
 .tag-chip.active { background: var(--tag-bg); color: var(--tag-text); border-color: var(--tag-text); font-weight: 600; }
 
+/* ── 術語池的建議譯名（FFXIV 頁，spec 024 FR-011）：虛線框＋「未確認」小標；.term-tag 本身的樣式在頁內 ── */
+.term-suggested { border-style: dashed; border-color: var(--mid); }
+.term-suggestion { color: var(--mid); }
+.term-unconfirmed {
+  font-size: 0.7em; font-weight: 700; white-space: nowrap;
+  border: 1px solid currentColor; border-radius: 3px; padding: 0 4px;
+}
+
 /* ── Article card ── */
 .card {
   background: var(--card-bg); border-radius: var(--radius); margin-bottom: 20px;
