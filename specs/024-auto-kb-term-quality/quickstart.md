@@ -11,8 +11,8 @@
 
 1. 本機：`npx supabase start`（輸出導到檔案，不讀進 transcript）→ `bash scripts/setup_test_db.sh` → `python -m pytest tests/integration -q`。
 2. prod：在 dashboard 套 `007_kb_review_queue.sql`，唯讀查詢確認表、欄位、RLS、授權（只剩 `postgres` 與 `service_role`）。
-3. merge 之後：`python scripts/kb_review.py --target prod migrate --since 2026-12-20T12:00:00Z` 先列出，對過再加 `--apply`；筆數與文章清單寫進 PR。
-4. 確認一個詞：在 agent session 說「確認 X（譯名 Y）」→ agent 跑 `confirm` → `gh workflow run auto-kb.yml` → 讀回術語庫、文章、佇列。
+3. （一次性的遷移在 2026-12-23 做完，筆數與文章清單在 `#285`；`migrate` 子指令在片 3 拿掉，tasks T033。）
+4. 確認一個詞：在 agent session 說「確認 X（譯名 Y；要改英文名、類別或 notes 也一起說）」→ agent 跑 `confirm` → `gh workflow run auto-kb.yml` → 讀回術語庫、文章、佇列。
 
 ## 片 3
 

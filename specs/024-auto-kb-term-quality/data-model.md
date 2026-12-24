@@ -36,7 +36,7 @@ suggested ──維護者駁回──▶ rejected（不再送模型；術語池�
 rejected ──維護者確認（給譯名）──▶ 寫進 knowledge_base，刪掉這一列
 任何狀態 ──auto-kb 發現這個詞已在 knowledge_base──▶ 刪掉這一列
 unresolved（origin = auto_kb）──auto-kb 讀完全部文章、沒有一篇還帶這個標記──▶ 刪掉這一列
-（上線遷移）knowledge_base 的自動列 ──▶ suggested（origin = migrated），從 knowledge_base 刪掉
+（上線遷移）knowledge_base 的自動列 ──▶ suggested（origin = migrated），從 knowledge_base 刪掉（一次性，2026-12-23 做完；`migrate` 子指令在片 3 拿掉，tasks T033）
 ```
 
 - auto-kb 只送 `unresolved` 的詞給模型（FR-010）；`suggested` 與 `rejected` 不送。
