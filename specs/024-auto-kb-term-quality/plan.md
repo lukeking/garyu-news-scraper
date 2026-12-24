@@ -56,7 +56,7 @@
 | FR-008 | test: 確認與駁回; procedure text: 確認步驟; measurement: SC-004 | 新的 `tests/unit/test_kb_review.py`、`tests/integration/test_kb_review.py`（本機 54331，已定 2026-12-22）；`quickstart.md` 片 2；片 4 讀回 |
 | FR-009 | test | 新流程對 `knowledge_base` 零寫入（FR-007 那支）；`src/analyzer.py` 不改 |
 | FR-010 | test | 已有建議、已駁回的詞不在送模型的清單；重跑不新增列 |
-| FR-011 | test: 前端; none: Worker; rendered sign-off | `npm test` 鎖 `renderTermPool` 讀端點的結果；Worker 沒有 runner，merge 部署後 curl 讀回寫進片 3 PR；術語池截圖給維護者看 |
+| FR-011 | test: 前端與 Worker; rendered sign-off | `npm test` 鎖 `renderTermPool` 讀端點的結果，與 Worker 端點的回應（`tests/js/`：import Worker 那支檔、`fetch` 換成假的，已定 2026-12-24）；merge 部署後 curl 讀回寫進片 3 PR；術語池截圖給維護者看 |
 | FR-012 | test | log 句子字面鎖住（`contracts/review-queue.md`） |
 | FR-013 | test | 片 1 的突變：拿掉例外、拿掉使用情境、對調人工與自動，各自讓一條測試紅；結果寫進片 1 PR |
 | FR-015 | test | `tests/unit`：prompt 的白名單含「魔物」 |
