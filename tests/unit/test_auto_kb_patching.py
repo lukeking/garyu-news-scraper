@@ -33,8 +33,8 @@ import auto_kb  # noqa: E402
 # ── 假 supabase client：只支援 auto_kb 實際用到的那幾條鏈 ──────────────────
 
 class _Query:
-    def __init__(self, table, op, payload=None):
-        self.table, self.op, self.payload = table, op, payload
+    def __init__(self, table, op, payload=None, cols=()):
+        self.table, self.op, self.payload, self.cols = table, op, payload, cols
         self.filters = {}
         self.window = slice(None)
 
@@ -57,8 +57,8 @@ class _Table:
     def __init__(self, db, name):
         self.db, self.name = db, name
 
-    def select(self, _cols):
-        return _Query(self, "select")
+    def select(self, cols):
+        return _Query(self, "select", cols=[c.strip() for c in cols.split(",")])
 
     def insert(self, rows):
         return _Query(self, "insert", rows)
@@ -75,7 +75,9 @@ class _Table:
     def _run(self, q):
         if self.name == "knowledge_base":
             if q.op == "select":
-                return [dict(r) for r in self.db.kb[q.window]]
+                # 跟真的表一樣只回指名的欄；沒寫的欄是表的預設值
+                rows = [{"notes": "", "auto_generated": False, **r} for r in self.db.kb[q.window]]
+                return [{c: r[c] for c in q.cols} for r in rows]
             if q.op == "insert":
                 rows = q.payload if isinstance(q.payload, list) else [q.payload]
                 for r in rows:
@@ -123,7 +125,7 @@ def run_main(monkeypatch):
     `gemini_entries` ＝ 假 `call_gemini` 要回傳的東西（預設空陣列＝原本的行為）；
     `insert_fails` ＝ 一組 jp_term，假 DB 寫到它們時會拋例外。
     """
-    def _run(kb, articles, gemini_entries=None, insert_fails=None):
+    def _run(kb, articles, gemini_entries=None, insert_fails=None, real_call=False):
         db = _FakeDB(kb, articles, insert_fails)
         monkeypatch.setitem(
             sys.modules, "supabase",
@@ -133,19 +135,21 @@ def run_main(monkeypatch):
         monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "fake-not-a-real-key")
         monkeypatch.setenv("GEMINI_API_KEY", "fake-not-a-real-key")
 
-        calls, call_args = [], []
-        monkeypatch.setattr(
-            auto_kb, "call_gemini",
-            lambda terms, *a, **k: (calls.append(sorted(terms)) or call_args.append(a)
-                                    or list(gemini_entries or [])),
-        )
+        calls = []
+        if real_call:
+            assert isinstance(sys.modules.get("requests"), types.SimpleNamespace), "requests 沒換成假的，會連到真的 Gemini"
+        else:
+            monkeypatch.setattr(
+                auto_kb, "call_gemini",
+                lambda terms, *a, **k: calls.append(sorted(terms)) or list(gemini_entries or []),
+            )
         # main() 正常路徑是直接回傳；早退只發生在錯誤或無事可做的分支，
         # 且依 docstring「Always exits 0」一律是 0。兩種都接受，非零則失敗。
         try:
             auto_kb.main()
         except SystemExit as exc:
             assert exc.code in (0, None), f"main() 以非零碼結束：{exc.code}"
-        db.gemini_calls, db.gemini_args = calls, call_args
+        db.gemini_calls = calls
         return db
     return _run
 
@@ -493,59 +497,169 @@ def test_call_gemini_sends_header_on_every_retry(fake_requests):
         assert sent["headers"]["x-goog-api-key"] == "dummy-key-for-test", f"第 {i} 次沒帶 header"
 
 
-# ── 詞根一致性（src/term_consistency.py）：生成前給詞根、生成後檢查 ──────────
+# ── prompt 的規則（FR-005、FR-015、FR-016）────────────────────────────────
 
-def test_call_gemini_prompt_lists_base_terms(fake_requests):
-    fake_requests.queue.append(_FakeResponse("[]"))
-
-    auto_kb.call_gemini(["パーティリスト"], "fake-not-a-real-key", "gemini-x-flash",
-                        {"パーティ": "隊伍", "ジョブ": "職業"})
-
-    text = fake_requests.posts[0]["payload"]["contents"][0]["parts"][0]["text"]
-    assert "パーティ → 隊伍" in text
-    assert "ジョブ → 職業" not in text, "只給待翻譯術語含的詞根"
+def _rule(number):
+    return next((ln for ln in auto_kb.USER_PROMPT_TMPL.splitlines() if ln.startswith(f"{number}. ")), "")
 
 
-def test_call_gemini_prompt_without_base_terms_is_unchanged(fake_requests):
-    fake_requests.queue.append(_FakeResponse("[]"))
-
-    auto_kb.call_gemini(["オメガ"], "fake-not-a-real-key", "gemini-x-flash", {"パーティ": "隊伍"})
-
-    text = fake_requests.posts[0]["payload"]["contents"][0]["parts"][0]["text"]
-    assert text == auto_kb.USER_PROMPT_TMPL.format(terms_list="オメガ")
+def test_rule_3_lists_every_answer_field_and_marks_the_reason_optional():
+    listed = _rule(3).split("每個元素包含：")[1]
+    assert listed == "jp_term, tw_term, en_term, category, notes, deviation_reason（選填，只在偏離已收錄詞根的譯法時）"
+    assert [f.split("（")[0] for f in listed.split(", ")] == list(auto_kb._ANSWER_FIELDS)
 
 
-def test_main_passes_kb_to_gemini(run_main):
-    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
-    db = run_main(kb, [_article(40, "打開 [[パーティリスト]]")])
-
-    assert db.gemini_args[0][2] == {"パーティ": "隊伍"}
-
-
-def test_base_term_mismatch_is_flagged_but_still_suggested(run_main, caplog, capsys):
-    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
-    entries = [{"jp_term": "パーティリスト", "tw_term": "小隊列表"}]
-    db = run_main(kb, [_article(41, "打開 [[パーティリスト]]")], gemini_entries=entries)
-
-    assert [(r["jp_term"], r["status"]) for r in db.queue] == [("パーティリスト", "suggested")], "檢查只報告，不擋建議"
-    assert "パーティリスト → 小隊列表：含詞根 パーティ，詞根譯為 隊伍" in caplog.text
-    assert "::warning::術語收錄：1 個新詞" in capsys.readouterr().out
+def test_rule_4_category_whitelist_has_monster_and_keeps_the_others():
+    assert _rule(4).split("以下之一：")[1].split("、") == [
+        "遊戲", "資料片", "資料片縮寫", "副本", "副本縮寫", "職能", "職業", "職業縮寫", "技能", "道具", "裝備", "貨幣", "地點",
+        "系統", "功能", "功能縮寫", "機制", "角色", "角色縮寫", "魔物", "任務", "社交", "公告", "更新"]
 
 
-def test_base_term_consistent_translation_is_not_flagged(run_main, caplog, capsys):
-    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
-    entries = [{"jp_term": "パーティリスト", "tw_term": "隊伍列表"}]
-    run_main(kb, [_article(42, "打開 [[パーティリスト]]")], gemini_entries=entries)
-
-    assert "詞根不一致" not in caplog.text
-    assert "::warning::" not in capsys.readouterr().out
+def test_all_kanji_job_skill_names_default_to_the_original_kanji():
+    assert _rule(6) == "6. 日文全漢字的職業技能名，預設照用漢字、只改成繁體字形；有官方另譯時照官方"
 
 
-def test_confirmed_exception_is_not_flagged(run_main, caplog, monkeypatch):
-    monkeypatch.setattr(auto_kb.term_consistency, "CONFIRMED_EXCEPTIONS",
-                        frozenset({("パーティリスト", "パーティ")}))
-    kb = [{"jp_term": "パーティ", "tw_term": "隊伍"}]
-    entries = [{"jp_term": "パーティリスト", "tw_term": "小隊列表"}]
-    run_main(kb, [_article(43, "打開 [[パーティリスト]]")], gemini_entries=entries)
+# ── 詞根一致性（src/term_consistency.py）：生成前給詞根、生成後分三種回報 ──────
 
-    assert "詞根不一致" not in caplog.text
+BASES = [
+    {"jp_term": "パーティ", "tw_term": "隊伍", "notes": "一組玩家。最多 8 人。", "auto_generated": False},
+    {"jp_term": "ジョブ", "tw_term": "職業", "notes": "戰鬥職的職業。", "auto_generated": False},
+    {"jp_term": "エーテル", "tw_term": "乙太", "notes": "模型寫的一句。", "auto_generated": True},
+    {"jp_term": "フェイス", "tw_term": "信賴系統", "notes": "", "auto_generated": False},
+]
+REPORT_HEAD = "========== 詞根一致性 =========="
+REPORT_END = "================================"
+
+
+@pytest.fixture
+def run_sent(run_main, fake_requests, caplog):
+    """跑真正的 main() 與 call_gemini，只換 requests；回傳（假 DB, 送出的 prompt, log 每一行）。"""
+    def _run(kb, articles, entries=(), before=()):
+        fake_requests.queue += [*before, _FakeResponse(json.dumps(list(entries), ensure_ascii=False))]
+        caplog.set_level("INFO")
+        db = run_main(kb, articles, real_call=True)
+        prompts = [p["payload"]["contents"][0]["parts"][0]["text"] for p in fake_requests.posts]
+        return db, prompts, [r.getMessage() for r in caplog.records]
+    return _run
+
+
+def _marked(*terms):
+    return [_article(40, " ".join(f"[[{t}]]" for t in terms))]
+
+
+def _answer(jp, tw, **extra):
+    return {"jp_term": jp, "tw_term": tw, **extra}
+
+
+def _report(msgs):
+    """詞根一致性那一段的每一行；沒有印就是空清單。"""
+    if REPORT_HEAD not in msgs:
+        return []
+    start = msgs.index(REPORT_HEAD)
+    return msgs[start:msgs.index(REPORT_END, start) + 1]
+
+
+def _annotations(capsys):
+    return [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("::warning::")]
+
+
+def test_prompt_carries_usage_of_human_bases_and_only_the_translation_of_automatic_ones(run_sent):
+    _, prompts, _ = run_sent(BASES, _marked("パーティリスト", "エーテルチェア"))
+
+    assert prompts == [auto_kb.USER_PROMPT_TMPL.format(terms_list="エーテルチェア\nパーティリスト") + (
+        "\n已收錄的詞根（上面有些待翻譯術語含這些詞）：組詞時沿用這些詞的既有譯法。\n"
+        "- エーテル → 乙太\n"
+        "- パーティ → 隊伍（一組玩家）\n"
+        "  已知不適用：パーティ募集（系統專稱；招募功能的專稱，繁中官方名「隊員招募」）\n"
+        "新詞裡的那一段跟詞根不是同一個詞，或官方譯名沒沿用時，照實際意思或官方譯，"
+        '並在那一項加 "deviation_reason"，寫一句理由；沿用時不要加這個欄位。\n')]
+
+
+def test_prompt_without_base_terms_is_unchanged_and_the_log_says_zero(run_sent):
+    _, prompts, msgs = run_sent(BASES, _marked("オメガ"), [_answer("オメガ", "歐米茄")])
+
+    assert prompts == [auto_kb.USER_PROMPT_TMPL.format(terms_list="オメガ")]
+    assert msgs.count("詞根段：附了 0 個詞根（0 個附了使用情境、0 個附了已知例外）") == 1
+    assert _report(msgs) == [], "沒有含詞根的新詞就沒有這一段"
+
+
+def test_log_counts_attached_bases_once_per_run_even_when_the_request_is_retried(run_sent):
+    _, prompts, msgs = run_sent(BASES, _marked("パーティリスト", "リミテッドジョブ", "エーテルチェア"),
+                                before=[_FakeResponse(status_code=503)])
+
+    assert len(prompts) == 2
+    assert [m for m in msgs if m.startswith("詞根段：")] == ["詞根段：附了 3 個詞根（2 個附了使用情境、1 個附了已知例外）"]
+
+
+def test_no_request_means_no_attached_bases_line(run_main, caplog):
+    caplog.set_level("INFO")
+    run_main(BASES, _marked("パーティ"))
+
+    assert "送模型 0 個；模型回答 0 個" in caplog.messages
+    assert not [m for m in caplog.messages if m.startswith("詞根段：")]
+
+
+def test_report_splits_new_terms_with_a_base_into_three(run_sent, capsys):
+    """三種各印幾個；確認過的例外（フェイスペイント）與不含詞根的新詞哪一種都不算。"""
+    answers = [
+        _answer("パーティリスト", "隊伍列表"), _answer("パーティ編成", "隊伍編成"), _answer("リミテッドジョブ", "限定職業"),
+        _answer("エーテルチェア", "以太椅", deviation_reason="官方譯名寫以太"),
+        _answer("サブジョブ", "副職", deviation_reason="玩家慣稱"),
+        _answer("ジョブクエスト", "專職任務"), _answer("フェイスペイント", "臉部彩繪"), _answer("オメガ", "歐米茄")]
+    db, _, msgs = run_sent(BASES, _marked(*[a["jp_term"] for a in answers]), answers)
+
+    assert _report(msgs) == [
+        "========== 詞根一致性 ==========",
+        "  沿用詞根：3 個",
+        "  沒沿用、有理由：2 個",
+        "    • エーテルチェア → 以太椅：詞根 エーテル 譯為 乙太；理由：官方譯名寫以太",
+        "    • サブジョブ → 副職：詞根 ジョブ 譯為 職業；理由：玩家慣稱",
+        "  沒沿用、沒理由：1 個",
+        "    • ジョブクエスト → 專職任務：詞根 ジョブ 譯為 職業",
+        "================================",
+    ]
+    assert _annotations(capsys) == ["::warning::術語收錄：1 個新詞的譯名沒沿用詞根譯法，清單在「詞根一致性」那段 log"]
+    assert [r["jp_term"] for r in db.queue if r["status"] == "suggested"] == [a["jp_term"] for a in answers], "檢查只報告，不擋建議"
+
+
+def test_a_term_that_misses_two_bases_is_counted_once_and_lists_both(run_sent, capsys):
+    _, _, msgs = run_sent(BASES, _marked("パーティジョブ"), [_answer("パーティジョブ", "小隊專職")])
+
+    assert _report(msgs)[3:-1] == [
+        "  沒沿用、沒理由：1 個",
+        "    • パーティジョブ → 小隊專職：詞根 パーティ 譯為 隊伍",
+        "    • パーティジョブ → 小隊專職：詞根 ジョブ 譯為 職業",
+    ]
+    assert len(_annotations(capsys)) == 1
+
+
+@pytest.mark.parametrize("answer, counts", [
+    (_answer("パーティリスト", "隊伍列表"), (1, 0, 0)),
+    (_answer("パーティリスト", "小隊列表", deviation_reason="官方譯名"), (0, 1, 0)),
+    (_answer("フェイスペイント", "臉部彩繪"), (0, 0, 0)),
+], ids=["followed", "explained", "confirmed-exception"])
+def test_report_without_an_unexplained_term_has_no_annotation(run_sent, capsys, answer, counts):
+    _, _, msgs = run_sent(BASES, _marked(answer["jp_term"]), [answer])
+
+    titles = ("沿用詞根", "沒沿用、有理由", "沒沿用、沒理由")
+    assert [ln for ln in _report(msgs)[1:-1] if "•" not in ln] == [f"  {t}：{n} 個" for t, n in zip(titles, counts)]
+    assert _annotations(capsys) == []
+
+
+def test_the_reason_goes_to_the_queue_and_not_to_the_knowledge_base(run_sent):
+    db, _, _ = run_sent(BASES, _marked("エーテルチェア"), [_answer("エーテルチェア", "以太椅", deviation_reason="官方譯名寫以太")])
+
+    assert [(r["jp_term"], r["deviation_reason"]) for r in db.queue] == [("エーテルチェア", "官方譯名寫以太")]
+    assert db.inserted == [] and db.kb == BASES
+
+
+def test_dry_full_reports_the_reason_but_keeps_it_out_of_the_entries_file(run_sent, monkeypatch, tmp_path):
+    monkeypatch.setenv("GARYU_RUN_MODE", "dry-full")
+    monkeypatch.setenv("ANALYSIS_OUTPUT_DIR", str(tmp_path))
+    (tmp_path / "ffxiv_articles.json").write_text(json.dumps({"articles": _marked("エーテルチェア")}), encoding="utf-8")
+    db, _, msgs = run_sent(BASES, [], [_answer("エーテルチェア", "以太椅", deviation_reason="官方譯名寫以太")])
+
+    assert db.queue == [] and db.inserted == []
+    assert "    • エーテルチェア → 以太椅：詞根 エーテル 譯為 乙太；理由：官方譯名寫以太" in _report(msgs)
+    assert json.loads((tmp_path / "auto_kb_entries.json").read_text(encoding="utf-8"))["entries"] == [
+        {"jp_term": "エーテルチェア", "tw_term": "以太椅", "en_term": "", "category": "", "notes": "", "auto_generated": True}]

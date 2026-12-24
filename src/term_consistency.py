@@ -1,14 +1,48 @@
 """術語庫的詞根一致性：新詞的原文含既有詞根（パーティリスト 含 パーティ）時，譯名要沿用詞根的譯法。
-auto-KB 在生成前用 `base_terms_for` 把詞根放進 prompt，生成後用 `find_mismatches` 檢查。
+auto-KB 在生成前用 `attached_bases` 與 `base_terms_section` 把詞根附進 prompt，生成後用 `check_new_terms` 分類。
 """
 import re
+from typing import NamedTuple
 
-# 確認過的例外：(新詞, 詞根)。官方譯名本來就沒沿用詞根，或兩者只是同形（フェイス＝Faith 與 face），就列在這裡。
-# 每一列附出處或理由，與 `scripts/auto_kb.py` 的 TW_NORMALISATION 同一個標準。
-CONFIRMED_EXCEPTIONS: frozenset[tuple[str, str]] = frozenset()
+# 確認過的例外：(新詞, 詞根) → (類別, 理由)。官方譯名本來就沒沿用詞根，或兩者只是同形（フェイス＝Faith 與 face），就列在這裡。
+# 理由會送給模型，每一組各自寫全；與 `scripts/auto_kb.py` 的 TW_NORMALISATION 同一個標準。
+CONFIRMED_EXCEPTIONS: dict[tuple[str, str], tuple[str, str]] = {
+    ("Hildibrand Adventures", "Hildibrand"): ("玩家俗稱", "事件屋是玩家間的俗稱；照人名譯讀起來像新聞稿"),
+    ("ヒルディブランド冒険譚", "ヒルディブランド"): ("玩家俗稱", "事件屋是玩家間的俗稱；照人名譯讀起來像新聞稿"),
+    ("新生エオルゼア", "エオルゼア"): ("慣用簡稱", "2.0 的主題標題，跟世界名 エオルゼア 不是同一個詞"),
+    ("ギルドリーブ", "ギル"): ("切錯字", "開頭是 ギルド，不是貨幣 ギル"),
+    ("パーティ募集", "パーティ"): ("系統專稱", "招募功能的專稱，繁中官方名「隊員招募」"),
+    ("フェイスアクセサリー", "フェイス"): ("都是專有名詞", "這裡的 フェイス 是臉部，不是信賴系統"),
+    ("フェイスペイント", "フェイス"): ("都是專有名詞", "這裡的 フェイス 是臉部，不是信賴系統"),
+    ("アライアンスレイド", "レイド"): ("玩家慣稱", "玩家慣稱「24人本」"),
+    ("絶討伐戦", "討伐戦"): ("都是專有名詞", "兩邊都是固定名稱"),
+    ("極討滅戦", "討滅戦"): ("都是專有名詞", "兩邊都是固定名稱"),
+}
+
+# 新詞對詞根的四種狀態；EXCEPTED 是含的詞根全都在例外表裡，不算進三種回報
+FOLLOWED, EXPLAINED, UNEXPLAINED, EXCEPTED = "沿用", "有理由", "沒理由", "例外"
 
 _MIN_BASE_LEN = 2
 _ASCII_WORD = r"[A-Za-z0-9]"
+_NO_CONTEXT = "EN 直查"
+_RECORD_HEAD = re.compile(r"⚠|\d{4}-\d{2}-\d{2}|【")
+
+
+class AttachedBase(NamedTuple):
+    """附給模型的一個詞根。usage 空字串＝不附使用情境；exceptions 每一組是（新詞, 譯名或空字串, 類別, 理由）。"""
+    jp: str
+    tw: str
+    usage: str
+    exceptions: list[tuple[str, str, str, str]]
+
+
+class CheckedTerm(NamedTuple):
+    """含詞根的一個新詞。missed 是沒沿用的（詞根, 詞根譯名），確認過的例外不在裡面。"""
+    jp: str
+    tw: str
+    state: str
+    missed: list[tuple[str, str]]
+    reason: str
 
 
 def _contains(term: str, base: str) -> bool:
@@ -25,29 +59,62 @@ def base_terms_for(term: str, kb: dict[str, str]) -> list[tuple[str, str]]:
     return [(b, kb[b]) for b in sorted(maximal, key=lambda b: (-len(b), b))]
 
 
-def prompt_block(terms: list[str], kb: dict[str, str]) -> str:
-    """給 auto-KB prompt 的「已收錄的詞根」段；沒有任何詞含既有詞根時回空字串。"""
-    pairs = sorted({p for t in terms for p in base_terms_for(t, kb)}, key=lambda p: (-len(p[0]), p[0]))
-    if not pairs:
+def _usage_context(row: dict) -> str:
+    """人工列 notes 的第一句（不含「。」）；自動列、沒寫是人工的列、空白、「EN 直查」與紀錄開頭的，回空字串。"""
+    if row.get("auto_generated") is not False:
         return ""
-    lines = "\n".join(f"{jp} → {tw}" for jp, tw in pairs)
-    return (
-        "\n已收錄的詞根（上面有些待翻譯術語含這些詞）：組詞時沿用這些詞的既有譯法；"
-        "官方譯名確實沒沿用時照官方，並在 notes 寫出處。\n" + lines + "\n"
+    first = (row.get("notes") or "").split("。", 1)[0].strip()
+    return "" if first == _NO_CONTEXT or _RECORD_HEAD.match(first) else first
+
+
+def attached_bases(terms: list[str], kb_rows: list[dict]) -> list[AttachedBase]:
+    """待翻譯術語含的詞根，每個一次，長的在前、同長照字序；kb_rows 是術語庫的列（jp、tw、notes、auto_generated）。"""
+    rows = {str(r["jp_term"]): r for r in kb_rows}
+    kb = {jp: str(r["tw_term"]) for jp, r in rows.items()}
+    found = {pair for t in terms for pair in base_terms_for(t, kb)}
+    return [
+        AttachedBase(jp, tw, _usage_context(rows[jp]), [
+            (new, kb.get(new, ""), kind, reason)
+            for (new, base), (kind, reason) in CONFIRMED_EXCEPTIONS.items() if base == jp
+        ])
+        for jp, tw in sorted(found, key=lambda p: (-len(p[0]), p[0]))
+    ]
+
+
+def base_terms_section(bases: list[AttachedBase]) -> str:
+    """接在 auto-KB prompt 後面的詞根段；沒有詞根時回空字串。"""
+    if not bases:
+        return ""
+    lines = ["", "已收錄的詞根（上面有些待翻譯術語含這些詞）：組詞時沿用這些詞的既有譯法。"]
+    for b in bases:
+        lines.append(f"- {b.jp} → {b.tw}" + (f"（{b.usage}）" if b.usage else ""))
+        for new, tw, kind, reason in b.exceptions:
+            shown = f"{new} → {tw}" if tw else new
+            lines.append(f"  已知不適用：{shown}（{kind}；{reason}）")
+    lines.append(
+        "新詞裡的那一段跟詞根不是同一個詞，或官方譯名沒沿用時，照實際意思或官方譯，"
+        '並在那一項加 "deviation_reason"，寫一句理由；沿用時不要加這個欄位。'
     )
+    return "\n".join(lines) + "\n"
 
 
-def find_mismatches(
-    new_terms: dict[str, str], kb: dict[str, str], exceptions: frozenset[tuple[str, str]] | None = None,
-) -> list[tuple[str, str, str, str]]:
-    """譯名裡沒有詞根的譯法、也沒有詞根原文的新詞：(新詞, 新譯名, 詞根, 詞根譯名)，依新詞排序。"""
+def check_new_terms(
+    answers: list[dict], kb: dict[str, str], exceptions: dict[tuple[str, str], tuple[str, str]] | None = None,
+) -> list[CheckedTerm]:
+    """含詞根的新詞各一項，依新詞排序。譯名含詞根的譯法或詞根原文就算沿用；同一批的新詞也當詞根。"""
     exceptions = CONFIRMED_EXCEPTIONS if exceptions is None else exceptions
-    bases = {**kb, **new_terms}
+    new_terms = {a["jp_term"]: a["tw_term"] for a in answers}
     out = []
-    for jp in sorted(new_terms):
-        tw = new_terms[jp]
-        for base, base_tw in base_terms_for(jp, bases):
-            if (jp, base) in exceptions or base_tw in tw or base in tw:
-                continue
-            out.append((jp, tw, base, base_tw))
+    for a in sorted(answers, key=lambda a: a["jp_term"]):
+        jp, tw, reason = a["jp_term"], a["tw_term"], a["deviation_reason"].strip()
+        bases = base_terms_for(jp, {**kb, **new_terms})
+        if not bases:
+            continue
+        counted = [(base, base_tw) for base, base_tw in bases if (jp, base) not in exceptions]
+        missed = [(base, base_tw) for base, base_tw in counted if base_tw not in tw and base not in tw]
+        if missed:
+            state = EXPLAINED if reason else UNEXPLAINED
+        else:
+            state = FOLLOWED if counted else EXCEPTED
+        out.append(CheckedTerm(jp, tw, state, missed, reason))
     return out
