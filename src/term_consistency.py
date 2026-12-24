@@ -29,10 +29,11 @@ _RECORD_HEAD = re.compile(r"⚠|\d{4}-\d{2}-\d{2}|【")
 
 
 class AttachedBase(NamedTuple):
-    """附給模型的一個詞根。usage 空字串＝不附使用情境；exceptions 每一組是（新詞, 譯名或空字串, 類別, 理由）。"""
+    """附給模型的一個詞根。usage 空字串＝不附使用情境，原因在 no_usage；exceptions 每一組是（新詞, 譯名或空字串, 類別, 理由）。"""
     jp: str
     tw: str
     usage: str
+    no_usage: str
     exceptions: list[tuple[str, str, str, str]]
 
 
@@ -59,12 +60,20 @@ def base_terms_for(term: str, kb: dict[str, str]) -> list[tuple[str, str]]:
     return [(b, kb[b]) for b in sorted(maximal, key=lambda b: (-len(b), b))]
 
 
-def _usage_context(row: dict) -> str:
-    """人工列 notes 的第一句（不含「。」）；自動列、沒寫是人工的列、空白、「EN 直查」與紀錄開頭的，回空字串。"""
-    if row.get("auto_generated") is not False:
-        return ""
-    first = (row.get("notes") or "").split("。", 1)[0].strip()
-    return "" if first == _NO_CONTEXT or _RECORD_HEAD.match(first) else first
+def _usage_context(row: dict) -> tuple[str, str]:
+    """（人工列 notes 的第一句，不含「。」, ""）；不附的時候是（"", 原因），原因的字面列在 contracts/auto-kb-prompt.md。"""
+    auto = row.get("auto_generated")
+    if auto is not False:
+        return "", "自動列" if auto is True else "沒標是不是人工列"
+    notes = (row.get("notes") or "").strip()
+    first = notes.split("。", 1)[0].strip()
+    if not first:
+        return "", "第一句是空的" if notes else "notes 空白"
+    if first == _NO_CONTEXT:
+        return "", "第一句是「EN 直查」"
+    if _RECORD_HEAD.match(first):
+        return "", "第一句是紀錄"
+    return first, ""
 
 
 def attached_bases(terms: list[str], kb_rows: list[dict]) -> list[AttachedBase]:
@@ -73,7 +82,7 @@ def attached_bases(terms: list[str], kb_rows: list[dict]) -> list[AttachedBase]:
     kb = {jp: str(r["tw_term"]) for jp, r in rows.items()}
     found = {pair for t in terms for pair in base_terms_for(t, kb)}
     return [
-        AttachedBase(jp, tw, _usage_context(rows[jp]), [
+        AttachedBase(jp, tw, *_usage_context(rows[jp]), [
             (new, kb.get(new, ""), kind, reason)
             for (new, base), (kind, reason) in CONFIRMED_EXCEPTIONS.items() if base == jp
         ])

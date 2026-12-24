@@ -591,6 +591,14 @@ def test_log_counts_attached_bases_once_per_run_even_when_the_request_is_retried
     assert [m for m in msgs if m.startswith("詞根段：")] == ["詞根段：附了 3 個詞根（2 個附了使用情境、1 個附了已知例外）"]
 
 
+def test_log_says_why_each_base_without_usage_has_none(run_sent):
+    _, _, msgs = run_sent(BASES, _marked("パーティリスト", "エーテルチェア", "フェイスタオル"))
+
+    start = msgs.index("詞根段：附了 3 個詞根（1 個附了使用情境、2 個附了已知例外）")
+    assert msgs[start + 1:start + 3] == ["  • エーテル：沒附使用情境（自動列）", "  • フェイス：沒附使用情境（notes 空白）"]
+    assert len([m for m in msgs if "沒附使用情境" in m]) == 2, "附了使用情境的 パーティ 不印"
+
+
 def test_no_request_means_no_attached_bases_line(run_main, caplog):
     caplog.set_level("INFO")
     run_main(BASES, _marked("パーティ"))
@@ -616,6 +624,7 @@ def test_report_splits_new_terms_with_a_base_into_three(run_sent, capsys):
         "    • サブジョブ → 副職：詞根 ジョブ 譯為 職業；理由：玩家慣稱",
         "  沒沿用、沒理由：1 個",
         "    • ジョブクエスト → 專職任務：詞根 ジョブ 譯為 職業",
+        "  已確認的例外：1 個",
         "================================",
     ]
     assert _annotations(capsys) == ["::warning::術語收錄：1 個新詞的譯名沒沿用詞根譯法，清單在「詞根一致性」那段 log"]
@@ -629,19 +638,20 @@ def test_a_term_that_misses_two_bases_is_counted_once_and_lists_both(run_sent, c
         "  沒沿用、沒理由：1 個",
         "    • パーティジョブ → 小隊專職：詞根 パーティ 譯為 隊伍",
         "    • パーティジョブ → 小隊專職：詞根 ジョブ 譯為 職業",
+        "  已確認的例外：0 個",
     ]
     assert len(_annotations(capsys)) == 1
 
 
 @pytest.mark.parametrize("answer, counts", [
-    (_answer("パーティリスト", "隊伍列表"), (1, 0, 0)),
-    (_answer("パーティリスト", "小隊列表", deviation_reason="官方譯名"), (0, 1, 0)),
-    (_answer("フェイスペイント", "臉部彩繪"), (0, 0, 0)),
+    (_answer("パーティリスト", "隊伍列表"), (1, 0, 0, 0)),
+    (_answer("パーティリスト", "小隊列表", deviation_reason="官方譯名"), (0, 1, 0, 0)),
+    (_answer("フェイスペイント", "臉部彩繪"), (0, 0, 0, 1)),
 ], ids=["followed", "explained", "confirmed-exception"])
 def test_report_without_an_unexplained_term_has_no_annotation(run_sent, capsys, answer, counts):
     _, _, msgs = run_sent(BASES, _marked(answer["jp_term"]), [answer])
 
-    titles = ("沿用詞根", "沒沿用、有理由", "沒沿用、沒理由")
+    titles = ("沿用詞根", "沒沿用、有理由", "沒沿用、沒理由", "已確認的例外")
     assert [ln for ln in _report(msgs)[1:-1] if "•" not in ln] == [f"  {t}：{n} 個" for t, n in zip(titles, counts)]
     assert _annotations(capsys) == []
 

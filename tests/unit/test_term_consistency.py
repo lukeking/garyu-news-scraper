@@ -10,6 +10,7 @@ sys.path.insert(0, _REPO)
 from src import term_consistency as tc  # noqa: E402
 
 KB = {"パーティ": "隊伍", "ジョブ": "職業", "エーテル": "乙太", "FC": "公會", "アクション": "技能"}
+_CONTRACT = os.path.join(_REPO, "specs", "024-auto-kb-term-quality", "contracts", "auto-kb-prompt.md")
 HEAD = "已收錄的詞根（上面有些待翻譯術語含這些詞）：組詞時沿用這些詞的既有譯法。"
 TAIL = ("新詞裡的那一段跟詞根不是同一個詞，或官方譯名沒沿用時，照實際意思或官方譯，"
         '並在那一項加 "deviation_reason"，寫一句理由；沿用時不要加這個欄位。')
@@ -90,6 +91,30 @@ def test_auto_generated_base_has_only_its_translation():
 def test_a_row_that_does_not_say_it_is_human_has_only_its_translation(extra):
     row = {"jp_term": "パーティ", "tw_term": "隊伍", "notes": "一組玩家。", **extra}
     assert "- パーティ → 隊伍\n" in _section(["パーティリスト"], [row])
+
+
+NO_USAGE = [
+    ({"auto_generated": True}, "自動列"), ({"auto_generated": None}, "沒標是不是人工列"), ({"notes": "  "}, "notes 空白"),
+    ({"notes": "。後面才有字"}, "第一句是空的"), ({"notes": "EN 直查。7.0 起"}, "第一句是「EN 直查」"),
+    ({"notes": "2026-12-20 審過。一組玩家。"}, "第一句是紀錄"),
+]
+
+
+@pytest.mark.parametrize("change, why", NO_USAGE, ids=["auto", "unmarked", "blank", "empty-first", "lookup", "record"])
+def test_a_base_without_usage_says_why(change, why):
+    [base] = tc.attached_bases(["パーティリスト"], [{**_row("パーティ", "隊伍", "一組玩家。"), **change}])
+    assert (base.usage, base.no_usage) == ("", why)
+
+
+def test_a_base_with_usage_has_no_reason():
+    [base] = tc.attached_bases(["パーティリスト"], [_row("パーティ", "隊伍", "一組玩家。")])
+    assert (base.usage, base.no_usage) == ("一組玩家", "")
+
+
+def test_the_reasons_are_the_ones_the_contract_lists():
+    with open(_CONTRACT, encoding="utf-8") as f:
+        [line] = [ln.strip() for ln in f if ln.startswith("原因是這六個之一：")]
+    assert sorted(line.rstrip("。").split("：", 1)[1].split("、")) == sorted(why for _, why in NO_USAGE)
 
 
 # ── 詞根段（FR-001、FR-004，字面照 contracts/auto-kb-prompt.md）─────

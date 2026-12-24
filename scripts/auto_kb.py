@@ -159,6 +159,9 @@ def call_gemini(terms: list[str], api_key: str, model_name: str, kb_rows: list[d
     user_prompt += term_consistency.base_terms_section(bases)
     logger.info("詞根段：附了 %d 個詞根（%d 個附了使用情境、%d 個附了已知例外）",
                 len(bases), sum(bool(b.usage) for b in bases), sum(bool(b.exceptions) for b in bases))
+    for b in bases:
+        if not b.usage:
+            logger.info("  • %s：沒附使用情境（%s）", b.jp, b.no_usage)
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}"
@@ -560,8 +563,8 @@ def _remove_from_queue(supabase, terms: list[str], why: str, **only) -> int:
 
 
 def _report_base_term_consistency(suggested: list[dict], known_jp: dict[str, str]) -> None:
-    """這次的建議裡原文含詞根的，分三種印進 log（個數是新詞數）；沒沿用又沒理由的，加一行 Actions annotation。
-    只報告，不擋建議進佇列。"""
+    """這次的建議裡原文含詞根的，分三種印進 log（個數是新詞數），已確認的例外另印個數；沒沿用又沒理由的，加一行
+    Actions annotation。只報告，不擋建議進佇列。"""
     checked = term_consistency.check_new_terms(suggested, known_jp)
     if not checked:
         return
@@ -578,6 +581,7 @@ def _report_base_term_consistency(suggested: list[dict], known_jp: dict[str, str
     for c in unexplained:
         for base, base_tw in c.missed:
             logger.info("    • %s → %s：詞根 %s 譯為 %s", c.jp, c.tw, base, base_tw)
+    logger.info("  已確認的例外：%d 個", sum(c.state == term_consistency.EXCEPTED for c in checked))
     logger.info("================================")
     if unexplained:
         print(f"::warning::術語收錄：{len(unexplained)} 個新詞的譯名沒沿用詞根譯法，清單在「詞根一致性」那段 log", flush=True)
