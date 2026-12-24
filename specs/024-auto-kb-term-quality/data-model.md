@@ -31,7 +31,7 @@
 
 ```text
 （標記出現、術語庫沒有）──auto-kb──▶ unresolved ──auto-kb 送模型、模型回答──▶ suggested
-suggested ──維護者確認（可改譯名）──▶ 寫進 knowledge_base，刪掉這一列
+suggested ──維護者確認（可改譯名、英文名、類別與 notes）──▶ 寫進 knowledge_base，刪掉這一列
 suggested ──維護者駁回──▶ rejected（不再送模型；術語池照樣列出，不帶建議）
 rejected ──維護者確認（給譯名）──▶ 寫進 knowledge_base，刪掉這一列
 任何狀態 ──auto-kb 發現這個詞已在 knowledge_base──▶ 刪掉這一列

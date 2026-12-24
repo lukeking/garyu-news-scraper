@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """術語庫的確認腳本（spec 024 FR-008、FR-014）：列出、確認、駁回 kb_review_queue 的建議；
-migrate 把還沒人審過的自動列從 knowledge_base 搬進佇列，預設只列出，--apply 才搬。"""
+確認時可以改譯名、英文名、類別與 notes。"""
 import argparse
-import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -117,8 +116,13 @@ def _articles(ids) -> str:
     return f"{len(ids)} 篇：{', '.join(map(str, ids)) or '（無）'}"
 
 
+def _chosen(given: str | None, suggested: str | None) -> str:
+    """沒帶旗標（None）照建議原樣；帶了就照寫，空字串是清掉那一欄。"""
+    return (suggested or "") if given is None else given.strip()
+
+
 def _confirmed_notes(notes, note) -> str:
-    """建議的 notes、確認日期、--note 各自成句：分析與詞根提示只取第一句，確認紀錄不能併進去。"""
+    """notes、確認日期、--note 各自成句：分析與詞根提示只取第一句，確認紀錄不能併進去。"""
     parts = [(p or "").strip() for p in (notes, f"{_today()} 確認", note)]
     return "".join(p if p.endswith("。") else p + "。" for p in parts if p)
 
@@ -138,7 +142,8 @@ def list_queue(sb) -> int:
     return 0
 
 
-def confirm(sb, jp: str, tw: str | None, note: str | None) -> int:
+def confirm(sb, jp: str, tw: str | None, note: str | None, *, en: str | None, category: str | None,
+            replace_notes: str | None) -> int:
     row = _queue_row(sb, jp)
     existing = _row(sb, "讀 knowledge_base", KB, "tw_term", jp)
     if existing:
@@ -151,9 +156,9 @@ def confirm(sb, jp: str, tw: str | None, note: str | None) -> int:
     entry = {
         "jp_term": jp,
         "tw_term": final,
-        "en_term": row["en_term"] or "",
-        "category": row["category"] or "",
-        "notes": _confirmed_notes(row["notes"], note),
+        "en_term": _chosen(en, row["en_term"]),
+        "category": _chosen(category, row["category"]),
+        "notes": _confirmed_notes(_chosen(replace_notes, row["notes"]), note),
         "auto_generated": False,
     }
     # 寫入之前先印：文章清單只在佇列那一列，後面不管停在哪一步都已經看得到
@@ -163,7 +168,8 @@ def confirm(sb, jp: str, tw: str | None, note: str | None) -> int:
     # insert 不用 upsert：讀完之後才被寫進去的同一個詞，由唯一鍵擋下
     _run("寫 knowledge_base", sb.table(KB).insert(entry))
     _check_stored(sb, "讀回 knowledge_base", KB, entry)
-    _say(f"已寫入 knowledge_base 並讀回：{jp} → {final}（notes：{entry['notes']}）")
+    _say(f"已寫入 knowledge_base 並讀回：{jp} → {final}（en_term：{entry['en_term'] or '無'}、"
+         f"category：{entry['category'] or '無'}、notes：{entry['notes']}）")
     try:
         _run("刪佇列那一列", sb.table(QUEUE).delete().eq("jp_term", jp))
         _check_gone(sb, "讀回佇列", QUEUE, jp)
@@ -184,84 +190,6 @@ def reject(sb, jp: str) -> int:
     return 0
 
 
-def _migrated_entry(row: dict, articles: list[tuple[int, str]]) -> dict:
-    """knowledge_base 的一列搬進佇列的樣子；article_ids 是 analysis 文字含那個譯名的 FFXIV 文章。"""
-    needle = json.dumps(row["tw_term"], ensure_ascii=False)[1:-1]
-    blank = not row["tw_term"].strip()  # 空白的譯名是每一段文字的子字串，不拿來配文章
-    return {
-        "jp_term": row["jp_term"],
-        "status": SUGGESTED,
-        "origin": MIGRATED,
-        "suggested_tw": row["tw_term"],
-        "en_term": row["en_term"],
-        "category": row["category"],
-        "notes": row["notes"],
-        "article_ids": [] if blank else [aid for aid, text in articles if needle in text],
-    }
-
-
-def _move(sb, entry: dict, resume: bool) -> None:
-    jp = entry["jp_term"]
-    table = sb.table(QUEUE)
-    if resume:
-        query = table.update({"article_ids": entry["article_ids"], "updated_at": _now()}).eq("jp_term", jp)
-    else:
-        query = table.insert(entry)
-    _run(f"{jp}：寫佇列", query)
-    _check_stored(sb, f"{jp}：讀回佇列", QUEUE, entry)
-    # 帶 auto_generated：讀完之後才改成人工的列不刪，由讀回停下
-    _run(f"{jp}：刪 knowledge_base 那一列", sb.table(KB).delete().eq("jp_term", jp).eq("auto_generated", True))
-    _check_gone(sb, f"{jp}：讀回 knowledge_base", KB, jp)
-    _say(f"已搬進佇列並讀回：{jp}")
-
-
-def migrate(sb, since: datetime, apply: bool) -> int:
-    rows = _select_all("讀 knowledge_base", lambda: (
-        sb.table(KB).select("jp_term, tw_term, en_term, category, notes, created_at")
-        .eq("auto_generated", True).gt("created_at", since.isoformat())), "jp_term")
-    queued = {r["jp_term"]: r for r in _select_all(
-        "讀佇列", lambda: sb.table(QUEUE).select(_QUEUE_COLUMNS), "jp_term")}
-    articles = [(a["id"], json.dumps(a["analysis"] or {}, ensure_ascii=False)) for a in _select_all(
-        "讀 articles", lambda: sb.table("articles").select("id, analysis").eq("content_type", "ffxiv"), "id")]
-
-    todo, blocked = [], 0
-    for r in rows:
-        entry, old, state = _migrated_entry(r, articles), queued.get(r["jp_term"]), ""
-        if old and any(old[k] != v for k, v in entry.items() if k != "article_ids"):
-            blocked += 1
-            state = f"｜不搬：佇列已有這個詞，內容不同（{old['status']}、{old['origin']}）"
-        else:
-            todo.append((entry, bool(old)))
-            if old:
-                state = "｜佇列已有同內容的遷移列，接著做完"
-        print(f"  • {r['jp_term']} → {r['tw_term']}｜收錄 {r['created_at']}｜"
-              f"含這個譯名的文章 {_articles(entry['article_ids'])}{state}")
-
-    if apply:
-        for done, (entry, resume) in enumerate(todo):
-            try:
-                _move(sb, entry, resume)
-            except _Stop:
-                _say(f"已搬完 {done} 列；停下的這一列之後還有 {len(todo) - done - 1} 列沒有動")
-                raise
-        _say(f"搬完 {len(todo)} 列、不搬 {blocked} 列")
-    else:
-        _say(f"乾跑：要搬 {len(todo)} 列、不搬 {blocked} 列，沒有寫入；加 --apply 才搬")
-    if blocked:
-        _say("不搬的詞：先跑一次 auto-kb（它會把已收錄的詞移出佇列），再重跑 migrate")
-    return 1 if apply and blocked else 0
-
-
-def _instant(text: str) -> datetime:
-    try:
-        at = datetime.fromisoformat(text)
-    except ValueError:
-        at = None
-    if at is None or at.tzinfo is None:
-        raise argparse.ArgumentTypeError(f"要帶時區的時間，例如 2026-12-20T12:00:00Z，收到 {text}")
-    return at
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--target", required=True, choices=TARGETS, help="prod 讀 .env，local 讀 .env.test.local；主機不符就拒跑")
@@ -270,12 +198,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("confirm", help="寫進 knowledge_base，從佇列移除")
     p.add_argument("jp_term")
     p.add_argument("--tw", help="改用這個譯名；沒有建議的詞一定要給")
+    p.add_argument("--en", help="改用這個英文名；空字串是清掉")
+    p.add_argument("--category", help="改用這個類別；空字串是清掉")
+    p.add_argument("--replace-notes", help="換掉建議的整段 notes，確認日期與 --note 照樣接在後面；空字串是清掉")
     p.add_argument("--note", help="加在 notes 最後的一句")
     p = sub.add_parser("reject", help="標成駁回，清掉建議")
     p.add_argument("jp_term")
-    p = sub.add_parser("migrate", help="把 --since 之後自動收錄的列搬進佇列")
-    p.add_argument("--since", required=True, type=_instant, help="帶時區的時間，只選晚於它的列")
-    p.add_argument("--apply", action="store_true", help="真的搬；不帶只列出")
     args = ap.parse_args(argv)
 
     try:
@@ -286,10 +214,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "list":
             return list_queue(sb)
         if args.command == "confirm":
-            return confirm(sb, args.jp_term, args.tw, args.note)
-        if args.command == "reject":
-            return reject(sb, args.jp_term)
-        return migrate(sb, args.since, args.apply)
+            return confirm(sb, args.jp_term, args.tw, args.note, en=args.en, category=args.category,
+                           replace_notes=args.replace_notes)
+        return reject(sb, args.jp_term)
     except _Refused as exc:
         _say(f"拒絕：{exc}")
         return 2

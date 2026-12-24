@@ -4,7 +4,6 @@ import copy
 import os
 import re
 import sys
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -17,10 +16,9 @@ import auto_kb  # noqa: E402
 import kb_review  # noqa: E402
 
 KB, QUEUE = "knowledge_base", "kb_review_queue"
-KEYS = {KB: "jp_term", QUEUE: "jp_term", "articles": "id"}
+KEYS = {KB: "jp_term", QUEUE: "jp_term"}
 PROD_URL, LOCAL_URL = "https://example.supabase.co", "http://127.0.0.1:54331"
 FAKE_KEY = "fake-not-a-real-key"
-SINCE = "2026-12-20T12:00:00Z"
 RERUN = "[kb_review] 修補要再跑一次 auto-kb"
 QUEUE_COLUMNS = ("jp_term", "status", "suggested_tw", "en_term", "category", "notes", "deviation_reason", "origin",
                  "article_ids", "suggested_run", "created_at", "updated_at")
@@ -29,18 +27,10 @@ QUEUE_COLUMNS = ("jp_term", "status", "suggested_tw", "en_term", "category", "no
 class _Query:
     def __init__(self, db, table, op, payload=None, cols=()):
         self.db, self.table, self.op, self.payload, self.cols = db, table, op, payload, cols
-        self.filters, self.after, self.order_col, self.window = {}, [], None, slice(0, 1000)
+        self.filters, self.order_col, self.window = {}, None, slice(0, 1000)
 
     def eq(self, col, val):
         self.filters[col] = val
-        return self
-
-    def gt(self, col, val):
-        self.after.append((col, lambda at: at > datetime.fromisoformat(val)))
-        return self
-
-    def gte(self, col, val):
-        self.after.append((col, lambda at: at >= datetime.fromisoformat(val)))
         return self
 
     def order(self, col):
@@ -52,8 +42,7 @@ class _Query:
         return self
 
     def matches(self, row):
-        return (all(row.get(c) == v for c, v in self.filters.items())
-                and all(ok(datetime.fromisoformat(row[c])) for c, ok in self.after))
+        return all(row.get(c) == v for c, v in self.filters.items())
 
     def execute(self):
         return SimpleNamespace(data=self.db.run(self))
@@ -62,9 +51,8 @@ class _Query:
 class _DB:
     """fails、ignored 收 (表, 動作, 詞) 或第幾個呼叫（從 0 起）：前者丟例外，後者接受寫入但什麼都沒存。"""
 
-    def __init__(self, kb, queue, articles, fails, ignored, between):
-        self.rows = {KB: copy.deepcopy(list(kb)), QUEUE: copy.deepcopy(list(queue)),
-                     "articles": [{"content_type": "ffxiv", **a} for a in copy.deepcopy(list(articles))]}
+    def __init__(self, kb, queue, fails, ignored, between):
+        self.rows = {KB: copy.deepcopy(list(kb)), QUEUE: copy.deepcopy(list(queue))}
         self.fails, self.ignored, self.between, self.calls = set(fails), set(ignored), between or {}, []
 
     def table(self, name):
@@ -123,10 +111,6 @@ def _kb(jp_term, tw_term, created_at="2026-12-21T06:00:00+00:00", auto_generated
             "auto_generated": auto_generated, "created_at": created_at, **extra}
 
 
-def _auto(jp_term, tw_term, **extra):
-    return _kb(jp_term, tw_term, auto_generated=True, **extra)
-
-
 def _queued(jp_term, status="suggested", origin="auto_kb", **extra):
     return {**dict.fromkeys(QUEUE_COLUMNS), "jp_term": jp_term, "status": status, "origin": origin, "article_ids": [3, 5],
             "updated_at": "舊", **extra}
@@ -159,8 +143,8 @@ def h(monkeypatch, capsys, tmp_path):
 
     monkeypatch.setitem(sys.modules, "supabase", SimpleNamespace(create_client=create_client))
 
-    def run(*argv, target="local", kb=(), queue=(), articles=(), fails=(), ignored=(), between=None):
-        h.db = _DB(kb, queue, articles, fails, ignored, between)
+    def run(*argv, target="local", kb=(), queue=(), fails=(), ignored=(), between=None):
+        h.db = _DB(kb, queue, fails, ignored, between)
         h.clients.clear()
         capsys.readouterr()
         try:
@@ -283,7 +267,8 @@ def test_confirm_takes_the_suggestion_as_it_is(h):
     assert h.code == 0
     assert h.db.rows[KB] == [_kb("オメガ", "歐米茄", en_term="Omega", category="副本", notes="一句說明。2026-12-22 確認。")]
     assert h.db.rows[QUEUE] == [OTHER]
-    assert out[1:] == ["[kb_review] 已寫入 knowledge_base 並讀回：オメガ → 歐米茄（notes：一句說明。2026-12-22 確認。）",
+    assert out[1:] == ["[kb_review] 已寫入 knowledge_base 並讀回：オメガ → 歐米茄"
+                       "（en_term：Omega、category：副本、notes：一句說明。2026-12-22 確認。）",
                        "[kb_review] 已從佇列移除並讀回：オメガ", RERUN]
     assert h.db.calls == [(QUEUE, "select", "オメガ"), (KB, "select", "オメガ"), (KB, "insert", "オメガ"),
                           (KB, "select", "オメガ"), (QUEUE, "delete", "オメガ"), (QUEUE, "select", "オメガ")]
@@ -295,6 +280,66 @@ def test_confirm_with_another_translation_and_a_note(h):
     [row] = h.db.rows[KB]
     assert (row["tw_term"], row["notes"]) == ("奧米加", "一句說明。2026-12-22 確認。官方補丁說明。")
     assert not [ln for ln in out if "舊譯名" in ln], "auto_kb 的列沒有舊譯名"
+
+
+AS_SUGGESTED = _kb("オメガ", "歐米茄", en_term="Omega", category="副本", notes="一句說明。2026-12-22 確認。")
+# 欄位 → （旗標, 給的值, 寫進去的值）。每個值都不同，寫進別的欄或沒接上都對不上；類別刻意不在 auto-kb 的白名單
+CHANGES = {
+    "en_term": ("--en", " Omega Protocol ", "Omega Protocol"),
+    "category": ("--category", " 清單外的類別 ", "清單外的類別"),
+    "notes": ("--replace-notes", " 換過的說明 ", "換過的說明。2026-12-22 確認。"),
+}
+
+
+@pytest.mark.parametrize("column", CHANGES)
+def test_a_flag_changes_its_own_column_and_no_other(h, column):
+    flag, given, written = CHANGES[column]
+    h.run("confirm", "オメガ", flag, given, queue=[OMEGA, OTHER])
+    assert h.code == 0
+    assert h.db.rows[KB] == [{**AS_SUGGESTED, column: written}]
+    assert h.db.rows[QUEUE] == [OTHER]
+
+
+def test_every_flag_together_replaces_the_whole_suggestion(h):
+    flags = [part for flag, given, _ in CHANGES.values() for part in (flag, given)]
+    out = h.run("confirm", "オメガ", "--tw", "奧米加", *flags, "--note", "官方補丁說明", queue=[OMEGA])
+    assert h.code == 0
+    assert h.db.rows[KB] == [_kb("オメガ", "奧米加", en_term="Omega Protocol", category="清單外的類別",
+                                 notes="換過的說明。2026-12-22 確認。官方補丁說明。")]
+    assert out[1] == ("[kb_review] 已寫入 knowledge_base 並讀回：オメガ → 奧米加"
+                      "（en_term：Omega Protocol、category：清單外的類別、notes：換過的說明。2026-12-22 確認。官方補丁說明。）")
+
+
+@pytest.mark.parametrize("given", ["", "  "])
+@pytest.mark.parametrize("column, written, shown", [
+    ("en_term", "", "en_term：無、category：副本、notes：一句說明。2026-12-22 確認。官方補丁說明。"),
+    ("category", "", "en_term：Omega、category：無、notes：一句說明。2026-12-22 確認。官方補丁說明。"),
+    ("notes", "2026-12-22 確認。官方補丁說明。", "en_term：Omega、category：副本、notes：2026-12-22 確認。官方補丁說明。"),
+], ids=["en_term", "category", "notes"])
+def test_a_blank_value_clears_the_column(h, column, written, shown, given):
+    out = h.run("confirm", "オメガ", CHANGES[column][0], given, "--note", "官方補丁說明", queue=[OMEGA])
+    assert h.code == 0
+    assert h.db.rows[KB] == [{**AS_SUGGESTED, "notes": "一句說明。2026-12-22 確認。官方補丁說明。", column: written}]
+    assert out[1] == f"[kb_review] 已寫入 knowledge_base 並讀回：オメガ → 歐米茄（{shown}）"
+
+
+def test_a_column_without_its_flag_is_written_exactly_as_suggested(h):
+    h.run("confirm", "オメガ", queue=[{**OMEGA, "en_term": " Omega ", "category": " 副本 "}])
+    assert h.db.rows[KB] == [{**AS_SUGGESTED, "en_term": " Omega ", "category": " 副本 "}]
+
+
+def test_the_flags_cover_every_column_a_maintainer_may_change():
+    with open(os.path.join(_REPO, "db", "knowledge_base.sql"), encoding="utf-8") as f:
+        body = f.read().split("knowledge_base (", 1)[1].split("\n);", 1)[0]
+    columns = re.findall(r"^  (\w+) ", body, re.M)
+    fixed = {"id", "jp_term", "auto_generated", "created_at", "updated_at"}
+    assert {"tw_term", *CHANGES} == set(columns) - fixed, "tw_term 由 --tw 換，其餘每一欄各有一個旗標"
+
+
+def test_changing_only_the_other_columns_does_not_list_the_articles(h):
+    out = h.run("confirm", "ペット", "--en", "Minion", "--category", "魔物", "--replace-notes", "別的說明", queue=[MOVED])
+    assert (h.code, [ln for ln in out if "舊譯名" in ln]) == (0, [])
+    assert h.db.rows[KB] == [_kb("ペット", "寵物", en_term="Minion", category="魔物", notes="別的說明。2026-12-22 確認。")]
 
 
 @pytest.mark.parametrize("notes, written", [
@@ -335,6 +380,16 @@ def test_a_row_without_a_suggestion_needs_a_translation(h, status):
     h.run("confirm", "オメガ", "--tw", "奧米加", queue=[_queued("オメガ", status)])
     assert h.code == 0
     assert h.db.rows[KB] == [_kb("オメガ", "奧米加", notes="2026-12-22 確認。")]
+
+
+@pytest.mark.parametrize("status", [s for s in auto_kb.QUEUE_STATUSES if s != "suggested"])
+def test_the_flags_work_on_a_row_without_a_suggestion_once_it_has_a_translation(h, status):
+    flags = ("--en", "Omega", "--category", "魔物", "--replace-notes", "自己寫的說明")
+    h.run("confirm", "オメガ", "--tw", "奧米加", *flags, queue=[_queued("オメガ", status)])
+    assert h.code == 0
+    assert h.db.rows[KB] == [_kb("オメガ", "奧米加", en_term="Omega", category="魔物", notes="自己寫的說明。2026-12-22 確認。")]
+    h.run("confirm", "オメガ", *flags, queue=[_queued("オメガ", status)])
+    _refused(h, f"「オメガ」沒有譯名可寫（狀態 {status}），用 --tw 給譯名")
 
 
 @pytest.mark.parametrize("argv, tw", [(("--tw", "  "), "歐米茄"), ((), None), ((), " ")])
@@ -456,145 +511,17 @@ def test_list_reads_past_the_page_limit(h):
     assert out[-1] == "[kb_review] 佇列共 1001 筆"
 
 
-# ── migrate ────────────────────────────────────────────────────
+# ── 已拿掉的 migrate ───────────────────────────────────────────
 
-PET = _auto("ペット", "寵物", en_term="Pet", category="系統", notes="說明。", created_at="2026-12-20T12:00:00.000001+00:00")
-MOUNT = _auto("マウント", "坐騎")
-ARTICLES = [{"id": 9, "analysis": {"summary": "寵物與坐騎"}}, {"id": 7, "analysis": {"tags": ["寵物"]}}, {"id": 8, "analysis": None},
-            {"id": 6, "analysis": {"summary": "寵物"}, "content_type": "traffic"}]
-PET_LINE = "  • ペット → 寵物｜收錄 2026-12-20T12:00:00.000001+00:00｜含這個譯名的文章 2 篇：7, 9"
-MOUNT_LINE = "  • マウント → 坐騎｜收錄 2026-12-21T06:00:00+00:00｜含這個譯名的文章 1 篇：9"
-MANUAL = _kb("人工", "人工譯名")
-OLD = [_auto("界線上", "甲", created_at="2026-12-20T12:00:00+00:00"),
-       _auto("界線上別的時區", "乙", created_at="2026-12-20T20:00:00+08:00"),
-       _auto("審過的", "丙", created_at="2026-12-20T11:59:59+00:00")]
-PET_MOVED = {**dict.fromkeys(QUEUE_COLUMNS), "jp_term": "ペット", "status": "suggested", "origin": "migrated", "suggested_tw": "寵物",
-             "en_term": "Pet", "category": "系統", "notes": "說明。", "article_ids": [7, 9]}
-
-
-def _migrate(h, *argv, **data):
-    return h.run("migrate", "--since", SINCE, *argv, **{"kb": [MOUNT, PET, MANUAL, *OLD], "articles": ARTICLES, **data})
-
-
-def test_migrate_without_apply_lists_the_rows_and_writes_nothing(h):
-    out = _migrate(h)
-    assert h.code == 0
-    assert out[1:] == [PET_LINE, MOUNT_LINE, "[kb_review] 乾跑：要搬 2 列、不搬 0 列，沒有寫入；加 --apply 才搬"]
-    assert _writes(h) == []
-
-
-def test_migrate_moves_the_selected_rows_one_by_one(h):
-    out = _migrate(h, "--apply")
-    assert h.code == 0
-    assert _terms(h, QUEUE)["ペット"] == PET_MOVED
-    assert (_terms(h, QUEUE)["マウント"]["article_ids"], len(h.db.rows[QUEUE])) == ([9], 2)
-    assert h.db.rows[KB] == [MANUAL, *OLD]
-    assert out[1:] == [PET_LINE, MOUNT_LINE, "[kb_review] 已搬進佇列並讀回：ペット", "[kb_review] 已搬進佇列並讀回：マウント",
-                       "[kb_review] 搬完 2 列、不搬 0 列"]
-    start = h.db.calls.index((QUEUE, "insert", "ペット"))
-    assert h.db.calls[start:start + 4] == [(QUEUE, "insert", "ペット"), (QUEUE, "select", "ペット"),
-                                           (KB, "delete", "ペット"), (KB, "select", "ペット")]
-
-
-@pytest.mark.parametrize("since, selected", [("2026-12-20T12:00:00Z", 1), ("2026-12-20T20:00:00+08:00", 1),
-                                             ("2026-12-20T11:59:59.999999Z", 3)])
-def test_since_is_compared_as_an_instant(h, since, selected):
-    out = h.run("migrate", "--since", since, kb=[PET, *OLD])
-    assert out[-1] == f"[kb_review] 乾跑：要搬 {selected} 列、不搬 0 列，沒有寫入；加 --apply 才搬"
-
-
-@pytest.mark.parametrize("argv", [(), ("--since", "2026-12-20"), ("--since", "2026-12-20T12:00:00"), ("--since", "昨天")])
-def test_since_must_be_a_timestamp_with_a_timezone(h, argv):
-    h.run("migrate", *argv, "--apply", kb=[PET])
-    assert (h.code, h.clients) == (2, [])
-    assert "--since" in h.err
-
-
-def test_a_translation_with_json_escapes_is_still_found(h):
-    out = h.run("migrate", "--since", SINCE, kb=[_auto("詞", '甲"乙')], articles=[{"id": 1, "analysis": {"summary": '有甲"乙'}}])
-    assert out[1].endswith("含這個譯名的文章 1 篇：1")
-
-
-@pytest.mark.parametrize("tw", ["", " "])
-def test_a_blank_translation_matches_no_article(h, tw):
-    """空字串是每一段文字的子字串，一個空白也在每一篇的 JSON 裡。"""
-    out = h.run("migrate", "--since", SINCE, "--apply", kb=[_auto("詞", tw)], articles=ARTICLES)
-    assert out[1].endswith("含這個譯名的文章 0 篇：（無）")
-    assert _terms(h, QUEUE)["詞"]["article_ids"] == []
-
-
-def test_articles_past_the_page_limit_are_searched(h):
-    articles = [{"id": i, "analysis": {}} for i in range(1, 1001)] + [{"id": 1001, "analysis": {"summary": "寵物"}}]
-    out = h.run("migrate", "--since", SINCE, kb=[PET], articles=articles)
-    assert out[1].endswith("含這個譯名的文章 1 篇：1001")
-
-
-def test_a_second_run_moves_nothing_again(h):
-    _migrate(h, "--apply")
-    kb, queue = h.db.rows[KB], h.db.rows[QUEUE]
-    out = _migrate(h, "--apply", kb=kb, queue=queue)
-    assert (h.code, out[1:], _writes(h)) == (0, ["[kb_review] 搬完 0 列、不搬 0 列"], [])
-    assert (h.db.rows[KB], h.db.rows[QUEUE]) == (kb, queue)
-
-
-def test_a_run_that_stopped_between_the_two_writes_is_finished(h):
-    """佇列已有同內容的遷移列：不再新增一筆，文章清單更新到這一次讀到的，再刪 knowledge_base。"""
-    half = {**PET_MOVED, "article_ids": [7]}
-    out = _migrate(h, "--apply", kb=[PET], queue=[half])
-    assert h.code == 0
-    assert out[1] == PET_LINE + "｜佇列已有同內容的遷移列，接著做完"
-    [row] = h.db.rows[QUEUE]
-    assert row.pop("updated_at") is not None
-    assert row == {k: v for k, v in PET_MOVED.items() if k != "updated_at"}
-    assert h.db.rows[KB] == []
-    assert _writes(h) == [(QUEUE, "update", "ペット"), (KB, "delete", "ペット")]
-
-
-@pytest.mark.parametrize("change", [
-    {"status": "rejected"}, {"origin": "auto_kb"}, {"suggested_tw": "召喚獸"}, {"en_term": "X"}, {"category": "X"}, {"notes": "X"},
-])
-def test_a_term_queued_with_other_content_is_left_alone_and_the_rest_still_moves(h, change):
-    queued = {**PET_MOVED, **change}
-    out = _migrate(h, "--apply", kb=[MOUNT, PET], queue=[queued])
-    assert h.code == 1
-    assert out[1] == PET_LINE + f"｜不搬：佇列已有這個詞，內容不同（{queued['status']}、{queued['origin']}）"
-    assert out[-2:] == ["[kb_review] 搬完 1 列、不搬 1 列",
-                        "[kb_review] 不搬的詞：先跑一次 auto-kb（它會把已收錄的詞移出佇列），再重跑 migrate"]
-    assert (h.db.rows[KB], _terms(h, QUEUE)["ペット"]) == ([PET], queued)
-    assert "マウント" in _terms(h, QUEUE)
-
-
-def test_the_listing_counts_the_rows_it_will_not_move(h):
-    out = _migrate(h, queue=[{**PET_MOVED, "status": "rejected"}])
-    assert (h.code, _writes(h)) == (0, [])
-    assert out[-2] == "[kb_review] 乾跑：要搬 1 列、不搬 1 列，沒有寫入；加 --apply 才搬"
-
-
-@pytest.mark.parametrize("fault, step", [
-    ({"fails": [(QUEUE, "insert", "ペット")]}, "寫佇列」：模擬失敗"),
-    ({"ignored": [(QUEUE, "insert", "ペット")]}, "讀回佇列」：跟寫入的不一樣（None）"),
-    ({"fails": [(KB, "delete", "ペット")]}, "刪 knowledge_base 那一列」：模擬失敗"),
-    ({"ignored": [(KB, "delete", "ペット")]}, "讀回 knowledge_base」：那一列還在"),
-])
-def test_the_first_failure_stops_the_migration(h, fault, step):
-    out = _migrate(h, "--apply", **fault)
-    assert h.code == 1
-    assert out[-2:] == ["[kb_review] 已搬完 0 列；停下的這一列之後還有 1 列沒有動", "[kb_review] 停在「ペット：" + step]
-    assert PET in h.db.rows[KB]
-    assert MOUNT in h.db.rows[KB]
-    assert "マウント" not in _terms(h, QUEUE)
-
-
-def test_a_row_made_manual_after_the_listing_is_not_deleted(h):
-    out = _migrate(h, "--apply", kb=[PET], between={(KB, "delete", "ペット"): lambda rows: rows[KB][0].update(auto_generated=False)})
-    assert (h.code, out[-1]) == (1, "[kb_review] 停在「ペット：讀回 knowledge_base」：那一列還在")
-    assert h.db.rows[KB] == [{**PET, "auto_generated": False}]
-
-
-def test_a_failure_on_a_later_row_keeps_the_rows_already_moved(h):
-    out = _migrate(h, "--apply", fails=[(QUEUE, "insert", "マウント")])
-    assert (h.code, out[-2]) == (1, "[kb_review] 已搬完 1 列；停下的這一列之後還有 0 列沒有動")
-    assert (list(_terms(h, QUEUE)), MOUNT in h.db.rows[KB], PET in h.db.rows[KB]) == (["ペット"], True, False)
+def test_migrate_is_no_longer_a_subcommand(h):
+    row = _kb("ペット", "寵物", auto_generated=True)
+    h.run("migrate", "--since", "2026-12-20T12:00:00Z", "--apply", kb=[row])
+    assert (h.code, h.clients, h.db.calls) == (2, [], [])
+    assert (h.db.rows[KB], h.db.rows[QUEUE]) == ([row], [])
+    assert "invalid choice: 'migrate'" in h.err
+    h.run("--help")
+    # 說明文字的折行可能切在字中間，拿掉空白再找
+    assert (h.code, "migrate" in "".join("".join(h.out).split())) == (0, False)
 
 
 # ── 每一個呼叫都失敗一次 ───────────────────────────────────────
@@ -603,9 +530,12 @@ COMMANDS = {
     "list": (("list",), {"queue": [OMEGA]}),
     "confirm": (("confirm", "ペット", "--tw", "召喚獸"), {"queue": [MOVED]}),
     "reject": (("reject", "オメガ"), {"queue": [OMEGA]}),
-    "migrate": (("migrate", "--since", SINCE, "--apply"), {"kb": [PET, MOUNT], "articles": ARTICLES}),
-    "resume": (("migrate", "--since", SINCE, "--apply"), {"kb": [PET], "queue": [PET_MOVED], "articles": ARTICLES}),
 }
+
+
+def test_the_table_covers_every_subcommand(h):
+    h.run("--help")
+    assert "{" + ",".join(COMMANDS) + "}" in "".join(h.out)
 
 
 @pytest.mark.parametrize("name", COMMANDS)
@@ -621,7 +551,7 @@ def test_any_call_that_raises_stops_the_command(h, name):
         assert out[-1].startswith("[kb_review] 停在「") and out[-1].endswith("」：模擬失敗")
 
 
-@pytest.mark.parametrize("name", ["confirm", "reject", "migrate"])
+@pytest.mark.parametrize("name", ["confirm", "reject"])
 def test_any_write_that_is_not_stored_stops_the_command(h, name):
     argv, data = COMMANDS[name]
     h.run(*argv, **data)
