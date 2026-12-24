@@ -17,11 +17,13 @@ function article(id, week_id, over = {}) {
 }
 
 /** 假的 PostgREST：每次最多回 cap 列、照 order 排；order 分不出先後的列，第偶數次讀取時順序倒過來；failAt 是第幾次讀取回 503。 */
-function fakeArticles(rows, { cap = 1000, failAt = null } = {}) {
+// arriving 是第一次讀取之後才寫進來的一列。
+function fakeArticles(rows, { cap = 1000, failAt = null, arriving = null } = {}) {
   const reads = [], offsets = new Set();
   globalThis.fetch = async input => {
     const url = new URL(input);
     reads.push(url);
+    if (arriving && reads.length === 2) rows = [...rows, arriving];
     if (url.origin + url.pathname !== ENV.SUPABASE_URL + '/rest/v1/articles') return reply({ message: 'no such table' }, 404);
     if (reads.length === failAt) return reply({ message: 'upstream down' }, 503);
     const q = url.searchParams;
@@ -166,3 +168,23 @@ for (const failAt of [1, 2]) {
     assert.ok(!('ai_tags' in body), '讀不到時不能回標籤');
   });
 }
+
+/** 1500 篇（每週 115 篇、最新一週 5 篇，每篇一個自己的標籤），與第一次讀取之後才寫進來的第 1501 篇（在最新一週）。 */
+function arrivingMidRead() {
+  const one = i => article(i + 1, '2026-W' + (10 + Math.floor(i / 115)), { analysis: { tags: ['篇' + (i + 1)] } });
+  return { rows: Array.from({ length: 1500 }, (_, i) => one(i)), arriving: one(1500) };
+}
+
+// 新文章的 id 最大：照 id 由小到大逐頁讀，它排在最後。排在最前面的話，後面每一頁都被往後推一格，頁交界的那一篇會算兩次。
+test('/api/weeks：讀到一半有新文章寫進來，每一篇仍然各算一次', async () => {
+  const { rows, arriving } = arrivingMidRead();
+  fakeArticles(rows, { arriving });
+  assert.deepEqual((await getWeeks()).map(w => w.article_count), [6, ...Array(13).fill(115)]);
+});
+
+test('/api/tags：讀到一半有新文章寫進來，每一篇仍然各算一次', async () => {
+  const { rows, arriving } = arrivingMidRead();
+  fakeArticles(rows, { arriving });
+  const counts = Object.values((await getTags()).ai_tags);
+  assert.deepEqual([counts.length, Math.max(...counts)], [1501, 1]);
+});
