@@ -63,8 +63,14 @@ class _Table:
     def insert(self, rows):
         return _Query(self, "insert", rows)
 
+    def upsert(self, row, **_options):
+        return _Query(self, "upsert", row)
+
     def update(self, patch):
         return _Query(self, "update", patch)
+
+    def delete(self):
+        return _Query(self, "delete")
 
     def _run(self, q):
         if self.name == "knowledge_base":
@@ -78,6 +84,14 @@ class _Table:
                 self.db.kb.extend(rows)
                 self.db.inserted.extend(rows)
                 return rows
+        if self.name == "kb_review_queue":
+            if q.op == "select":
+                return [dict(r) for r in self.db.queue[q.window]]
+            if q.op == "upsert":
+                if q.payload["jp_term"] in self.db.insert_fails:
+                    raise RuntimeError(f"模擬寫入失敗：{q.payload['jp_term']}")
+                self.db.queue.append(q.payload)
+                return []
         if self.name == "articles":
             if q.op == "select":
                 return [dict(a) for a in self.db.articles[q.window]]
@@ -94,7 +108,7 @@ class _Table:
 class _FakeDB:
     def __init__(self, kb, articles, insert_fails=None):
         self.kb, self.articles = kb, articles
-        self.updates, self.inserted = [], []
+        self.updates, self.inserted, self.queue = [], [], []
         # 指定的 jp_term 寫入時拋例外，用來咬 Step 4「寫入失敗要吞掉並繼續」那條分支。
         self.insert_fails = insert_fails or set()
 
@@ -273,13 +287,14 @@ def test_excluded_term_keeps_original_word(run_main):
     assert "極神" not in summary, "極神 是陸服詞，不該被正規化表帶進來"
 
 
-# ── Step 4：Gemini 回應 → knowledge_base 寫入 ──────────────────────────────
+# ── Step 4：Gemini 回應 → 待確認佇列 ───────────────────────────────────────
 #
-# 09-04 逐行查證時這塊是零覆蓋：假 client 一直有收集 `db.inserted`，但沒有任何測試
-# 讀它，所以三條跳過／容錯分支都沒被咬到。以下四條對應 Step 4 的四條路徑。
+# 09-04 逐行查證時這塊是零覆蓋，以下五條當時咬的是 knowledge_base 的寫入。
+# spec 024 FR-007 起回答只存成 kb_review_queue 的建議：不寫術語庫，也不拿去改文章。
+# 佇列本身的行為（狀態、略過、計數）在 test_auto_kb_review_queue.py。
 
-def test_step4_inserts_valid_entry_and_patches_article(run_main):
-    """正常路徑：寫進 KB，且**同一輪**就把文章裡的標記換掉（`newly_added` 餵進 Step 5）。"""
+def test_step4_stores_valid_entry_as_suggestion_and_leaves_article(run_main):
+    """正常路徑：存成待確認的建議；術語庫零寫入，文章裡的標記留著等確認。"""
     arts = [_article(20, "討伐 [[絶バハムート討滅戦]] 的隊伍")]
     db = run_main([], arts, gemini_entries=[{
         "jp_term": "絶バハムート討滅戦", "tw_term": "絕巴哈姆特討滅戰",
@@ -287,27 +302,28 @@ def test_step4_inserts_valid_entry_and_patches_article(run_main):
     }])
 
     assert db.gemini_calls == [["絶バハムート討滅戦"]]
-    assert db.inserted == [{
-        "jp_term": "絶バハムート討滅戦", "tw_term": "絕巴哈姆特討滅戰",
+    [row] = db.queue
+    assert {k: row[k] for k in ("jp_term", "status", "suggested_tw", "en_term", "category", "notes")} == {
+        "jp_term": "絶バハムート討滅戦", "status": "suggested", "suggested_tw": "絕巴哈姆特討滅戰",
         "en_term": "UCoB", "category": "副本", "notes": "4.11（2018）",
-        "auto_generated": True,
-    }], "寫入的欄位要逐字相符，且 auto_generated 必須為 True"
-    assert _summary(db, 20) == "討伐 絕巴哈姆特討滅戰 的隊伍"
+    }
+    assert db.inserted == [], "未經確認的詞不可以進術語庫"
+    assert _summary(db, 20) == "討伐 [[絶バハムート討滅戦]] 的隊伍"
+    assert db.updates == []
 
 
 def test_step4_fills_optional_fields_with_empty_string(run_main):
-    """Gemini 只回必要欄位時，`en_term`／`category`／`notes` 補空字串（`or ""`）而非 None。"""
+    """Gemini 只回必要欄位時，`en_term`／`category`／`notes` 補空字串而非 None。"""
     arts = [_article(21, "打完 [[オメガ]] 之後")]
     db = run_main([], arts, gemini_entries=[{"jp_term": "オメガ", "tw_term": "歐米茄"}])
 
-    assert db.inserted == [{
-        "jp_term": "オメガ", "tw_term": "歐米茄",
-        "en_term": "", "category": "", "notes": "", "auto_generated": True,
-    }]
+    [row] = db.queue
+    assert (row["suggested_tw"], row["en_term"], row["category"], row["notes"]) == ("歐米茄", "", "", "")
+    assert db.inserted == []
 
 
 def test_step4_skips_entry_missing_a_required_field(run_main):
-    """缺 `jp_term` 或 `tw_term` 的項目跳過——不寫 KB，也不拿它去改文章。"""
+    """缺 `jp_term` 或 `tw_term` 的項目跳過——不存成建議，也不拿它去改文章。"""
     arts = [_article(22, "地名 [[グリダニア]] 與 [[ウルダハ]]")]
     db = run_main([], arts, gemini_entries=[
         {"jp_term": "グリダニア", "tw_term": ""},   # tw 空字串
@@ -315,7 +331,7 @@ def test_step4_skips_entry_missing_a_required_field(run_main):
         {"tw_term": "只有繁中"},                     # jp 整個缺席
     ])
 
-    assert db.inserted == []
+    assert [r["jp_term"] for r in db.queue if r["status"] == "suggested"] == [], "缺欄位的項目不該存成建議"
     assert _summary(db, 22) == "地名 [[グリダニア]] 與 [[ウルダハ]]", "跳過的項目不該改到文章"
     assert db.updates == []
 
@@ -334,14 +350,15 @@ def test_step4_skips_term_already_in_kb(run_main):
         {"jp_term": "某個未知地名", "tw_term": "某個地名"},
     ])
 
-    assert [r["jp_term"] for r in db.inserted] == ["某個未知地名"]
-    assert _summary(db, 23) == "從 某個地名 出發"
+    assert [r["jp_term"] for r in db.queue] == ["某個未知地名"]
+    assert db.inserted == []
+    assert _summary(db, 23) == "從 [[某個未知地名]] 出發"
 
 
 def test_step4_insert_failure_is_swallowed_and_loop_continues(run_main):
     """某一筆寫入拋例外 → 記 warning 並繼續下一筆（Auto-KB 全程 non-blocking）。
 
-    失敗那筆**不可以**進 `newly_added`，否則文章會被改成一個 KB 裡並不存在的譯名。
+    寫入失敗的詞留著標記，下一次 run 會再送一次。
     """
     arts = [_article(24, "[[前一個詞]] 與 [[後一個詞]]")]
     db = run_main([], arts, gemini_entries=[
@@ -349,8 +366,8 @@ def test_step4_insert_failure_is_swallowed_and_loop_continues(run_main):
         {"jp_term": "後一個詞", "tw_term": "後譯"},
     ], insert_fails={"前一個詞"})
 
-    assert [r["jp_term"] for r in db.inserted] == ["後一個詞"], "第二筆必須照樣寫入"
-    assert _summary(db, 24) == "[[前一個詞]] 與 後譯", "寫入失敗的詞不該被替換掉"
+    assert [(r["jp_term"], r["status"]) for r in db.queue] == [("後一個詞", "suggested")], "第二筆必須照樣寫入"
+    assert _summary(db, 24) == "[[前一個詞]] 與 [[後一個詞]]"
 
 
 # ── `call_gemini`：回應解析與重試 ──────────────────────────────────────────

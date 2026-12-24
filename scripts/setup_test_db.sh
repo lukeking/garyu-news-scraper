@@ -24,6 +24,7 @@ fi
 
 # 套用順序：基礎 schema → db/ 的早期 migration → 交通管線的 migration。
 # 這個順序是實測出來的（2026-07-27），不是憑檔名猜的。
+# db/knowledge_base.sql 不依賴別的檔：正式環境的表是在 dashboard 建的，這份只給本機。
 FILES=(
     db/supabase_schema.sql
     db/supabase_migrations/001_add_content_fingerprint.sql
@@ -37,6 +38,8 @@ FILES=(
     supabase_migrations/004_hot_topic_novelty.sql
     supabase_migrations/005_add_image_url.sql
     supabase_migrations/006_vector_extension_schema.sql
+    supabase_migrations/007_kb_review_queue.sql
+    db/knowledge_base.sql
 )
 
 for f in "${FILES[@]}"; do
@@ -49,10 +52,9 @@ for f in "${FILES[@]}"; do
     fi
 done
 
-# 授權給 service_role。表是用 postgres 這個角色透過 psql 直接建的，不會自動帶上
-# Supabase 平常給的 grant，所以 PostgREST 會回 42501 permission denied。
-# 只授權 service_role（測試用的那把金鑰），不給 anon／authenticated——
-# 這些表沒有 RLS，給 anon 等於本機任何人拿 anon key 就能讀寫。
+# 授權給 service_role。2026-12-22 量到本機的預設權限（pg_default_acl）會讓 postgres 用 psql 建的表
+# 自動授權給 anon、authenticated、service_role，所以這一段對 service_role 是多一層保險，不是必要條件。
+# 這裡只寫 service_role（測試用的那把金鑰），不另外授權給 anon／authenticated。
 docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -q <<'SQL' >/dev/null
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;

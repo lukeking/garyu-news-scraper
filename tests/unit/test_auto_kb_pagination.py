@@ -36,7 +36,7 @@ class _Query:
 class _Server:
     def __init__(self, cap, kb=(), articles=()):
         self.cap, self.reads = cap, 0
-        self.rows = {"knowledge_base": [dict(r) for r in kb], "articles": [dict(a) for a in articles]}
+        self.rows = {"knowledge_base": [dict(r) for r in kb], "articles": [dict(a) for a in articles], "kb_review_queue": []}
         self.updates, self.inserted = [], []
 
     def table(self, name):
