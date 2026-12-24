@@ -44,7 +44,7 @@
 **Goal**: 送模型時附詞根譯名、人工詞根的使用情境、已知例外與理由；偏離要寫理由；三態 log。
 **Independent Test**: 用過去 9 次 run 的待譯詞重放現在的術語庫；造好的模型回答檢查三態。
 
-- [ ] T011 [US1] 把 `main` merge 進 `feat/kb-base-term-consistency`（`#281`），解衝突後跑一次全套，摘要行寫進 `#281` 內文
+- [-] T011 [US1] 把 `main` merge 進 `feat/kb-base-term-consistency`（`#281`），解衝突後跑一次全套，摘要行寫進 `#281` 內文
 - [ ] T012 [US1] [FR-001, FR-002, FR-003, FR-004, FR-013] 先寫測試 `tests/unit/test_term_consistency.py`：人工詞根附第一句；空白、「EN 直查」、以 ⚠️／日期／【 開頭的不附；自動詞根只有譯名；例外渲染在對應詞根底下；例外表 10 組每組有類別與理由
 - [ ] T013 [US1] [FR-001, FR-002, FR-003, FR-004] 照 `contracts/auto-kb-prompt.md` 改 `src/term_consistency.py`（例外表帶類別與理由、詞根段吃 notes 與 `auto_generated`），T012 轉綠
 - [ ] T014 [US1] [FR-005, FR-006, FR-015, FR-016] 先寫測試 `tests/unit/test_auto_kb_patching.py`：讀術語庫帶 notes 與 `auto_generated`；`deviation_reason` 進佇列、不進術語庫與 `auto_kb_entries.json`；三態與「附了 N 個詞根」的 log 逐字；prompt 的白名單含「魔物」、含技能名預設的規則
