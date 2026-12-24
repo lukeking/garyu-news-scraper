@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src import artifacts, run_mode
+from src import artifacts, run_mode, term_consistency
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -120,9 +120,10 @@ USER_PROMPT_TMPL = """\
 規則：
 1. 只回傳你有高把握的術語（來源：官方 TW 補丁說明 > TW 維基/社群慣用）
 2. 對沒把握或資訊不足的術語，直接省略，不要猜測
-3. 回傳嚴格 JSON 陣列格式，每個元素包含：jp_term, tw_term, en_term, category, notes
-4. category 必須是以下之一：遊戲、資料片、資料片縮寫、副本、副本縮寫、職能、職業、職業縮寫、技能、道具、裝備、貨幣、地點、系統、功能、功能縮寫、機制、角色、角色縮寫、任務、社交、公告、更新
+3. 回傳嚴格 JSON 陣列格式，每個元素包含：jp_term, tw_term, en_term, category, notes, deviation_reason（選填，只在偏離已收錄詞根的譯法時）
+4. category 必須是以下之一：遊戲、資料片、資料片縮寫、副本、副本縮寫、職能、職業、職業縮寫、技能、道具、裝備、貨幣、地點、系統、功能、功能縮寫、機制、角色、角色縮寫、魔物、任務、社交、公告、更新
 5. 若無任何把握的術語，回傳空陣列 []
+6. 日文全漢字的職業技能名，預設照用漢字、只改成繁體字形；有官方另譯時照官方
 
 待翻譯術語（每行一個）：
 {terms_list}
@@ -150,9 +151,17 @@ QUEUE_ORIGINS = (_AUTO_KB, _MIGRATED)
 _ANSWER_FIELDS = ("jp_term", "tw_term", "en_term", "category", "notes", "deviation_reason")
 
 
-def call_gemini(terms: list[str], api_key: str, model_name: str) -> list[dict]:
+def call_gemini(terms: list[str], api_key: str, model_name: str, kb_rows: list[dict] | None = None) -> list[dict]:
     terms_list = "\n".join(terms)
     user_prompt = USER_PROMPT_TMPL.format(terms_list=terms_list)
+    # 待翻譯術語含既有詞根（パーティリスト 含 パーティ）時，把詞根的譯法、使用情境與已知例外一起給模型
+    bases = term_consistency.attached_bases(terms, kb_rows or [])
+    user_prompt += term_consistency.base_terms_section(bases)
+    logger.info("詞根段：附了 %d 個詞根（%d 個附了使用情境、%d 個附了已知例外）",
+                len(bases), sum(bool(b.usage) for b in bases), sum(bool(b.exceptions) for b in bases))
+    for b in bases:
+        if not b.usage:
+            logger.info("  • %s：沒附使用情境（%s）", b.jp, b.no_usage)
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}"
@@ -261,7 +270,9 @@ def _run(mode: str) -> None:
     # tw_term is needed so [[Chinese term]] markers written by the pipeline
     # aren't mistakenly sent to Gemini as unknown Japanese terms.
     try:
-        kb_rows = _select_all(lambda: supabase.table("knowledge_base").select("jp_term, tw_term"), "jp_term")
+        kb_rows = _select_all(
+            lambda: supabase.table("knowledge_base").select("jp_term, tw_term, notes, auto_generated"), "jp_term"
+        )
         existing_jp: set[str] = {str(r["jp_term"]) for r in kb_rows}
         # tw_term→tw_term map lets Step 5 strip brackets from [[TW term]] that are
         # already translated; value equals key because no further mapping is needed.
@@ -331,7 +342,7 @@ def _run(mode: str) -> None:
         logger.info("未知術語都已有建議或已駁回，這一次不送模型")
     else:
         # Step 3 — call Gemini
-        reply = call_gemini(to_send, gemini_api_key, gemini_model)
+        reply = call_gemini(to_send, gemini_api_key, gemini_model, kb_rows)
         if not isinstance(reply, list):
             logger.warning("模型的回答不是清單（%s），這一次沒有新建議", type(reply).__name__)
         elif not reply:
@@ -392,6 +403,7 @@ def _run(mode: str) -> None:
         _report_would_write(mode, would_write, sorted(unknown_terms))
     else:
         logger.info("待確認：新建建議 %d 個；格式不合略過 %d 個（逐項印原因）", len(suggested), malformed)
+    _report_base_term_consistency(suggested, known_jp)
 
     # Step 5 — inline re-resolution
     # replacement_map covers: (a) already-known tw→tw so [[TW term]] brackets get
@@ -548,6 +560,31 @@ def _remove_from_queue(supabase, terms: list[str], why: str, **only) -> int:
         except Exception as exc:
             logger.warning("無法從佇列移除 %s（%s）：%s", term, why, exc)
     return removed
+
+
+def _report_base_term_consistency(suggested: list[dict], known_jp: dict[str, str]) -> None:
+    """這次的建議裡原文含詞根的，分三種印進 log（個數是新詞數），已確認的例外另印個數；沒沿用又沒理由的，加一行
+    Actions annotation。只報告，不擋建議進佇列。"""
+    checked = term_consistency.check_new_terms(suggested, known_jp)
+    if not checked:
+        return
+    by_state = {s: [c for c in checked if c.state == s] for s in (
+        term_consistency.FOLLOWED, term_consistency.EXPLAINED, term_consistency.UNEXPLAINED)}
+    unexplained = by_state[term_consistency.UNEXPLAINED]
+    logger.info("========== 詞根一致性 ==========")
+    logger.info("  沿用詞根：%d 個", len(by_state[term_consistency.FOLLOWED]))
+    logger.info("  沒沿用、有理由：%d 個", len(by_state[term_consistency.EXPLAINED]))
+    for c in by_state[term_consistency.EXPLAINED]:
+        for base, base_tw in c.missed:
+            logger.info("    • %s → %s：詞根 %s 譯為 %s；理由：%s", c.jp, c.tw, base, base_tw, c.reason)
+    logger.info("  沒沿用、沒理由：%d 個", len(unexplained))
+    for c in unexplained:
+        for base, base_tw in c.missed:
+            logger.info("    • %s → %s：詞根 %s 譯為 %s", c.jp, c.tw, base, base_tw)
+    logger.info("  已確認的例外：%d 個", sum(c.state == term_consistency.EXCEPTED for c in checked))
+    logger.info("================================")
+    if unexplained:
+        print(f"::warning::術語收錄：{len(unexplained)} 個新詞的譯名沒沿用詞根譯法，清單在「詞根一致性」那段 log", flush=True)
 
 
 def _analysis_output_rows() -> list[dict]:
