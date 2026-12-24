@@ -21,7 +21,7 @@ function row(jp_term, over = {}) {
 
 /** 假的 PostgREST：每次最多回 cap 列、只回 select 點名的欄位、沒排序時每次順序不同；failAt 是第幾次讀取回 503。 */
 function fakeQueue(rows, { cap = 1000, failAt = null } = {}) {
-  const reads = [];
+  const reads = [], offsets = new Set();
   globalThis.fetch = async input => {
     const url = new URL(input);
     reads.push(url);
@@ -32,6 +32,9 @@ function fakeQueue(rows, { cap = 1000, failAt = null } = {}) {
     if (/^jp_term(\.asc)?$/.test(q.get('order') || '')) out.sort((a, b) => (a.jp_term < b.jp_term ? -1 : 1));
     else out = out.map((_, i) => out[(i + reads.length * 37) % out.length]);
     const offset = Number(q.get('offset') || 0);
+    // 同一個 offset 讀第二次＝頁碼沒有前進：丟錯讓測試紅，不然逐頁讀的迴圈會卡死。
+    if (offsets.has(offset)) throw new Error(`offset=${offset} 讀了兩次`);
+    offsets.add(offset);
     const limit = Math.min(Number(q.get('limit') || cap), cap);
     const cols = (q.get('select') || '*').split(',');
     const pick = r => (cols[0] === '*' ? r : Object.fromEntries(cols.map(c => [c, r[c]])));

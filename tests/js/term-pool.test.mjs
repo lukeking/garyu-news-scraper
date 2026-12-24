@@ -55,12 +55,18 @@ async function openPage({ pool = () => respond({ terms: TERMS }), weeksDown = fa
   return page;
 }
 
-test('術語池列出端點回的每一個詞、照端點的順序；已經定稿的詞就算文章裡還有標記也不列', async () => {
+test('術語池列出端點回的每一個詞；已經定稿的詞就算文章裡還有標記也不列', async () => {
   const page = await openPage();
   assert.deepEqual(page.names(), TERM_NAMES);
   assert.ok(page.visible(), '有詞時術語池要顯示');
   assert.deepEqual(page.poolCalls, ['?content_type=ffxiv']);
   assert.deepEqual(page.logs, []);
+});
+
+test('照端點給的順序畫，前端不自己重排', async () => {
+  const reversed = [...TERMS].reverse();
+  const page = await openPage({ pool: () => respond({ terms: reversed }) });
+  assert.deepEqual(page.names(), reversed.map(t => t.term));
 });
 
 test('切週、切標籤篩選都不影響術語池：內容不變，端點只讀一次', async () => {
@@ -102,6 +108,8 @@ test('上面的案例涵蓋 migration 007 允許的每一個 status', () => {
 
 // jsdom 讀不懂頁內的 border: 1px solid var(--border)，實線那半是空字串，所以只問是不是虛線。
 test('有建議的標籤是虛線框，沒有建議的不是（頁內樣式與 shared.css 疊起來算）', async () => {
+  // 兩條規則的特異度一樣，後載入的贏：shared.css 排到頁內 <style> 前面，真的瀏覽器裡就變回實線。
+  assert.ok(PAGE.indexOf('</style>') < PAGE.indexOf('href="shared.css"'), 'shared.css 要在頁內 <style> 之後載入');
   const page = await openPage({ html: STYLES + BODY });
   assert.deepEqual(page.names(), TERM_NAMES);
   const dashed = Object.fromEntries(page.tags().map((t, i) =>
@@ -136,6 +144,8 @@ const FAILURES = {
   '還沒部署的 Worker 回 404': [() => respond({ error: 'Not found' }, 404), /HTTP 404/],
   '連不上': [() => Promise.reject(new Error('Failed to fetch')), /Failed to fetch/],
   '回應不是 JSON': [() => Promise.resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }), /Unexpected token/],
+  '回 200 但沒有 terms': [() => respond({}), /terms/],
+  '回 200 但 terms 不是清單': [() => respond({ terms: null }), /terms/],
 };
 for (const [name, [pool, reason]] of Object.entries(FAILURES)) {
   test(`${name}：術語池不顯示，console 印一句原因，文章照樣列出`, async () => {

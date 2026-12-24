@@ -617,7 +617,9 @@ async function renderTermPool() {
   try {
     const res = await fetch(`${API_BASE}/term-pool?content_type=${C.contentType}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    terms = (await res.json()).terms;
+    const body = await res.json();
+    if (!Array.isArray(body.terms)) throw new Error('回應沒有 terms 清單');
+    terms = body.terms;
   } catch (e) {
     console.warn(`術語池讀不到，不顯示：${e.message}`);
   }
