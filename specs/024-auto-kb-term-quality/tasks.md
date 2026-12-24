@@ -60,8 +60,8 @@
 - [X] T017 [US3] [FR-011] 在 `workers/api/src/index.js` 加 `GET /api/term-pool`（`contracts/term-pool-api.md`），T034 轉綠
 - [X] T018 [US3] [FR-011] 先寫測試（`pages/shared` 的 `node --test`）：`renderTermPool` 讀端點、跟週次無關、建議標成未確認、端點失敗時不顯示並印原因
 - [X] T019 [US3] [FR-011] 改 `pages/shared/app.js` 的 `renderTermPool` 與 `pages/shared/shared.css` 的未確認樣式，T018 轉綠
-- [-] T032 [US2] [FR-008] 先寫測試再改 `scripts/kb_review.py` 的 `confirm`：確認時能改 `en_term`、`category` 與 notes（現在只能用 `--tw` 換譯名、用 `--note` 在 notes 後面加一句，其餘原樣帶進術語庫）；`contracts/review-queue.md` 與 FR-008 的字句（現在只寫可以改譯名）跟著改。起因：2026-12-23 確認遷移的 15 個詞時，三列的英文名、分類與 notes 要另寫腳本直接改（`#285` 留言 `issuecomment-7993842428`）。併進片 3 的 PR（已定 2026-12-23）
-- [-] T033 [US2] [FR-014] 拿掉 `scripts/kb_review.py` 的 `migrate` 子指令（已定 2026-12-24）：「含這個譯名的文章」是字串比對，譯名是常用詞時會配到無關的文章（2026-12-23：`靈魂` 配到 5 篇，只有 1 篇是那個技能），而這個比對只存在 `migrate` 裡；遷移在 2026-12-23 做完，2026-12-24 讀 prod 的 `kb_review_queue` 是 0 列。先改測試（`migrate` 的測試拿掉，加一條這個子指令已不存在的測試），再拿掉程式、`contracts/review-queue.md` 的那一段（連同長度下限那個未定）與其他提到它的地方（先搜再改）。`confirm` 與 auto-kb 對 `origin = migrated` 的列的處理不動（提案：資料表的 CHECK 仍允許這個來源，拿掉要連 `scripts/auto_kb.py` 與 schema 一起改）。併進片 3 的 PR（已定 2026-12-23）
+- [X] T032 [US2] [FR-008] 先寫測試再改 `scripts/kb_review.py` 的 `confirm`：確認時能改 `en_term`、`category` 與 notes（現在只能用 `--tw` 換譯名、用 `--note` 在 notes 後面加一句，其餘原樣帶進術語庫）；`contracts/review-queue.md` 與 FR-008 的字句（現在只寫可以改譯名）跟著改。起因：2026-12-23 確認遷移的 15 個詞時，三列的英文名、分類與 notes 要另寫腳本直接改（`#285` 留言 `issuecomment-7993842428`）。併進片 3 的 PR（已定 2026-12-23）
+- [X] T033 [US2] [FR-014] 拿掉 `scripts/kb_review.py` 的 `migrate` 子指令（已定 2026-12-24）：「含這個譯名的文章」是字串比對，譯名是常用詞時會配到無關的文章（2026-12-23：`靈魂` 配到 5 篇，只有 1 篇是那個技能），而這個比對只存在 `migrate` 裡；遷移在 2026-12-23 做完，2026-12-24 讀 prod 的 `kb_review_queue` 是 0 列。先改測試（`migrate` 的測試拿掉，加一條這個子指令已不存在的測試），再拿掉程式、`contracts/review-queue.md` 的那一段（連同長度下限那個未定）與其他提到它的地方（先搜再改）。`confirm` 與 auto-kb 對 `origin = migrated` 的列的處理不動（提案：資料表的 CHECK 仍允許這個來源，拿掉要連 `scripts/auto_kb.py` 與 schema 一起改）。併進片 3 的 PR（已定 2026-12-23）
 - [ ] T020 [US3] 片 3 的 PR：`python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md GNS-20261203-95z`，同一個 PR 用 `backlog.py add` 開讀回那一列（`due:` 是片 3 merge 後第一次排程 auto-kb 的隔天）
 
 ## Phase 6: Polish & Cross-Cutting
