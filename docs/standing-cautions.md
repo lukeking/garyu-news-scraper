@@ -111,7 +111,8 @@ sequences 一併撤銷；既有的表不受影響。2026-12-22 量到這個專�
   不是錯誤，讀的程式分不出「表是空的」和「key 不對」：同一天用它數 `articles`、`hot_topic_reports`、
   `knowledge_base`，三張都回 0 列，service role 數得到列。量的只有這一把（它是哪個角色的 key 沒有記），`authenticated` 的 key 沒有量過。
   撤掉授權之後讀到的是 `42501 permission denied`（prod 用同一把 key 讀 `kb_review_queue` 是 HTTP 401；本機用 `SET ROLE anon` 驗過）。
-  這三張既有的表對這兩個角色的授權由 `supabase_migrations/008_revoke_legacy_table_grants.sql` 撤掉（已定 2026-12-24）。
+  這三張既有的表對這兩個角色的授權由 `supabase_migrations/008_revoke_legacy_table_grants.sql` 撤掉（已定 2026-12-24；prod 2026-12-25 套用，
+  同一把 key 讀這三張表從 0 列變成 HTTP 401、`42501`）。
 - 只給 `service_role`。不要照通知信的範本也給 `anon`／`authenticated`：沒有任何元件用這兩個角色。
 - **本機整合測試抓不到漏寫**：本機測試庫的預設權限（`pg_default_acl`）讓 `postgres` 建的新表自動授權給三個角色（2026-12-22 量），
   `scripts/setup_test_db.sh` 在所有 SQL 套用完之後又把 public 的每張表都授權給 `service_role`，所以漏寫 GRANT 的新表本機照樣會過。

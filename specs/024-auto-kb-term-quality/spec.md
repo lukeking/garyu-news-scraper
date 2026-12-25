@@ -44,6 +44,10 @@
 - Q: prod 三張既有的表（`articles`、`hot_topic_reports`、`knowledge_base`）對 `anon`、`authenticated` 的授權撤不撤？ → A: 撤，另一個 PR（已定 2026-12-24；tasks T035、T036）。2026-12-24 讀 prod：三張表 RLS 開著、沒有 policy，兩個角色各有完整授權；repo 裡的程式（Python、Actions、Worker）都先拿 `service_role` 的 key。
 - Q: 確認一個建議時，除了譯名還要能改什麼？ → A: 英文名、類別與 notes（tasks T032）。起因：2026-12-23 確認遷移的 15 個詞時，三列的這三欄要另寫腳本直接改（`#285` 留言 `issuecomment-7993842428`）。FR-008 的字句跟著改；旗標的名字、空字串的意思與類別不對白名單是提案（2026-12-24），寫在 `contracts/review-queue.md`。
 
+### Session 2026-12-25
+
+- Q: 008 撤三張既有的表的授權時，`articles_id_seq`、`knowledge_base_id_seq` 對 `anon`、`authenticated` 的授權（2026-12-25 讀 prod：各是 `rwU`）要不要一起撤？ → A: 不撤，只撤表（已定 2026-12-25；007 也只撤表）。prod 套用 008 之後這兩個 sequence 的授權仍在，讀數在 `#294` 內文。
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 新詞沿用詞根的譯法，沒沿用時說得出理由 (Priority: P1)
