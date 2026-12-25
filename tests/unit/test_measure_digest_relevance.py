@@ -920,13 +920,13 @@ def test_replay_never_prints_summary_text(gem, monkeypatch, capsys):
 
 
 def test_real_baseline_with_its_revisions_gives_the_recorded_weekly_counts():
-    """evaluation.md「逐週彙總（T005）」的兩欄：每週選進的離題、池裡的離題（套用改判之後）。"""
+    """evaluation.md「複核後的逐週彙總（T017）」的前兩欄：每週選進的離題、池裡的離題（套用改判之後）。"""
     rows, applied = m.load_baseline(m.BASELINE_FILE, m.REVISIONS_FILE)
     weeks = sorted({r["week"] for r in rows})
-    assert (len(rows), applied) == (315, 1)
+    assert (len(rows), applied) == (315, 24)
     assert weeks == ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
-    assert [sum(r["week"] == w and r["selected"] and r["verdict"] == "離題" for r in rows) for w in weeks] == [4, 1, 5, 6, 2, 6, 6]
-    assert [sum(r["week"] == w and r["verdict"] == "離題" for r in rows) for w in weeks] == [15, 5, 10, 9, 5, 8, 15]
+    assert [sum(r["week"] == w and r["selected"] and r["verdict"] == "離題" for r in rows) for w in weeks] == [4, 2, 5, 7, 11, 8, 12]
+    assert [sum(r["week"] == w and r["verdict"] == "離題" for r in rows) for w in weeks] == [15, 7, 10, 10, 15, 10, 23]
 
 
 def test_no_mode_exits_2_without_loading_env(gem, monkeypatch, capsys):
