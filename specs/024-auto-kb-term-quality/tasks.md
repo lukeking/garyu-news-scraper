@@ -80,7 +80,7 @@
 **Goal**: `articles`、`hot_topic_reports`、`knowledge_base` 只留 `service_role` 的授權，拿錯 key 讀到的是權限錯誤，不是 0 列。
 **Independent Test**: 本機測試庫用 `anon` 讀這三張表得到 `42501`；prod 套用後讀回 `information_schema.role_table_grants`。
 
-- [ ] T035 新的 `supabase_migrations/008_*.sql`：撤掉 `anon`、`authenticated` 在 `articles`、`hot_topic_reports`、`knowledge_base` 的全部授權；`scripts/setup_test_db.sh` 的 FILES 加這一支；先寫測試（做法照 T031 對 `kb_review_queue` 的那一條）；`docs/standing-cautions.md`「這三張既有的表仍有這兩個角色的授權」那一句跟著改。開工前先查 repo 以外有沒有東西用這兩個角色讀這三張表（2026-12-24 只查了 repo 裡的程式：都經 `service_role`）
+- [-] T035 新的 `supabase_migrations/008_*.sql`：撤掉 `anon`、`authenticated` 在 `articles`、`hot_topic_reports`、`knowledge_base` 的全部授權；`scripts/setup_test_db.sh` 的 FILES 加這一支；先寫測試（做法照 T031 對 `kb_review_queue` 的那一條）；`docs/standing-cautions.md`「這三張既有的表仍有這兩個角色的授權」那一句跟著改。開工前先查 repo 以外有沒有東西用這兩個角色讀這三張表（2026-12-24 只查了 repo 裡的程式：都經 `service_role`）
 - [ ] T036 prod 套用（開跑前要核可）並讀回授權，讀數寫進那個 PR 的內文
 
 ## Dependencies & Execution Order

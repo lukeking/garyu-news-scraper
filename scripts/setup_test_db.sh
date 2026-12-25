@@ -40,6 +40,8 @@ FILES=(
     supabase_migrations/006_vector_extension_schema.sql
     supabase_migrations/007_kb_review_queue.sql
     db/knowledge_base.sql
+    # 008 撤的三張表裡，knowledge_base 由上一行建：排在它之後。
+    supabase_migrations/008_revoke_legacy_table_grants.sql
 )
 
 for f in "${FILES[@]}"; do
