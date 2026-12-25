@@ -98,7 +98,7 @@ gh run download <run id> -n ffxiv-pool -D dry-run-<run id>/ffxiv-pool
 ## 五個計數
 
 `scripts/dry_run_counts.py` 在開頭與結尾各取一次（`take`），最後比對兩份（`compare`）；有任何一項不同或未取得，比對那一步失敗，job 跟著失敗。
-它只發 GET。列數用 PostgREST 的 `Prefer: count=exact` 從回應的 `Content-Range` 總數取，不抓列，所以不受單次 1000 列的上限影響（BACKLOG `GNS-20261103-f71`）。
+它只發 GET。列數用 PostgREST 的 `Prefer: count=exact` 從回應的 `Content-Range` 總數取，不抓列，所以不受單次 1000 列的上限影響（上限的量測原本記在 BACKLOG `GNS-20261103-f71`，那一列已移出：`git log -S "GNS-20261103-f71" -- specs/BACKLOG.md`）。
 取不到的項目寫「未取得：原因」，不補值；未取得在比對時算沒有通過。
 
 spec 的「五個計數」在這裡是八項：報告數沒寫是哪一張表，兩張都數；最後部署時間有兩個站；待確認佇列是術語收錄改成寫進 `kb_review_queue`、不再直接寫術語庫時加的（spec 024，已定 2026-12-22）。
