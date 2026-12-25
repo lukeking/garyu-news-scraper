@@ -69,7 +69,7 @@
 - [X] T021 [SC-001] main 用 9 次 run 的待譯詞重放現在的術語庫，逐詞比對附了什麼，數字寫進 `#281` 內文
 - [X] T022 [SC-002, FR-005, FR-016] 估呼叫次數給維護者，同意後跑 4 次（研究 R8，那一批加幾個全漢字技能名），三種數字與技能名的建議逐次寫進 `#281` 內文
 - [ ] T023 [SC-005, FR-011] 片 3 部署後：`curl` `/api/term-pool?content_type=ffxiv` 的筆數對 `kb_review_queue` 的唯讀查詢；切三個週次截圖給維護者簽核
-- [ ] T024 spec-wide review（`speckit-implement` step 9a），在 T035 的 PR 跑（已定 2026-12-24：Phase 8 加進來之後，完成最後一個 task 的是那個 PR；片 3 的 PR 在「## 審核」寫自己兩個 review 單位的結果）
+- [X] T024 spec-wide review（`speckit-implement` step 9a），在 T035 的 PR 跑（已定 2026-12-24：Phase 8 加進來之後，完成最後一個 task 的是那個 PR；片 3 的 PR 在「## 審核」寫自己兩個 review 單位的結果）（2026-12-25 跑完：受審 `40a2d67`，16 條 FR 有 3 個缺口、11 條呼叫者有 3 條沒有測試；處置在 Phase 9、`signoff.md` 與 `#294` 內文「審核」）
 
 ## Phase 7: Post-merge read-back
 
