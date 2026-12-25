@@ -35,7 +35,7 @@ python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md <id>                   
 
 | id | 項目 | 觸發點 | 完成標準 |
 |---|---|---|---|
-| `GNS-20261225-k90` | Supabase 的 legacy key（`service_role`、`anon`）換成 secret key：官方文件寫 early 2027 停用，沒有確切日期 | `due: 2027-01-15`<br>官方的說法是「deprecating … in early 2027」（2026-12-25 讀遷移指南），較早的公告寫 Late 2026；日期是提案，排在最早可能的時點附近。換正式的 secret 排在 2026-12-28 那一週的讀回之後，免得跟 spec 024 讀回的第一次 run 混在一起 | 六支 workflow、Worker 與本機 `.env` 都改用 secret key，跑過一整輪排程（daily、兩支週報、auto-kb）結果正常；`SUPABASE_KEY`（舊的 anon）換或拿掉定了並做完；dashboard 停用 legacy key 之後再跑過一次 daily |
+| `GNS-20261225-k90` | Supabase 的 legacy key（`service_role`）換成 secret key：官方文件寫 early 2027 停用，沒有確切日期 | `due: 2027-01-15`<br>官方的說法是「deprecating … in early 2027」（2026-12-25 讀遷移指南），較早的公告寫 Late 2026；日期是提案，排在最早可能的時點附近；做法與進度在下面那一節 | 六支 workflow、Worker 與本機 `.env` 都改用 secret key，跑過一整輪排程（daily、兩支週報、auto-kb）結果正常；`SUPABASE_KEY` 留或拿掉定了並做完；dashboard 停用 legacy key 之後再跑過一次 daily |
 | `GNS-20261224-cbb` | spec 024（auto-kb 的詞經人確認才收錄、術語池不分週）上線後的讀回：片 2、片 3 上線後第一次排程的 auto-kb | `due: 2026-12-29`<br>`auto-kb.yml` 接在 FFXIV 週報（cron 週一 00:00Z）跑完之後；片 3 上線後的第一次是 2026-12-28 那一週的，隔天讀。這個日期假設片 3 在 12-28 之前上線 | `specs/024-auto-kb-term-quality/tasks.md` 的 T025 做完，結果寫進本節與片 4 的 PR：那一次 run 的 log 計數、該 run 時段 `knowledge_base` 0 筆新增、文章 0 筆被未確認的建議修補、術語池列出新建議；第一次確認之後讀回術語庫、文章、術語池。本節「一起處理的」那一批做完，或另定去處 |
 | `GNS-20261214-r3e` | `src/analyzer.py` 的 `load_knowledge_base` 是單次查詢：`knowledge_base` 超過 1000 列之後，FFXIV 分析讀不到後面的術語，不報錯 | `due: 2027-04-05`<br>術語庫 2026-12-14 是 302 列（對 prod 唯讀查），12-07 那次 auto-kb 一週加了 24 個；照每週 24 個，2027-07 前後到 1000 列，日期留約三個月餘裕；下次動 `load_knowledge_base` 時也一起做。`scripts/auto_kb.py` 的同一種查詢已由 `#265` 改成逐頁讀（`GNS-20261201-31s`）（已定 2026-12-14） | `load_knowledge_base` 讀得到全部的列（可沿用 `scripts/auto_kb.py` 的 `_select_all`），並有一條超過 1000 列時會紅的測試（故意改壞看它紅）；或寫明不修的理由 |
 | `GNS-20261212-32x` | 警方紀錄接不接進正式週報（spec 021 的定位與比對只在本機、存下來的週報上跑，FR-013） | `trigger: none — 已觸發，等決定；做法未定，沒有檔案或指令是它的入口`<br>觸發是 spec 021 片 3 量到的對中率（plan「分片」）：即時 A1 對上 1/12、接錯 0，對不上的 11 件裡 9 件推不出日期（`specs/021-accident-site-evidence/evaluation.md`「SC-003 比對」）；週一的週報跑的時候，上一週的事故還不在即時 A1 裡（同檔「T003 第二個樣本」，兩個樣本都不成立） | 決定接或不接，寫明理由。接的話先查 spec 021 兩條沒查證的 Actions 假設（Actions 抓得到原文內文的比例，Actions IP 被媒體擋的觀測在 `GNS-20261005-24s`；Actions 抓得到 data.gov.tw 的三份資料、格式穩定），把上架延遲算進去（週報當下多數事故尚無紀錄），並讓報告引用警方紀錄時標出處：哪一份資料、那一件的日期與地點（FR-011 的報告那一半；spec 021 SC-004 兩次都沒過，同檔「SC-004」；已定 2026-12-12 放進這一列）；或寫明不接的理由 |
@@ -612,13 +612,19 @@ log 兩次都印 `Gemini 呼叫用這條路徑自己的設定：模型尾段=neo
 - 自己組 header 的兩處：`workers/api/src/index.js` 讀資料庫的那個函式、`scripts/dry_run_counts.py`，都同時送 `apikey` 與 `Authorization: Bearer`。
 - 不受影響：Pages 前端（不帶 key）、雲端的驗收 routine（碰不到 Supabase）。本機測試庫用 CLI 自己發的 key，跟 hosted 專案的停用無關；CLI 之後還印不印 `SERVICE_ROLE_KEY`（`scripts/setup_test_db.sh` 讀它）沒有查。
 
-**未定**：
+**探針**（2026-12-25 03:37Z；本機 `.env` 的 `SUPABASE_SERVICE_ROLE_KEY` 換成新的 secret key 之後，對 prod 唯讀）：
 
-- 新 key 同時放在 `Authorization: Bearer` 時 Data API 收不收。supabase-py 預設兩個 header 都送同一把，官方指南又說換掉字串就好，推論收；文件字面寫不要放。
-  用真的新 key 對 prod 做唯讀探針才定案，結果決定自己組 header 的那兩處要不要改。
-- `SUPABASE_KEY`：`supabase_migrations/008_revoke_legacy_table_grants.sql` 之後它讀不到任何一張表，也沒有元件用那個角色。換成 publishable key，還是從 workflow 與那六處退回拿掉，開工時定。
+- 直接打 Data API 讀 `articles`：只送 `apikey` 是 206、2798 列；`apikey` 加 `Authorization: Bearer`（同一把）也是 206、2798 列。所以自己組 header 的那兩處不用改。
+  只送 `Authorization: Bearer` 是 401（No API key found in request）。對照：亂編的 secret key 是 401（Invalid API key）。
+- 真的入口：`scripts/dry_run_counts.py` 的計數（`articles` 2798、`hot_topic_reports` 66、`knowledge_base` 385、`kb_review_queue` 0）跟同一天 02:19Z 用舊 key 讀的相同；
+  supabase-py 讀得到（`src/storage.py` 的 client；`load_knowledge_base` 385 個詞）；Worker 的 `default.fetch` 帶新 key 讀五個端點都是 200，回應跟線上的 Worker（那時還是舊 key）逐字相同，對照用亂編的 key 是 500。
+- 只驗了讀取。用新 key 寫入沒有跑過。
 
-**做法**（提案）：建新 key（只是多兩把）→ 唯讀探針 → 需要的話改 header（一個小 PR）→ 換 GitHub secret 的值（變數名不動）、重新部署 Worker、跑一次不發布的 workflow → 一整輪排程都過了再停用 legacy key。
+**未定**：`SUPABASE_KEY`。本機 `.env` 那一把是 publishable key（新格式，不在停用範圍）；GitHub 上那一把的格式沒有查。`supabase_migrations/008_revoke_legacy_table_grants.sql` 之後它讀不到任何一張表，
+也沒有元件用那個角色。留著，還是從 workflow 與那六處退回拿掉，開工時定。
+
+**做法**：建新 key、唯讀探針（2026-12-25 做完）→ 換 GitHub secret 的值（變數名不動）→ 手動觸發 `deploy-worker.yml`（它只在 `workers/api/**` 有改動時自己跑，換 secret 不會讓 Worker 拿到新值）→ 跑一次不發布的 workflow → 一整輪排程都過了再停用 legacy key。
+換 GitHub secret 排在 2026-12-25 的 daily 讀完之後（已定 2026-12-25）：那一次 daily 是 008 撤權後的第一次，先讀它，失敗時才分得出是哪一邊造成的。
 
 ## 這份清單自己的訊號
 
