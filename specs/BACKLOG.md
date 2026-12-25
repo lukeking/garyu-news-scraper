@@ -621,10 +621,22 @@ log 兩次都印 `Gemini 呼叫用這條路徑自己的設定：模型尾段=neo
   supabase-py 讀得到（`src/storage.py` 的 client；`load_knowledge_base` 385 個詞）；Worker 的 `default.fetch` 帶新 key 讀五個端點都是 200，回應跟線上的 Worker（那時還是舊 key）逐字相同，對照用亂編的 key 是 500。
 - 只驗了讀取。用新 key 寫入沒有跑過。
 
+**換 GitHub secret 之後的讀回**（2026-12-25。`production` environment 的 `SUPABASE_SERVICE_ROLE_KEY` 在 04:37Z 換成新的 secret key，時間是 `gh secret list` 的更新時間；
+repo 層沒有同名的 secret，六支 workflow 都跑在 `production`）：
+
+- 換之前先讀了 008 撤權後的第一次 daily（run `51721337569`，04:02Z，還是舊 key）：成功，新增 12 筆。
+- 手動觸發 `deploy-worker.yml`（run `51725796534`，04:38Z）成功。之後線上的 Worker 七個端點都是 200，筆數跟換之前相同
+  （FFXIV 週次 34、交通週次 33、標籤 376、術語池 0、熱點報告 66、2026-W52 的 FFXIV 60 篇與交通 96 篇）。
+- 不發布的 workflow（run `51725809173`，交通、第一級）成功：六項計數都讀得到（`articles` 2810、`hot_topic_reports` 66、buffer 645、彙整池未分析 36、
+  術語庫 385、待確認佇列 0），前後八項相同；log 沒有 401、`42501`、Traceback。
+- 這些成功分不出用的是哪一把：新舊兩把現在都有效，secret 裡如果還是舊的那一把，這些也都會成功。依據只有順序（secret 的更新時間早於這兩次執行）；
+  定案要等停用 legacy key 之後還跑得過。
+- 還沒驗：用新 key 寫入（第一次是 2026-12-26 的 daily）；FFXIV 週報與 auto-kb 的路徑（2026-12-28 那一週的排程）。
+
 **未定**：`SUPABASE_KEY`。本機 `.env` 那一把是 publishable key（新格式，不在停用範圍）；GitHub 上那一把的格式沒有查。`supabase_migrations/008_revoke_legacy_table_grants.sql` 之後它讀不到任何一張表，
 也沒有元件用那個角色。留著，還是從 workflow 與那六處退回拿掉，開工時定。
 
-**做法**：建新 key、唯讀探針（2026-12-25 做完）→ 換 GitHub secret 的值（變數名不動）→ 手動觸發 `deploy-worker.yml`（它只在 `workers/api/**` 有改動時自己跑，換 secret 不會讓 Worker 拿到新值）→ 跑一次不發布的 workflow → 一整輪排程都過了再停用 legacy key。
+**做法**：建新 key、唯讀探針（2026-12-25 做完）→ 換 GitHub secret 的值（變數名不動）→ 手動觸發 `deploy-worker.yml`（它只在 `workers/api/**` 有改動時自己跑，換 secret 不會讓 Worker 拿到新值）→ 跑一次不發布的 workflow（到這一步 2026-12-25 做完，讀回在上面）→ 一整輪排程都過了再停用 legacy key，停用之後再讀一次 daily。
 換 GitHub secret 排在 2026-12-25 的 daily 讀完之後（已定 2026-12-25）：那一次 daily 是 008 撤權後的第一次，先讀它，失敗時才分得出是哪一邊造成的。
 
 ## 這份清單自己的訊號
