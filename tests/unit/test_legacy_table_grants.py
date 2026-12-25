@@ -31,3 +31,10 @@ def test_setup_script_applies_it_after_each_table_is_created():
     for table, creator in CREATED_BY.items():
         assert re.search(rf"CREATE TABLE (IF NOT EXISTS )?(public\.)?{table}\b", _read(creator), re.I), f"{creator} 沒有建 {table}"
         assert files.index(creator) < files.index(MIGRATION), f"{MIGRATION} 排在建 {table} 的 {creator} 之前"
+
+
+def test_setup_script_grants_only_to_service_role():
+    """腳本最後那段補授權若寫進別的角色，本機會把 008 撤掉的授權加回去。"""
+    grants = re.findall(r"^(?:GRANT|ALTER DEFAULT PRIVILEGES) .*$", _read("scripts/setup_test_db.sh"), re.M)
+    assert grants, "找不到腳本的補授權那一段：這條測試沒有東西可比"
+    assert [line for line in grants if not line.endswith(" TO service_role;")] == []
