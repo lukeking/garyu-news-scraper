@@ -632,7 +632,9 @@ repo 層沒有同名的 secret，六支 workflow 都跑在 `production`）：
   術語庫 385、待確認佇列 0），前後八項相同；log 沒有 401、`42501`、Traceback。
 - 這些成功分不出用的是哪一把：新舊兩把現在都有效，secret 裡如果還是舊的那一把，這些也都會成功。依據只有順序（secret 的更新時間早於這兩次執行）；
   定案要等停用 legacy key 之後還跑得過。
-- 還沒驗：用新 key 寫入（第一次是 2026-12-26 的 daily）；FFXIV 週報與 auto-kb 的路徑（2026-12-28 那一週的排程）。
+- 換之後的第一次寫入：2026-12-26 的 daily（run `51911307511`，06:47:41Z 建立、06:49:52Z 結束）成功。log 有「traffic buffer upsert 完成：11 筆新增（week_id=2026-W52）」，
+  對 `articles` 的 upsert（`POST`，`on_conflict=link`）回 201；1909 行裡 0 行有 401、`42501`、`permission denied`、Traceback。跟上面一樣分不出用的是哪一把。
+- 還沒驗：FFXIV 週報與 auto-kb 的路徑（2026-12-28 那一週的排程）。
 
 **未定**：`SUPABASE_KEY`。本機 `.env` 那一把是 publishable key（新格式，不在停用範圍）；GitHub 上那一把的格式沒有查。`supabase_migrations/008_revoke_legacy_table_grants.sql` 之後它讀不到任何一張表，
 也沒有元件用那個角色。留著，還是從 workflow 與那六處退回拿掉，開工時定。
