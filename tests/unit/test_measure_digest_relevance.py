@@ -1,5 +1,6 @@
-"""`measure_digest_relevance.py rulings`（spec 022 T008）：用真的判斷入口判裁定集與三篇樣本，印不一致的列與彙總。
-邊界只換資料庫、裁定檔與 requests.post（假回應照 prompt 裡的標題給判定），判斷、prompt、解析都跑真的。"""
+"""`measure_digest_relevance.py`（spec 022）：rulings（T008）用真的判斷入口判裁定集與三篇樣本，印不一致的列與彙總；
+replay（T015）拿基準那幾週的池跑真的判斷與選材，對基準算選進的離題與誤殺。
+邊界只換資料庫、裁定檔、基準檔、pipeline 設定與 requests.post（假回應照 prompt 裡的標題給判定），判斷、prompt、解析、選材都跑真的。"""
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ sys.path.insert(0, _REPO)
 sys.path.insert(0, _SCRIPTS)
 
 import measure_digest_relevance as m  # noqa: E402
+import src.pipeline_config as pipeline_config  # noqa: E402
 import src.storage as storage  # noqa: E402
 from src import analyzer  # noqa: E402
 
@@ -555,3 +557,389 @@ def test_help_does_not_load_env_or_touch_the_database(gem, monkeypatch, capsys):
         m.main(["rulings", "--help"])
     assert e.value.code == 0 and gem.db.calls == [] and gem.prompts == []
     assert "relevance-rulings.jsonl" in capsys.readouterr().out
+
+
+# ── 重播（T015）──────────────────────────────────────────────────────────────
+
+CATEGORY = "道安政策"
+CFG = {"quality_floor": 0.4, "max_articles": 4, "trigger_count": 2, "include_categories": ["科技執法"]}
+WEEK_A, WEEK_B = "2026-11-02", "2026-11-09"
+RUNS = {WEEK_A: "111", WEEK_B: "222"}
+POOL_COLUMNS = "link,title,source,major_category,initial_quality_score,summary"
+# 編號、週、類別、品質分數、資料庫的摘要、基準判定、當時有沒有選進、假判斷
+# （None：32 的分數低於設定的下限 0.4、高於程式預設的 0.18，不該送判；下限沒照設定就會送）
+POOL = [
+    (21, WEEK_A, "道安政策", 0.95, "normal", "離題", True, "離題"),
+    (22, WEEK_A, "科技執法", 0.90, SAME, "切題", True, "離題"),
+    (23, WEEK_A, "道安政策", 0.85, SAME, "切題", True, "切題"),
+    (24, WEEK_A, "道安政策", 0.80, "normal", "切題", True, "離題"),
+    (25, WEEK_A, "科技執法", 0.75, "normal", "離題", False, "切題"),
+    (26, WEEK_A, "道安政策", 0.70, None, "離題", False, "切題"),
+    (27, WEEK_A, "道安政策", 0.65, "", "切題", False, "離題"),
+    (28, WEEK_A, "道安政策", 0.60, "normal", "離題", False, "切題"),
+    (29, WEEK_A, "道安政策", 0.55, "normal", "切題", False, "切題"),
+    (30, WEEK_A, "科技執法", 0.50, SAME, "離題", False, "離題"),
+    (31, WEEK_A, "道安政策", 0.45, SAME, "切題", False, "離題"),
+    (32, WEEK_A, "道安政策", 0.30, SAME, "切題", False, None),
+    (41, WEEK_B, "道安政策", 0.90, "normal", "切題", True, "切題"),
+    (42, WEEK_B, "道安政策", 0.80, "normal", "切題", True, "切題"),
+    (43, WEEK_B, "科技執法", 0.70, SAME, "切題", True, "切題"),
+    (44, WEEK_B, "道安政策", 0.60, "normal", "離題", True, "離題"),
+    (45, WEEK_B, "道安政策", 0.50, "normal", "離題", False, "離題"),
+]
+REPLAY_HEAD = [
+    "基準 17 列、2 週，套用改判 1 列",
+    "套用設定：quality_floor=0.4 max_articles=4 include_categories=['科技執法']",
+    "2026-11-02（run 111）：池 12 篇（只有標題 7）、有效池 11 篇；現行選材 4 篇跟當時選進的相同",
+    "2026-11-09（run 222）：池 5 篇（只有標題 1）、有效池 5 篇；現行選材 4 篇跟當時選進的相同",
+]
+SUMMARY_A = "2026-11-02｜選進的離題 3（只依標題 1、有摘要 2；當時 1）｜誤殺 4（只依標題 3、有摘要 1）｜排除 6/11"
+SUMMARY_B = "2026-11-09｜選進的離題 1（只依標題 0、有摘要 1；當時 2）｜誤殺 0（只依標題 0、有摘要 0）｜排除 2/5"
+
+
+def _link(n):
+    return f"https://r.test/{n}"
+
+
+def _source(n):
+    return "甲報" if n % 2 else "乙報"
+
+
+def _pool_rows():
+    return [{"link": _link(n), "title": _title(n), "source": _source(n), "major_category": cat,
+             "initial_quality_score": q, "summary": _summary_of(n, kind)} for n, _, cat, q, kind, _, _, _ in POOL]
+
+
+def _baseline():
+    """檔案順序故意反過來（後面的週、低分的在前），重播要自己照週次與分數排。"""
+    return [{"week": week, "run": RUNS[week], "title": _title(n), "link": _link(n), "selected": selected,
+             "verdict": base, "reason": f"基準理由{n}", "basis": "摘要", "judged_by": "agent", "reviewed": False}
+            for n, week, _, _, _, base, selected, _ in reversed(POOL)]
+
+
+def _revisions():
+    return [{"week": WEEK_B, "title": _title(41), "link": _link(41), "from": "切題", "to": "離題",
+             "reason": "改判理由", "decided": "2026-12-14"}]
+
+
+def _jsonl(rows):
+    return rows if isinstance(rows, str) else "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+
+
+def _replay(g, monkeypatch, capsys, *argv, baseline=None, revisions=None, pool=None, cfg=CFG, verdicts=None):
+    for name, attr, rows in (("baseline.jsonl", "BASELINE_FILE", _baseline() if baseline is None else baseline),
+                             ("revisions.jsonl", "REVISIONS_FILE", _revisions() if revisions is None else revisions)):
+        (g.tmp / name).write_text(_jsonl(rows), encoding="utf-8")
+        monkeypatch.setattr(m, attr, str(g.tmp / name))
+    g.db.articles[:] = _pool_rows() if pool is None else pool
+    g.verdicts.update({_title(n): (v, f"判斷理由{n:02d}") for n, *_, v in POOL if v})
+    g.verdicts.update(verdicts or {})
+    monkeypatch.setattr(pipeline_config, "load_pipeline_config",
+                        lambda *a, **k: {"category_digest": {CATEGORY: cfg} if cfg else {}})
+    code = m.main(["replay", *argv])
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def _pool_line(n, kind, *marks):
+    week = next(w for k, w, *_ in POOL if k == n)
+    return "｜".join([week, kind, _title(n), _source(n), f"判斷原因：判斷理由{n:02d}", *marks, _link(n)])
+
+
+def test_replay_fixture_preconditions():
+    only = [n for n, _, _, _, kind, *_ in POOL
+            if analyzer._is_title_only_article({"title": _title(n), "summary": _summary_of(n, kind)})]
+    assert only == [22, 23, 26, 27, 30, 31, 32, 43]
+    assert len({(week, q) for _, week, _, q, *_ in POOL}) == len(POOL)
+
+
+def test_replay_judges_each_weeks_effective_pool_once_in_quality_order(gem, monkeypatch, capsys):
+    """基準檔的順序是反的；送判的是有效池（低於品質下限的 32 不送），照分數由高到低，週次由早到晚。"""
+    code, _, _ = _replay(gem, monkeypatch, capsys)
+    assert code == 0
+    assert [_titles(p) for p in gem.prompts] == [[_title(n) for n in range(21, 32)], [_title(n) for n in range(41, 46)]]
+    assert [p.splitlines()[0][:12] for p in gem.prompts] == ["以下是「道安政策」彙整的"] * 2
+    assert f"標題：{_title(26)}\n    摘要：（僅標題）" in gem.prompts[0]
+    assert f"標題：{_title(25)}\n    摘要：{_normal(25)}" in gem.prompts[0]
+
+
+def test_replay_prints_the_baseline_the_config_and_each_weeks_pool_first(gem, monkeypatch, capsys):
+    _, out, _ = _replay(gem, monkeypatch, capsys)
+    assert out.splitlines()[:5] == REPLAY_HEAD + ["重播 2 週，每週呼叫 1 次判斷"]
+
+
+def test_replay_counts_selected_off_topic_and_false_kills_split_by_title_only(gem, monkeypatch, capsys):
+    """23 是選進、只有標題、基準切題：只依標題要是數整批選進的會多 1；30 是排除、只有標題、基準離題：誤殺同理。"""
+    _, out, _ = _replay(gem, monkeypatch, capsys)
+    head, lines = _section(out, f"=== {WEEK_A}")
+    assert head == "=== 2026-11-02（run 111）==="
+    assert lines[:4] == [
+        MODEL_LINE, "判斷有執行",
+        "選進 4 篇：離題 3（只依標題 1、有摘要 2；當時選進的離題 1）",
+        "排除 6/11：誤殺 4（只依標題 3、有摘要 1）、基準也是離題 2",
+    ]
+
+
+def test_replay_lists_selected_off_topic_then_every_excluded_article(gem, monkeypatch, capsys):
+    _, out, _ = _replay(gem, monkeypatch, capsys)
+    assert _section(out, f"=== {WEEK_A}")[1][4:] == [
+        _pool_line(25, "選進的離題"), _pool_line(26, "選進的離題", "只依標題"), _pool_line(28, "選進的離題"),
+        _pool_line(21, "排除", "基準離題"), _pool_line(22, "排除", "基準切題", "誤殺", "只依標題"),
+        _pool_line(24, "排除", "基準切題", "誤殺"), _pool_line(27, "排除", "基準切題", "誤殺", "只依標題"),
+        _pool_line(30, "排除", "基準離題", "只依標題"), _pool_line(31, "排除", "基準切題", "誤殺", "只依標題"),
+    ]
+
+
+def test_replay_applies_the_revisions_before_counting(gem, monkeypatch, capsys):
+    """41 原判切題、改判離題：套用了才是選進的離題，當時選進的離題也多它一篇。這一週切題的只有 3 篇，不拿離題的補到 4。"""
+    _, out, _ = _replay(gem, monkeypatch, capsys)
+    assert _section(out, f"=== {WEEK_B}")[1] == [
+        MODEL_LINE, "判斷有執行",
+        "選進 3 篇：離題 1（只依標題 0、有摘要 1；當時選進的離題 2）",
+        "排除 2/5：誤殺 0（只依標題 0、有摘要 0）、基準也是離題 2",
+        _pool_line(41, "選進的離題"), _pool_line(44, "排除", "基準離題"), _pool_line(45, "排除", "基準離題"),
+    ]
+    _, out, _ = _replay(gem, monkeypatch, capsys, revisions=[])
+    assert out.splitlines()[0] == "基準 17 列、2 週，套用改判 0 列"
+    assert _section(out, f"=== {WEEK_B}")[1][2:] == [
+        "選進 3 篇：離題 0（只依標題 0、有摘要 0；當時選進的離題 1）",
+        "排除 2/5：誤殺 0（只依標題 0、有摘要 0）、基準也是離題 2",
+        _pool_line(44, "排除", "基準離題"), _pool_line(45, "排除", "基準離題"),
+    ]
+
+
+def test_replay_applies_every_revision_and_says_how_many(gem, monkeypatch, capsys):
+    """兩列改判：41 切題→離題、44 離題→切題。44 被排除而基準改成切題，算誤殺；當時選進的離題少它一篇。"""
+    second = {"week": WEEK_B, "title": _title(44), "link": _link(44), "from": "離題", "to": "切題",
+              "reason": "改判理由", "decided": "2026-12-20"}
+    _, out, _ = _replay(gem, monkeypatch, capsys, revisions=_revisions() + [second])
+    assert out.splitlines()[0] == "基準 17 列、2 週，套用改判 2 列"
+    assert _section(out, f"=== {WEEK_B}")[1][2:] == [
+        "選進 3 篇：離題 1（只依標題 0、有摘要 1；當時選進的離題 1）",
+        "排除 2/5：誤殺 1（只依標題 0、有摘要 1）、基準也是離題 1",
+        _pool_line(41, "選進的離題"), _pool_line(44, "排除", "基準切題", "誤殺"), _pool_line(45, "排除", "基準離題"),
+    ]
+
+
+def test_replay_summary_has_one_line_per_week(gem, monkeypatch, capsys):
+    code, out, _ = _replay(gem, monkeypatch, capsys)
+    assert code == 0 and _section(out, "=== 重播彙總") == (
+        "=== 重播彙總 ===", ["判斷有執行 2/2 週", SUMMARY_A, SUMMARY_B])
+
+
+def _fail_http(gem, monkeypatch):
+    gem.fail = {2}
+    return "呼叫失敗", {}
+
+
+def _fail_contract(gem, monkeypatch):
+    return "", {_title(44): ("不確定", "判定值不合契約")}
+
+
+def _judge_wrapper(monkeypatch, on_week_b):
+    real = analyzer.judge_digest_relevance
+    monkeypatch.setattr(analyzer, "judge_digest_relevance", lambda articles, label: (
+        on_week_b(real, articles, label) if articles[0]["link"] == _link(41) else real(articles, label)))
+
+
+def _fail_raise(gem, monkeypatch):
+    def boom(real, articles, label):
+        raise RuntimeError("boom")
+
+    _judge_wrapper(monkeypatch, boom)
+    return "呼叫失敗：RuntimeError", {}
+
+
+def _fail_misaligned(gem, monkeypatch):
+    _judge_wrapper(monkeypatch, lambda real, articles, label: (real(articles, label)[0][::-1], ""))
+    return "ValueError: 相關性判定對不上有效池", {}
+
+
+@pytest.mark.parametrize("fail", [_fail_http, _fail_contract, _fail_raise, _fail_misaligned],
+                         ids=["http-500", "bad-verdict-value", "judge-raises", "verdicts-misaligned"])
+def test_replay_week_whose_judgment_did_not_run_is_marked_and_not_counted(gem, monkeypatch, capsys, fail):
+    """第二週的判斷沒有執行：那一週不印篇數（印了誤殺會是 0），彙總標成不算數、給重跑的參數；第一週照算，exit 0。"""
+    reason, verdicts = fail(gem, monkeypatch)
+    code, out, _ = _replay(gem, monkeypatch, capsys, verdicts=verdicts)
+    assert code == 0
+    week_b = _section(out, f"=== {WEEK_B}")[1]
+    assert re.fullmatch(rf"判斷沒有執行：{re.escape(reason)}.*（照現行選材，這一次不算數）", week_b[-1])
+    assert not [l for l in week_b if l.startswith(("判斷有執行", "選進", "排除", WEEK_B))]
+    summary = _section(out, "=== 重播彙總")[1]
+    assert summary[:2] == ["判斷有執行 1/2 週", SUMMARY_A] and len(summary) == 4
+    assert re.fullmatch(rf"{WEEK_B}｜判斷沒有執行，不算數：{re.escape(reason)}.*", summary[2])
+    assert summary[3] == f"沒有執行的週要重跑：replay --week {WEEK_B}"
+    assert "誤殺 0" not in out and _title(44) not in out
+
+
+def test_replay_week_option_runs_only_those_weeks(gem, monkeypatch, capsys):
+    code, out, _ = _replay(gem, monkeypatch, capsys, "--week", WEEK_B)
+    assert code == 0 and [_titles(p) for p in gem.prompts] == [[_title(n) for n in range(41, 46)]]
+    assert out.splitlines()[:4] == REPLAY_HEAD[:2] + REPLAY_HEAD[3:] + ["重播 1 週，每週呼叫 1 次判斷"]
+    assert _section(out, "=== 重播彙總")[1] == ["判斷有執行 1/1 週", SUMMARY_B]
+    assert [c[2] for c in gem.db.calls if c[0] == "in_"] == [[_link(n) for n in (45, 44, 43, 42, 41)]]
+
+
+def test_replay_week_not_in_the_baseline_exits_2_before_reading_the_database(gem, monkeypatch, capsys):
+    code, out, err = _replay(gem, monkeypatch, capsys, "--week", WEEK_B, "--week", "2026-01-05")
+    assert code == 2 and gem.prompts == [] and gem.db.calls == [] and out == ""
+    assert "基準沒有這幾週：2026-01-05（有的是 2026-11-02、2026-11-09）" in err
+
+
+def test_replay_check_prints_the_inputs_and_never_calls_the_judge(gem, monkeypatch, capsys):
+    code, out, _ = _replay(gem, monkeypatch, capsys, "--check")
+    assert code == 0 and gem.prompts == []
+    assert out.splitlines() == REPLAY_HEAD + ["--check：只檢查輸入，不呼叫判斷"]
+
+
+def _drift_baseline_bad_verdict(b, r, p):
+    b[0]["verdict"] = "無法判斷"
+    return "baseline.jsonl 第 1 行的 verdict 是 '無法判斷'，不是 切題／離題"
+
+
+def _drift_baseline_selected_not_bool(b, r, p):
+    b[1]["selected"] = "yes"
+    return "baseline.jsonl 第 2 行的 selected 是 'yes'，不是 true／false"
+
+
+def _drift_baseline_duplicate(b, r, p):
+    b.append(dict(b[0]))
+    return f"baseline.jsonl 第 18 行跟前面的列重複：{WEEK_B} {_link(45)}"
+
+
+def _drift_revision_unknown(b, r, p):
+    r[0]["link"] = _link(99)
+    return f"revisions.jsonl 第 1 行改判的文章不在基準裡：{WEEK_B} {_link(99)}"
+
+
+def _drift_revision_from(b, r, p):
+    r[0]["from"] = "離題"
+    return "revisions.jsonl 第 1 行的 from 是 '離題'，基準那一列現在是 '切題'"
+
+
+def _drift_revision_to(b, r, p):
+    r[0]["to"] = "保留"
+    return "revisions.jsonl 第 1 行的 to 是 '保留'，不是 切題／離題"
+
+
+def _drift_database_missing(b, r, p):
+    p[:] = [a for a in p if a["link"] != _link(29)]
+    return f"資料庫找不到 1 個連結：\n  {_link(29)}"
+
+
+def _drift_category(b, r, p):
+    next(a for a in p if a["link"] == _link(30))["major_category"] = "號誌設備"
+    return f"2026-11-02：1 篇不在重建的池裡（資料庫的類別不在 道安政策 與匯流的類別裡）：\n  {_link(30)}"
+
+
+def _drift_score(b, r, p):
+    next(a for a in p if a["link"] == _link(45))["initial_quality_score"] = 0.99
+    return "2026-11-09：現行選材跟當時選進的不同（多 1、少 1）"
+
+
+@pytest.mark.parametrize("drift", [
+    _drift_baseline_bad_verdict, _drift_baseline_selected_not_bool, _drift_baseline_duplicate,
+    _drift_revision_unknown, _drift_revision_from, _drift_revision_to,
+    _drift_database_missing, _drift_category, _drift_score,
+], ids=lambda f: f.__name__[7:])
+def test_replay_input_drift_exits_2_before_any_judge_call(gem, monkeypatch, capsys, drift):
+    b, r, p = _baseline(), _revisions(), _pool_rows()
+    words = drift(b, r, p)
+    code, out, err = _replay(gem, monkeypatch, capsys, baseline=b, revisions=r, pool=p)
+    assert code == 2 and gem.prompts == [] and out == ""
+    assert words in err
+
+
+def test_replay_baseline_lines_that_are_not_json_objects_exit_2(gem, monkeypatch, capsys):
+    lines = _jsonl(_baseline()).splitlines()
+    code, out, err = _replay(gem, monkeypatch, capsys, baseline="\n".join([lines[0], "not json", "", "[1]", *lines[1:]]) + "\n")
+    assert code == 2 and gem.prompts == [] and out == ""
+    assert "baseline.jsonl 第 2 行不是 JSON 物件" in err and "baseline.jsonl 第 4 行不是 JSON 物件" in err
+
+
+def test_replay_revision_lines_that_are_not_json_objects_exit_2(gem, monkeypatch, capsys):
+    code, out, err = _replay(gem, monkeypatch, capsys, revisions="not json\n\n[1]\n" + _jsonl(_revisions()))
+    assert code == 2 and gem.prompts == [] and out == ""
+    assert "revisions.jsonl 第 1 行不是 JSON 物件" in err and "revisions.jsonl 第 3 行不是 JSON 物件" in err
+
+
+@pytest.mark.parametrize("name, line, key", [
+    *[("baseline", 4, k) for k in ("week", "run", "title", "link", "selected", "verdict")],
+    *[("revisions", 1, k) for k in ("week", "link", "from", "to")],
+], ids=str)
+def test_replay_a_row_missing_any_required_field_exits_2_before_reading_the_database(gem, monkeypatch, capsys, name, line, key):
+    """欄位清單用字面值寫：照腳本的常數參數化，常數少一個欄位時案例也跟著少一個。"""
+    b, r = _baseline(), _revisions()
+    del (b if name == "baseline" else r)[line - 1][key]
+    code, out, err = _replay(gem, monkeypatch, capsys, baseline=b, revisions=r)
+    assert code == 2 and gem.prompts == [] and gem.db.calls == [] and out == ""
+    assert f"{name}.jsonl 第 {line} 行缺欄位：{key}" in err.splitlines()
+
+
+@pytest.mark.parametrize("cfg, words", [
+    (None, "本機設定的 category_digest 沒有 道安政策"),
+    ({**CFG, "max_articles": 3}, "2026-11-02：現行選材跟當時選進的不同（多 0、少 1）"),
+    ({**CFG, "max_articles": 5}, "2026-11-02：現行選材跟當時選進的不同（多 1、少 0）"),
+    ({**CFG, "quality_floor": 0.62}, "2026-11-09：現行選材跟當時選進的不同（多 0、少 1）"),
+    ({**CFG, "include_categories": []}, "2026-11-02：3 篇不在重建的池裡"),
+], ids=["no-digest-config", "max-articles-lowered", "max-articles-raised", "floor-above-a-selected-article", "siblings-dropped"])
+def test_replay_local_config_that_differs_from_then_exits_2(gem, monkeypatch, capsys, cfg, words):
+    code, out, err = _replay(gem, monkeypatch, capsys, cfg=cfg)
+    assert code == 2 and gem.prompts == [] and out == ""
+    assert words in err
+
+
+def test_replay_judges_the_pool_above_the_configured_quality_floor(gem, monkeypatch, capsys):
+    """下限設 0.5（不是預設的 0.18，也不是其他案例的 0.4）：31（0.45）不送判；現行選材沒變，所以照跑。"""
+    code, out, _ = _replay(gem, monkeypatch, capsys, cfg={**CFG, "quality_floor": 0.5})
+    assert code == 0
+    assert [_titles(p) for p in gem.prompts] == [[_title(n) for n in range(21, 31)], [_title(n) for n in range(41, 46)]]
+    assert out.splitlines()[1:3] == [
+        "套用設定：quality_floor=0.5 max_articles=4 include_categories=['科技執法']",
+        "2026-11-02（run 111）：池 12 篇（只有標題 7）、有效池 10 篇；現行選材 4 篇跟當時選進的相同",
+    ]
+
+
+def test_replay_reads_the_pool_rows_read_only_in_batches_of_ten(gem, monkeypatch, capsys):
+    _replay(gem, monkeypatch, capsys)
+    calls = gem.db.calls
+    assert {c[0] for c in calls} <= {"table", "select", "in_", "execute"}
+    assert {c[1] for c in calls if c[0] == "table"} == {"articles"}
+    assert {c[1] for c in calls if c[0] == "select"} == {POOL_COLUMNS}
+    batches = [c[2] for c in calls if c[0] == "in_"]
+    assert [len(b) for b in batches] == [10, 7]
+    assert sorted(link for b in batches for link in b) == sorted(_link(n) for n, *_ in POOL)
+
+
+def test_replay_never_prints_summary_text(gem, monkeypatch, capsys):
+    _, out, err = _replay(gem, monkeypatch, capsys)
+    assert _pool_line(24, "排除", "基準切題", "誤殺") in out.splitlines()
+    for n, _, _, _, kind, *_ in POOL:
+        if kind == "normal":
+            assert _normal(n)[:20] not in out + err
+
+
+def test_real_baseline_with_its_revisions_gives_the_recorded_weekly_counts():
+    """evaluation.md「抽樣複核後的逐週彙總」的前兩欄：每週選進的離題、池裡的離題（套用改判之後）。"""
+    rows, applied = m.load_baseline(m.BASELINE_FILE, m.REVISIONS_FILE)
+    weeks = sorted({r["week"] for r in rows})
+    assert (len(rows), applied) == (315, 38)
+    assert weeks == ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
+    assert [sum(r["week"] == w and r["selected"] and r["verdict"] == "離題" for r in rows) for w in weeks] == [5, 4, 6, 9, 12, 11, 13]
+    assert [sum(r["week"] == w and r["verdict"] == "離題" for r in rows) for w in weeks] == [17, 9, 11, 12, 16, 15, 24]
+
+
+def test_no_mode_exits_2_without_loading_env(gem, monkeypatch, capsys):
+    monkeypatch.setattr(m, "load_env_and_analyzer", lambda: pytest.fail("沒給模式不該載 .env"))
+    with pytest.raises(SystemExit) as e:
+        m.main([])
+    assert e.value.code == 2 and gem.db.calls == [] and gem.prompts == []
+
+
+def test_replay_help_does_not_load_env_or_touch_the_database(gem, monkeypatch, capsys):
+    monkeypatch.setattr(m, "load_env_and_analyzer", lambda: pytest.fail("--help 不該載 .env"))
+    with pytest.raises(SystemExit) as e:
+        m.main(["replay", "--help"])
+    out = capsys.readouterr().out
+    assert e.value.code == 0 and gem.db.calls == [] and gem.prompts == []
+    assert "baseline.jsonl" in out and "--week" in out and "--check" in out
