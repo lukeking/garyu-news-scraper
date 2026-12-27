@@ -118,6 +118,22 @@ for (const [total, cap] of [[2300, 1000], [1000, 1000], [1001, 1000], [900, 400]
   });
 }
 
+// T038：假的 PostgREST 只照這四個參數做事，別的不理；端點多帶列的篩選時，回應看起來仍是整張佇列，所以直接看請求。
+const NOT_ROW_FILTERS = new Set(['select', 'order', 'offset', 'limit']);
+
+test('要的是整張佇列：每一次讀取都不帶列的篩選；每一種狀態、有沒有建議的列都在回應裡', async () => {
+  const rows = queueStatuses().flatMap(status => [
+    row(`${status} 沒有建議`, { status }),
+    row(`${status} 有建議`, { status, suggested_tw: '譯名', origin: 'migrated' }),
+  ]);
+  const reads = fakeQueue(rows, { cap: 4 });
+  const terms = await getTerms();
+  const filters = reads.flatMap(u => [...u.searchParams]).filter(([key]) => !NOT_ROW_FILTERS.has(key)).map(pair => pair.join('='));
+  assert.deepEqual(filters, [], '請求帶了列的篩選');
+  assert.ok(reads.length > 1, '要讀不只一頁，這條才看得到後面幾頁的請求');
+  assert.deepEqual(terms.map(t => t.term).sort(), rows.map(r => r.jp_term).sort());
+});
+
 test('佇列是空的：200 與空清單', async () => {
   fakeQueue([]);
   const res = await get();
