@@ -148,7 +148,7 @@ gh run list --workflow auto-kb.yml --limit 3 --json databaseId,createdAt,updated
 ```
 
 - 只有 `articles`、buffer 筆數（可能連彙整池）變多，而 `traffic_daily.yml` 的某一次跟這段時間重疊：多半是每日的交通執行寫進來的（它只新增 buffer 列，不刪、不標已分析）。
-  cron 寫 00:00Z，實際起跑常晚幾個小時，所以要看 run 的 `createdAt`、`updatedAt`，不看 cron。避開那段時間重跑一次，兩份相同才算通過。
+  實際起跑常比 cron 寫的時間晚幾個小時，所以要看 run 的 `createdAt`、`updatedAt`，不看 cron。避開那段時間重跑一次，兩份相同才算通過。
 - 只有部署時間變了：這一項不分 production 與 preview，而 push 到 PR 分支時 Cloudflare Pages 會自己建一次部署
   （2026-11-15 `#225` 的 `f0fd1ef` 上有 `Cloudflare Pages: garyu-traffic-news`、`Cloudflare Pages: garyu-ffxiv-news` 兩項 check；同一天 `main` 的 `6551186` 上沒有，
   別種分支會不會建沒有查）。先看兩份計數的 `taken_at` 之間有沒有 commit 帶這兩項 check：`gh pr checks <PR>` 或

@@ -2,7 +2,7 @@ name: Traffic News Daily Buffer
 
 on:
   schedule:
-    - cron: '0 0 * * 0,2-6'  # 每日 UTC 00:00 = 台灣 08:00（週一由 weekly-traffic.yml 處理）
+    - cron: '56 0 * * 0,2-6'  # 每日 UTC 00:56 = 台灣 08:56（週一由 weekly-traffic.yml 處理）；避開整點：GitHub 的排程在整點最擠
   workflow_dispatch:
 
 permissions:
