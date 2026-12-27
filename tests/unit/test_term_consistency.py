@@ -173,6 +173,20 @@ def test_every_exception_has_a_kind_and_a_reason_of_its_own_and_contains_its_bas
         assert tc.base_terms_for(new, {base: "譯名"}) == [(base, "譯名")], (new, base)
 
 
+def test_a_base_that_contains_an_excepted_base_shows_no_exception():
+    assert _section(["ギルドハウス"], [_row("ギルド", "行會")]) == f"\n{HEAD}\n- ギルド → 行會\n{TAIL}\n"
+
+
+# 名字相近的兩個詞根同時附上，例外只在名字完全相等的那一個底下
+@pytest.mark.parametrize("similar, base, new_term", [
+    ("ギルド", "ギル", "ギルドリーブ"), ("極討滅戦", "討滅戦", "極討滅戦"),
+    ("討伐", "討伐戦", "絶討伐戦"), ("ブランド", "ヒルディブランド", "ヒルディブランド冒険譚"),
+], ids=["starts-with-it", "ends-with-it", "is-its-start", "is-its-end"])
+def test_an_exception_is_attached_only_to_the_base_with_exactly_its_name(similar, base, new_term):
+    attached = tc.attached_bases([f"{similar}リスト", f"{base}リスト"], [_row(similar, "譯名甲"), _row(base, "譯名乙")])
+    assert {b.jp: [new for new, *_ in b.exceptions] for b in attached} == {similar: [], base: [new_term]}
+
+
 # ── 新詞的分類（FR-006）────────────────────────────────────────
 
 def test_a_new_term_without_a_base_is_not_listed():
