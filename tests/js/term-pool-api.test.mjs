@@ -120,11 +120,13 @@ for (const [total, cap] of [[2300, 1000], [1000, 1000], [1001, 1000], [900, 400]
 
 // T038：假的 PostgREST 只照這四個參數做事，別的不理；端點多帶列的篩選時，回應看起來仍是整張佇列，所以直接看請求。
 const NOT_ROW_FILTERS = new Set(['select', 'order', 'offset', 'limit']);
+// 佇列裡可以是空值的欄位，「有建議」的列都給值：Worker 多讀其中一欄再照它篩掉列時，回應會少列。
+const FILLED = { en_term: 'Term', category: '分類', notes: '備註', deviation_reason: '理由', suggested_run: '2026-12-21' };
 
 test('要的是整張佇列：每一次讀取都不帶列的篩選；每一種狀態、有沒有建議的列都在回應裡', async () => {
   const rows = queueStatuses().flatMap(status => [
     row(`${status} 沒有建議`, { status }),
-    row(`${status} 有建議`, { status, suggested_tw: '譯名', origin: 'migrated' }),
+    row(`${status} 有建議`, { status, suggested_tw: '譯名', origin: 'migrated', ...FILLED }),
   ]);
   const reads = fakeQueue(rows, { cap: 4 });
   const terms = await getTerms();
