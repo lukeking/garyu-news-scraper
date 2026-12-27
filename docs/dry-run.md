@@ -113,7 +113,7 @@ spec 的「五個計數」在這裡是八項：報告數沒寫是哪一張表，
 | 待確認佇列列數 | `kb_review_queue` 整張表的列數，不分狀態 | `GET /rest/v1/kb_review_queue?select=jp_term&limit=1` | 術語收錄（`auto-kb.yml`）新增的建議與未解的詞、移除已收錄與標記已消失的詞；維護者用 `scripts/kb_review.py` 確認一個詞（`confirm`，刪一列） |
 | 最後部署時間（`garyu-traffic-news`、`garyu-ffxiv-news`） | Cloudflare Pages 專案的 `latest_deployment.created_on`，不分 production 與 preview | `GET https://api.cloudflare.com/client/v4/accounts/<CLOUDFLARE_ACCOUNT_ID>/pages/projects/<專案名>` | 週報的兩個部署步驟、`deploy-pages-*.yml` |
 
-- Supabase 的四張表只用 `SUPABASE_SERVICE_ROLE_KEY`，沒設時靠它們的六項都寫未取得，不退回 `SUPABASE_KEY`（已定 2026-12-22）：同一天量到那把 key 在正式資料庫讀 `articles`、`hot_topic_reports`、`knowledge_base` 都是 HTTP 200、0 列，前後都是 0 會被判成相同。
+- Supabase 的四張表只用 `SUPABASE_SERVICE_ROLE_KEY`，沒設時靠它們的六項都寫未取得，不退回 `SUPABASE_KEY`（已定 2026-12-22）：同一天量到那把 key 在正式資料庫讀 `articles`、`hot_topic_reports`、`knowledge_base` 都是 HTTP 200、0 列，前後都是 0 會被判成相同。`supabase_migrations/008_revoke_legacy_table_grants.sql` 撤掉授權之後（2026-12-25）同一把 key 讀這三張表是 HTTP 401、`42501`（`docs/standing-cautions.md`「新表要在同一份 SQL 授權給 `service_role`」）；現在退回它也數不到（401 會記成未取得），照舊不退回。
 - 數到哪幾張表，由單元測試對程式（`tests/unit/test_dry_run_counts.py`）：它讀這個 workflow 會跑的三支程式（`main.py`、`scripts/traffic_weekly_analysis.py`、`scripts/auto_kb.py`）與 `src/` 裡字面寫出的表名，每一張都要在計數裡。表名放在變數裡的呼叫它讀不到是哪張表，只釘住這種呼叫的個數：個數一變測試就紅，由改的人確認那張表有數。`scripts/` 其他的檔不在這條檢查裡。
 - 部署時間用 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID`，只讀，這個 workflow 沒有部署步驟。
 - 部署時間的讀法照 Cloudflare 的 API 文件（Pages 的 Get project，讀 `result.latest_deployment.created_on`；需要 Pages Read 或 Pages Write 的權限），2026-11-15 讀的。

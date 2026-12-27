@@ -5,7 +5,7 @@
 # ------------------
 # 本 repo 的 schema 散在兩個目錄、編號還互相碰撞（db/supabase_migrations/002 與
 # supabase_migrations/002 是不同的東西），而且正式環境是「手動貼進 Supabase dashboard
-# SQL Editor」套用的——所以 repo 裡從來沒有一個地方寫著「正確的套用順序是什麼」。
+# SQL Editor」套用的（supabase_migrations/008 例外，2026-12-25 用 Supabase connector 套用）——所以 repo 裡從來沒有一個地方寫著「正確的套用順序是什麼」。
 # 這支腳本就是那個地方。刻意不把 SQL 複製進 supabase/migrations/：複製會漂移，
 # 之後有人新增 migration 卻忘了同步，本機測試庫就會悄悄少一個欄位。
 #
