@@ -45,6 +45,12 @@ class _DB:
     def table(self, name):
         return SimpleNamespace(select=lambda cols="*": _Query(self, name, cols))
 
+    from_ = table
+
+    def __getattr__(self, name):
+        self.reads.append(f"client.{name}")
+        return lambda *args, **kwargs: _Query(self, f"client.{name}", "*")
+
 
 @pytest.fixture
 def db(monkeypatch):

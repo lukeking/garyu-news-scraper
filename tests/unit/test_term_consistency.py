@@ -173,6 +173,7 @@ def test_every_exception_has_a_kind_and_a_reason_of_its_own_and_contains_its_bas
         assert tc.base_terms_for(new, {base: "譯名"}) == [(base, "譯名")], (new, base)
 
 
+# 這個與下一個測試的譯名、名字相近的那個詞根（ギルド、極討滅戦、討伐、ブランド）是為測試造的，不取自 2026-12-21 的術語庫；例外的配對取自 CONFIRMED_EXCEPTIONS
 def test_a_base_that_contains_an_excepted_base_shows_no_exception():
     assert _section(["ギルドハウス"], [_row("ギルド", "行會")]) == f"\n{HEAD}\n- ギルド → 行會\n{TAIL}\n"
 
