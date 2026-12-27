@@ -24,7 +24,7 @@ README「routine 設定（重建用）」照讀回的值寫（FR-011）。
 ```text
 你是 cloud routine，零先前脈絡。讀 repo 的 `routines/weekly-verify/VERIFY.md`，照「<類別>」那一支完整照做（它會叫你讀同目錄的 `CHECKS.md` 與 `FOCUS-<traffic 或 ffxiv>.md`）。
 
-讀不到 VERIFY.md 時不要自己猜任務，只做這件事就停：用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue（先用名字找到 project，只認名字一字不差的；有沒有那張只看列出來的清單，不用搜尋判斷；清單分頁就讀完），找到期日等於<本期>（今天或之前最近的週<一或五>，UTC，用 `date -u` 算）、狀態不是取消或重複的 issue，照 VERIFY.md 的「找 issue」挑出<類別>那一張（讀不到就挑標題含「<類別>」的；交通也收標題剛好是「週報驗收」的），同一次更新寫入三個欄位：標題改成 `[驗收] MM-DD <交通週報 或 FFXIV 週報> — ⚠️ routine 讀不到 VERIFY.md`（開頭跟「找 issue」認領的一字不差）、狀態改成 `In Review`、內文寫上 `ls routines/weekly-verify` 與 `git log -1 --format='%h %cI'` 的輸出。找不到 issue 就在最後一則訊息說明。
+讀不到 VERIFY.md 時不要自己猜任務，只做這件事就停：用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue（先用名字找到 project，只認名字一字不差的；有沒有那張只看列出來的清單，不用搜尋判斷；清單分頁就讀完），找到期日等於<本期>（今天或之前最近的週<一或五>，UTC，用 `date -u` 算）、狀態不是取消或重複的 issue，照 VERIFY.md 的「找 issue」挑出<類別>那一張（讀不到就挑標題含「<類別>」的；交通也收標題剛好是「週報驗收」的），同一次更新寫入三個欄位：標題改成 `[驗收] MM-DD <交通週報 或 FFXIV 週報> — ⚠️ routine 讀不到 VERIFY.md`（開頭跟「找 issue」認領的一字不差）、狀態改成 `In Review`、內文寫上 `ls routines/weekly-verify` 與 `git log -1 --format='%h %cI'` 的輸出。找不到 project 或 issue 就在最後一則訊息說明。
 ```
 
 提醒：
@@ -46,7 +46,7 @@ README「routine 設定（重建用）」照讀回的值寫（FR-011）。
 
 ## 找 issue（`VERIFY.md`「輸出」）
 
-用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue（先用名字找到 project，只認名字一字不差的；有沒有那張只看列出來的清單，不用搜尋判斷；清單分頁就讀完再數）；留下到期日等於本期、狀態不是取消或重複、而且標題符合下表的：
+用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue（先用名字找到 project，只認名字一字不差的；有沒有那張只看列出來的清單，不用搜尋判斷；清單分頁就讀完再數；找不到這個 project 就不補建，照下面寫不進去那一條）；留下到期日等於本期、狀態不是取消或重複、而且標題符合下表的：
 
 | 類別 | 認領的標題 |
 |---|---|
