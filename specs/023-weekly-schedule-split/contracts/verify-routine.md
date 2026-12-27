@@ -3,7 +3,7 @@
 已定（2026-12-19）：交通驗收週二 07:00Z、FFXIV 驗收週六 07:00Z；各一張 issue，標題「週報驗收（交通）」「週報驗收（FFXIV）」，到期日是各自週報那天；
 過期提醒在各自週報那天 04:00Z。檔名（research R6）已隨片 2 進 `main`。
 已定（2026-12-22）：兩支改、兩支建（research R1），各支的時段照 research R5；開場 prompt 的骨架照下面兩段；舊標題「週報驗收」由交通驗收認領（research R2）。
-開場 prompt 的退路與 `VERIFY.md` 裡 Linear 的操作要改成寫要做的事、現行工具名只當例子（research R9，tasks T019）；下面的 `list_issues`、`save_issue` 到那個 PR 才改。
+開場 prompt 的退路與 `VERIFY.md` 裡 Linear 的操作寫的是要做的事；工具名只在 `VERIFY.md`「找 issue」當例子，標明哪一天量的（research R9，tasks T019）。
 
 ## 四支 trigger
 
@@ -24,7 +24,7 @@ README「routine 設定（重建用）」照讀回的值寫（FR-011）。
 ```text
 你是 cloud routine，零先前脈絡。讀 repo 的 `routines/weekly-verify/VERIFY.md`，照「<類別>」那一支完整照做（它會叫你讀同目錄的 `CHECKS.md` 與 `FOCUS-<traffic 或 ffxiv>.md`）。
 
-讀不到 VERIFY.md 時不要自己猜任務，只做這件事就停：用 Linear `list_issues`（`project` = `News Scraper Weekly Verification`，不要帶 `query`）找 `dueDate` 等於<本期>（今天或之前最近的週<一或五>，UTC，用 `date -u` 算）、`statusType` 不是 `duplicate` 或 `canceled` 的 issue，照 VERIFY.md 的「找 issue」挑出<類別>那一張（讀不到就挑標題含「<類別>」的；交通也收標題剛好是「週報驗收」的），用 `save_issue` 把 `title` 改成 `[驗收] MM-DD <交通週報 或 FFXIV 週報> — ⚠️ routine 讀不到 VERIFY.md`（開頭跟「找 issue」認領的一字不差）、`state` 改成 `In Review`，`description` 寫上 `ls routines/weekly-verify` 與 `git log -1 --format='%h %cI'` 的輸出。找不到 issue 就在最後一則訊息說明。
+讀不到 VERIFY.md 時不要自己猜任務，只做這件事就停：用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue（先用名字找到 project，只認名字一字不差的；有沒有那張只看列出來的清單，不用搜尋判斷；清單分頁就讀完），找到期日等於<本期>（今天或之前最近的週<一或五>，UTC，用 `date -u` 算）、狀態不是取消或重複的 issue，照 VERIFY.md 的「找 issue」挑出<類別>那一張（讀不到就挑標題含「驗收」而且含「<類別>」的；交通也收標題剛好是「週報驗收」的），同一次更新寫入三個欄位：標題改成 `[驗收] MM-DD <交通週報 或 FFXIV 週報> — ⚠️ routine 讀不到 VERIFY.md`（開頭跟「找 issue」認領的一字不差）、狀態改成 `In Review`、內文寫上 `ls routines/weekly-verify` 與 `git log -1 --format='%h %cI'` 的輸出。找不到 project 或 issue 就在最後一則訊息說明。
 ```
 
 提醒：
@@ -46,17 +46,17 @@ README「routine 設定（重建用）」照讀回的值寫（FR-011）。
 
 ## 找 issue（`VERIFY.md`「輸出」）
 
-Linear `list_issues`，`project` = `News Scraper Weekly Verification`，不帶 `query`；留下 `dueDate` 等於本期、`statusType` 不是 `duplicate` 或 `canceled`、而且標題符合下表的：
+用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue（先用名字找到 project，只認名字一字不差的；有沒有那張只看列出來的清單，不用搜尋判斷；清單分頁就讀完再數；找不到這個 project 就不補建，照下面寫不進去那一條）；留下到期日等於本期、狀態不是取消或重複、而且標題符合下表的：
 
 | 類別 | 認領的標題 |
 |---|---|
 | 交通 | 剛好是「週報驗收（交通）」或「週報驗收」（recurring 改名之前產生的）；或以「[驗收] MM-DD 交通週報」開頭（同一期重跑） |
 | FFXIV | 剛好是「週報驗收（FFXIV）」；或以「[驗收] MM-DD FFXIV 週報」開頭（同一期重跑） |
 
-- 1 張 → 用它。0 張 → 用 `save_issue` 建一張（`team` = `Garyu`、project 同上、`dueDate` = 本期、`title` = 「週報驗收（<類別>）」），報告第一行寫 `⚠️ 本期 issue 不是 recurring 產生的，由 routine 補建`。
+- 1 張 → 用它。0 張 → 建一張 issue（team 是 `Garyu`、project 同上、到期日是本期、標題是「週報驗收（<類別>）」），報告第一行寫 `⚠️ 本期 issue 不是 recurring 產生的，由 routine 補建`。
   2 張以上 → 用 identifier 數字最小的那張，報告第一行列出其他幾張。
 - 交通的到期日都是週一、FFXIV 都是週五，兩支不會認領到對方那張；標題只擋同一天到期的別的 issue。
-- 寫入：`save_issue`，`id` 是那一張，一次帶 `description`（整份報告）、`title`（交通 `[驗收] MM-DD 交通週報 — <一句話結論>`、FFXIV `[驗收] MM-DD FFXIV 週報 — <一句話結論>`，開頭跟上表認領的一字不差）、`state`（`In Review`）。只寫這一張，不動另一支的。
+- 寫入：更新那一張，同一次更新寫入內文（整份報告）、標題（交通 `[驗收] MM-DD 交通週報 — <一句話結論>`、FFXIV `[驗收] MM-DD FFXIV 週報 — <一句話結論>`，開頭跟上表認領的一字不差）、狀態（`In Review`）。只寫這一張，不動另一支的。
 - 寫不進去或判斷不該寫：`PushNotification` 說明卡在哪一步（現行規則）。
 
 ## 讀哪些檔
