@@ -87,13 +87,16 @@
 
 spec-wide review（`spec-reviewer`，2026-12-25）找到、要補測試的三個缺口（已定 2026-12-25）；接受不補的在 `signoff.md`，重跑與處置在 `#294` 內文「審核」。
 三條補的是已經 merge 的片 2、片 3 的測試，不改行為；照憲章「Layered Acceptance」是修正片，自己一個 PR，不在 `#294`（已定 2026-12-25）。
+同一個 PR 另外帶兩件：`#281` 補審要補的一條測試（T040，已定 2026-12-26，`#281` 的留言 `issuecomment-8071636393`）與三處舊說法（T041，已定 2026-12-25）。
 
-**Goal**: 三個缺口各有一條咬得到的測試。
+**Goal**: 三個缺口與 `#281` 補審的那一條各有一條咬得到的測試；三處舊說法改成 008 之後的讀數。
 **Independent Test**: 各自重現括號裡寫的改法，新測試紅；還原後綠。
 
 - [ ] T037 [FR-009] 測試：`src/analyzer.py` 的 `load_knowledge_base` 只讀 `knowledge_base`。跑它真的本體（client 換成假的、記下讀了哪些表），讀了 `kb_review_queue`、或把佇列的建議放進回傳的術語庫時要紅（2026-12-25 重現：加上讀佇列建議的一段，`tests/unit` 與 `tests/integration` 合計 2740 passed、1 skipped）
 - [ ] T038 [FR-011] 測試：Worker 的 `/api/term-pool` 向資料庫要的是整張佇列，不帶列的篩選。假的 PostgREST 要看得到請求的參數；端點多帶一個只回某種 `status` 的篩選時要紅（2026-12-25 重現：加 `status=eq.unresolved`，`tests/js/term-pool-api.test.mjs` 18 條全過）
 - [ ] T039 測試（spec-wide review 的呼叫者那一條：Worker 其他路由 → `default.fetch`）：在 Worker 層對 `/api/hot-topics`、`/api/feed.xml`、`/api/weeks/<週>` 各打一次，各自走到自己的處理函式。`/api/term-pool` 的路由條件放寬成吃掉其他 `/api/` 路徑時要紅（2026-12-25 重現：條件改成 `startsWith("/api/")`，`articles-api` 與 `term-pool-api` 兩支 37 條全過）
+- [ ] T040 [FR-004] 測試（`#281` 補審「例外掛在哪個詞根底下沒被測試鎖住」，已定 2026-12-26）：`src/term_consistency.py` 的 `attached_bases` 只把例外掛在名字完全相等的詞根底下。術語庫有 `ギルド`、待譯詞含 `ギルド` 時，`ギルド` 底下沒有「已知不適用」（fixture 的做法是提案）；比對放寬成子字串（`if base == jp` 改成 `if base in jp`）時要紅（2026-12-25 補審重現：改了之後片 1 的兩支測試仍是 `83 passed`）
+- [ ] T041 三處舊說法（已定 2026-12-25，只改註解與文件、不改行為）：`scripts/dry_run_counts.py` 的 `_fetchers` 那一行註解與 `docs/dry-run.md`「Supabase 的四張表只用 `SUPABASE_SERVICE_ROLE_KEY`」那一條，寫 `SUPABASE_KEY` 在正式資料庫讀到 HTTP 200、0 列；那是 2026-12-22 的讀數，008 撤授權之後是 HTTP 401、`42501`（`#294` 內文「驗證」、`docs/standing-cautions.md`）。`supabase_migrations/008_revoke_legacy_table_grants.sql` 的註解寫 prod 在 dashboard 套用；實際是 2026-12-25 用 Supabase connector 執行（`#294` 內文「驗證」）
 
 ## Dependencies & Execution Order
 
@@ -101,7 +104,7 @@ spec-wide review（`spec-reviewer`，2026-12-25）找到、要補測試的三個
 - 片 2 merge → T011 → T012～T016 → T021、T022 → `#281` merge。
 - T017～T020 可在片 2 merge 之後開工；T032、T033 跟片 3 同一個 PR（已定 2026-12-23）；T023 在片 3 部署之後。T034 在 T017 之前；T035、T036 是另一個 PR，不擋片 3（已定 2026-12-24）。
 - T025 最後，等真的 run。
-- T037、T038、T039（Phase 9）互不依賴，也不依賴 T023、T025；同一個修正片的 PR，不擋 `#294`。
+- T037～T041（Phase 9）互不依賴，也不依賴 T023、T025；同一個修正片的 PR，不擋 `#294`。
 
 ## Parallel Example
 
@@ -129,7 +132,8 @@ T037（Python 的測試）與 T038、T039（Worker 的測試）不同檔、不�
 | RU8 不發布的第八項計數與新表授權 | T030、T031 | 不發布的前後比對涵蓋 `kb_review_queue`、Supabase 的計數只認 service role key；新表只留 `service_role` 的授權 | RU1 的表 | `pytest tests/unit/test_dry_run_counts.py`、`tests/unit/test_workflow_parity.py`、`tests/unit/test_auto_kb_review_queue.py`；prod 讀回授權 | `scripts/dry_run_counts.py`、`.github/workflows/weekly-dry-run.yml`、測試、`docs/dry-run.md`、`supabase_migrations/007_*`、`docs/standing-cautions.md` | 都在讓錯的 key 出聲，結果不靠確認腳本 |
 | RU9 確認時改欄位與文章清單 | T032、T033 | 維護者確認時能改英文名、類別與 notes；`migrate` 與它的字串比對拿掉（已定 2026-12-24） | RU2 的腳本 | `pytest tests/unit/test_kb_review.py`、`pytest tests/integration/test_kb_review.py`（本機） | `scripts/kb_review.py`、兩支測試、`contracts/review-queue.md`、`spec.md` 的 FR-008、`plan.md` 的 FR-014 列、`quickstart.md`、`data-model.md`、`docs/dry-run.md` | 同一支腳本的兩個缺口，2026-12-23 確認 15 個詞時撞到 |
 | RU10 既有三張表的授權 | T035 | 三張表只留 `service_role` 的授權 | `main` | 本機測試庫的測試；prod 讀回授權 | `supabase_migrations/008_*`、`scripts/setup_test_db.sh`、測試、`docs/standing-cautions.md` | 驗收的是 prod 權限與讀回，跟術語池無關，另一個 PR（已定 2026-12-24） |
-| RU11 讀術語庫的一側 | T037 | `load_knowledge_base` 讀了佇列時測試會紅 | `main` | `pytest tests/unit` | 新的測試（`tests/unit/`） | Python 那一層，跟 Worker 的兩條不同 runner |
+| RU11 讀術語庫的一側與詞根比對 | T037、T040 | `load_knowledge_base` 讀了佇列、或 `attached_bases` 的詞根比對放寬成子字串時測試會紅 | `main` | `pytest tests/unit` | 新的測試（`tests/unit/test_load_knowledge_base.py`）、`tests/unit/test_term_consistency.py` | Python 那一層，跟 Worker 的兩條不同 runner；T040 也是替已 merge 的程式補一條咬得到的測試，併進來（2026-12-27） |
 | RU12 Worker 的篩選與路由 | T038、T039 | 端點帶列的篩選、或新路由吃掉其他路由時測試會紅 | `main` | `npm test` | `tests/js/` 的 Worker 測試 | 同一支 Worker、同一個假 `fetch` |
+| RU13 三處舊說法 | T041 | 註解與文件寫的讀數跟 008 之後的 prod 一致 | `main` | 對 `docs/standing-cautions.md` 的讀數讀；`pytest tests/unit`（釘住 008 字面的測試與註解閘照過） | `scripts/dry_run_counts.py`、`docs/dry-run.md`、`supabase_migrations/008_*` | 只改註解與文件，跟測試缺口不是同一個結果 |
 | RU6（verification-only） | T001、T009、T010、T020、T021、T022、T023、T024、T036 | 基準、prod 套表與遷移、BACKLOG、量測、簽核、spec-wide review | 各自的片 | 讀回與量測的讀數寫進 PR | 各 PR 內文 | 只跑既有入口、改紀錄 |
 | RU7（verification-only） | T025 | 上線後讀回 | 片 2、片 3 上線 | 讀指名的 run | 讀回那一列 | 等真的 run |
