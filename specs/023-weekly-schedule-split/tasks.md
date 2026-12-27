@@ -103,7 +103,7 @@
 
 ### 切換前：Linear 工具名的字句（`023-linear-tool-wording`）
 
-- [-] T019 [US1] [FR-005] `routines/weekly-verify/VERIFY.md` 的「找 issue」與「寫入」、`contracts/verify-routine.md` 開場 prompt 的退路與「找 issue」一節：Linear 的操作改成寫要做的事
+- [X] T019 [US1] [FR-005] `routines/weekly-verify/VERIFY.md` 的「找 issue」與「寫入」、`contracts/verify-routine.md` 開場 prompt 的退路與「找 issue」一節：Linear 的操作改成寫要做的事
       （列出 project 的 issue、不用模糊搜尋判斷存在；一次寫入標題、內文、狀態），現行工具名只當例子（research R9，已定 2026-12-22）。`PROMPT.md` 不動。
       另一個 PR，cold review；在 T013 改交通驗收、建 FFXIV 驗收之前 merge（開場 prompt 的退路是 T013 貼進 trigger 的字），最晚週二 M+1 07:00Z。
       同一個 PR 另做（已定 2026-12-27；出自 `#287` 內文「沒有做、留作提案的」）：要驗的 run 裡嘗試次數大於 1 的列出來，並讀前一次嘗試的 `來源失敗` 行；改 `VERIFY.md`、`CHECKS.md`。前一次嘗試的失敗只記錄、不判 FAIL 是提案。
