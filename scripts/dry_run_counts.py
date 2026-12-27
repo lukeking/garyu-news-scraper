@@ -101,7 +101,7 @@ def _deploy_time(account, token, project):
 
 def _fetchers():
     base = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
-    # 不退回 SUPABASE_KEY（已定 2026-12-22）：它在正式資料庫讀到 HTTP 200、0 列，前後都是 0 會被判成相同（docs/dry-run.md）
+    # 不退回 SUPABASE_KEY（已定 2026-12-22）：當時它在正式資料庫讀到 HTTP 200、0 列，前後都是 0 會被判成相同；008 之後是 401（docs/dry-run.md）
     key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
     token = (os.environ.get("CLOUDFLARE_API_TOKEN") or "").strip()
     account = (os.environ.get("CLOUDFLARE_ACCOUNT_ID") or "").strip()
