@@ -36,6 +36,11 @@
      要讀本期週報 log 的檢查，逐項寫「沒檢查到（週報沒有 log）」，不寫成通過。
    - **週報（含一次性項目點名的那一次）的 `conclusion` 不是 `success`** → 不停。`gh run view <ID> --json jobs` 列出 `conclusion` 不是 `success` 的步驟，寫在報告最前面；那個 run 的 log 照讀、檢查照做。
 3. 每個 run 各自 `gh run view <ID> --log` 後 grep。grep 時排除含 `批次去重` 的行，否則會被 INFO 行淹沒。
+   - `gh run list` 與 `gh run view <ID> --log` 給的都是最後一次嘗試。要驗的 run 裡 `attempt`（找 run 的 `gh run list` 有這一欄）大於 1 的：報告的「這是什麼」寫出 run ID 與嘗試次數，
+     並用 `gh run view <ID> --attempt <attempt 減 1> --log` 讀前一次嘗試，逐字引用裡面含 `來源失敗` 的行（`來源失敗：N/M（名單）` 那行；超過一半時還有 `來源失敗 N/M 超過一半，標記本次 run 失敗` 那行）。
+     一行都沒有 → 寫「前一次嘗試沒有 `來源失敗` 行」；讀不到那一次的 log → 寫「前一次嘗試的 log 讀不到」，不寫成沒有失敗。
+     前一次嘗試只讀這幾行，其他檢查照舊只讀最後一次嘗試；怎麼判在 `CHECKS.md` 講 `來源失敗` 的那一節。
+     對照：12-20 的 daily（run `50573455283`）有兩次嘗試，第一次是 `來源失敗：24/25`、job 標紅，重跑的第二次是 `0/25`、成功。
 4. 讀同目錄的 `CHECKS.md`，只做標題以 `## [交通]` 或 `## [FFXIV]` 開頭、且是自己那一支的節，照檔裡的順序逐節做；節裡說的「基準」是自己那份變動檔「基準」那一節同名的那一項。
    再做變動檔的「還沒讀回的項目」；FFXIV 那一支另做「當週的一次性項目」（見「FFXIV」）。
 5. 照「輸出」寫進 Linear。**前面任何一步失敗**（`gh` 打不到、log 讀不到）也要走到這步——把失敗本身寫成報告。
@@ -43,8 +48,8 @@
 ## 交通
 
 - 找 run：
-  - `gh run list --workflow weekly-traffic.yml --limit 3 --json databaseId,createdAt,status,conclusion,event`
-  - `gh run list --workflow traffic_daily.yml --limit 15 --json databaseId,createdAt,status,conclusion`
+  - `gh run list --workflow weekly-traffic.yml --limit 3 --json databaseId,attempt,createdAt,status,conclusion,event`
+  - `gh run list --workflow traffic_daily.yml --limit 15 --json databaseId,attempt,createdAt,status,conclusion`
 - 週報的 `conclusion` 不是 `success` 時，用 `gh run view <ID> --json jobs` 看是哪一步失敗。「執行週報程式（寫入 Supabase）」設了 `continue-on-error`，它失敗時熱點分析與部署照跑。失敗的步驟照下面兩條寫，兩條都中就兩條都寫：
   - 「週報程式失敗時讓 run 失敗」失敗（`#280` 在 2026-12-21 merge，之後的 run 才有這一步）＝「執行週報程式（寫入 Supabase）」那一步以失敗結束（`main.py` exit 1）。
     逐字引用 `[traffic] 處理失敗：` 開頭的行與含 `[類別] traffic 處理失敗，這次執行以失敗結束` 的那行，寫成「週報程式失敗」；原因照 `[traffic] 處理失敗：` 那行寫，不自己歸到收集、過濾、分析或發布哪一段。
@@ -61,15 +66,22 @@
 
 ## FFXIV
 
-- 找 run：`gh run list --workflow weekly-ffxiv.yml --limit 3 --json databaseId,createdAt,status,conclusion,event`
+- 找 run：`gh run list --workflow weekly-ffxiv.yml --limit 3 --json databaseId,attempt,createdAt,status,conclusion,event`
 - `FOCUS-ffxiv.md`「當週的一次性項目」點名了別的 run（切換週週一那一次 FFXIV 週報）時：那個 run 也照 `CHECKS.md` 標 `[FFXIV]` 的節做一遍，
   報告裡跟本期那一次分開成兩段，各自寫 run ID。那一遍裡 `CHECKS.md` 說的「本期」「本期的 FFXIV 週報 run」都指點名的那一次（它由舊排程在週一觸發，`event` 照樣判 `schedule`）；比較基準照樣用 `FOCUS-ffxiv.md` 的。那一節寫「現在沒有」→ 報告寫一行「一次性項目：沒有」，跳過。
   （做法是提案，2026-12-20；契約只寫要驗它，FR-013。）
 
 ## 找 issue
 
-Linear `list_issues`，`project` = `News Scraper Weekly Verification`，`fields` 至少含 `id`、`title`、`dueDate`、`statusType`。**不要帶 `query`**——它是模糊搜尋，會回不相干的 issue。
-從結果留下 `dueDate` 等於本期、`statusType` 不是 `duplicate` 或 `canceled`、而且標題符合下表的：
+用 Linear 列出 project「News Scraper Weekly Verification」底下的 issue，每張要拿到 identifier、標題、到期日與狀態：
+
+- 列 issue 的工具要的可能是 project 的 id：先用名字找到 project，只認名字一字不差的那一個（找 project 的搜尋會連名字相近的一起回）。
+- **有沒有本期那張，只看列出來的清單**，不用搜尋（關鍵字、模糊或語意）判斷——搜尋會回不相干的 issue。
+- 清單一次只回一頁；回應說後面還有，就往下讀完再數。
+- 工具名會改，下面只是例子（2026-12-22 量的）：交通驗收手動跑的那一次呼叫了 `SearchEntities`（找 project）、`ListIssues`（列 issue）、`UpdateIssue`（寫入）；補建用的是 `CreateIssue`（那一次沒有呼叫到）。
+  找不到這幾個名字時，用工具清單裡做同一件事的那一個，不因為名字對不上而停下。
+
+從清單留下到期日等於本期、狀態不是取消或重複（Canceled、Duplicate 這一類）、而且標題符合下表的：
 
 | 類別 | 認領的標題 |
 |---|---|
@@ -77,24 +89,24 @@ Linear `list_issues`，`project` = `News Scraper Weekly Verification`，`fields`
 | FFXIV | 剛好是「週報驗收（FFXIV）」；或以「[驗收] MM-DD FFXIV 週報」開頭（同一期重跑） |
 
 - 剛好 1 張 → 用它。
-- 0 張 → 用 `save_issue` 建一張：`team` = `Garyu`、`project` 同上、`dueDate` = 本期、`title` = 「週報驗收（<類別>）」。報告第一行寫 `⚠️ 本期 issue 不是 recurring 產生的，由 routine 補建`。
+- 0 張 → 建一張 issue：team 是 `Garyu`、project 同上、到期日是本期、標題是「週報驗收（<類別>）」。報告第一行寫 `⚠️ 本期 issue 不是 recurring 產生的，由 routine 補建`。
 - 2 張以上 → 用 identifier 數字最小的那張，報告第一行列出其他幾張的 identifier。
 
 交通的到期日都是週一、FFXIV 都是週五，兩支不會認領到對方那張；標題只擋同一天到期的別的 issue。
 
 ## 輸出：寫進 Linear
 
-1. **寫入**：`save_issue`，`id` = 「找 issue」挑出的那張，一次帶三個欄位：
-   - `description`：整份報告（直接覆寫原本的 placeholder）
-   - `title`：交通是 `[驗收] MM-DD 交通週報 — <一句話結論>`，FFXIV 是 `[驗收] MM-DD FFXIV 週報 — <一句話結論>`（開頭跟「找 issue」那張表認領的一字不差，同一期重跑才認得到）
-   - `state`：`In Review`
+1. **寫入**：更新「找 issue」挑出的那張，同一次更新寫入三個欄位：
+   - 內文（description）：整份報告（直接覆寫原本的 placeholder）
+   - 標題：交通是 `[驗收] MM-DD 交通週報 — <一句話結論>`，FFXIV 是 `[驗收] MM-DD FFXIV 週報 — <一句話結論>`（開頭跟「找 issue」那張表認領的一字不差，同一期重跑才認得到）
+   - 狀態：`In Review`
 
    只寫這一張，不動另一支的。
 2. **寫不進去，或你判斷不該寫**：用 `PushNotification` 說明卡在哪一步、錯誤原文或你的理由。不然維護者要到驗收那天晚上看到 issue 還停在 Todo 才會知道。
 
 ### 報告內容（繁體中文）
 
-1. 這是什麼：哪一支、哪一期、週報（交通那一支加上各 daily）的 run ID
+1. 這是什麼：哪一支、哪一期、週報（交通那一支加上各 daily）的 run ID；`attempt` 大於 1 的 run 另外寫出嘗試次數
 2. `CHECKS.md` 自己那一支各節與變動檔各項的逐項結果，每個數字附 log 原文引用
 3. OUT OF SCOPE：交棒指令＋RUN_ID（交通那一支）
 4. 下一步建議
