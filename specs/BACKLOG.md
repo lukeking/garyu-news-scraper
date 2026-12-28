@@ -38,7 +38,6 @@ python3 ~/.agents/bin/backlog.py remove specs/BACKLOG.md <id>                   
 | `GNS-20261225-kwh` | 交通站「新文章」分頁的週次導覽在 412 px 寬換行排成 17 列、高 533 px，文章清單被推到第一屏之外：`#293` 之後 `/api/weeks` 列出全部週次，導覽從 9 個變成 33 個（2026-12-25 量，`#293` 內文「畫面上的後果」）；FFXIV 站原本就是 34 個。導覽要不要收合或換一種排法未定 | `trigger: none — 導覽寫在共用的 pages/shared/app.js（renderWeekNav）與 shared.css，整檔宣告會在無關的改動上響`<br>下次動交通站或 FFXIV 站的週次導覽或手機版面時；或排序時排入 | 動之前先給維護者看 412 px 寬的現況截圖，做法由維護者看過再定；改完在 412 px 量導覽的列數與高度、確認文章清單回到第一屏，讀回寫進 PR；或寫明不改的理由 |
 | `GNS-20261225-w14` | 兩支週報的 cron 要不要也避開整點：先讀 daily 的 cron 從 `0 0` 改成 `56 0` 之後的起跑時間 | `due: 2027-01-04`<br>daily（`traffic_daily.yml`）2026-12-25 改成 `56 0`，兩支週報先不動（已定 2026-12-25：先只改 daily、看一週）。改之前 daily 的排程 run（10-06～12-24 共 69 次，`gh run list` 的 `createdAt`）最少晚 2.4 小時、中位數晚 4.4 小時、12 次晚超過 8 小時；延遲發生在 GitHub 建立 run 之前（建立到開始跑最多 733 秒），119 個該跑的日子沒有掉過 run。023 切換的 PR（`GNS-20261204-cwk`）在 2027-01-04 那一週改 `weekly-ffxiv.yml` 的 cron，讀數要在那之前出來 | 2026-12-26～12-31 的 daily（5 次）的 `createdAt` 讀出來，跟改之前的讀數並列寫進 023 切換的 PR；兩支週報的 cron 改不改分鐘定了，要改就在那個 PR 一起改（兩支要相同，`tests/unit/test_workflow_parity.py` 會擋） |
 | `GNS-20261225-k90` | Supabase 的 legacy key（`service_role`）換成 secret key：官方文件寫 early 2027 停用，沒有確切日期 | `due: 2027-01-15`<br>官方的說法是「deprecating … in early 2027」（2026-12-25 讀遷移指南），較早的公告寫 Late 2026；日期是提案，排在最早可能的時點附近；做法與進度在下面那一節 | 六支 workflow、Worker 與本機 `.env` 都改用 secret key，跑過一整輪排程（daily、兩支週報、auto-kb）結果正常；`SUPABASE_KEY` 留或拿掉定了並做完；dashboard 停用 legacy key 之後再跑過一次 daily |
-| `GNS-20261224-cbb` | spec 024（auto-kb 的詞經人確認才收錄、術語池不分週）上線後的讀回：片 2、片 3 上線後第一次排程的 auto-kb | `due: 2026-12-29`<br>`auto-kb.yml` 接在 FFXIV 週報（cron 週一 00:00Z）跑完之後；片 3 上線後的第一次是 2026-12-28 那一週的，隔天讀。這個日期假設片 3 在 12-28 之前上線 | `specs/024-auto-kb-term-quality/tasks.md` 的 T025 做完，結果寫進本節與片 4 的 PR：那一次 run 的 log 計數、該 run 時段 `knowledge_base` 0 筆新增、文章 0 筆被未確認的建議修補、術語池列出新建議；第一次確認之後讀回術語庫、文章、術語池。本節「一起處理的」那一批做完，或另定去處 |
 | `GNS-20261214-r3e` | `src/analyzer.py` 的 `load_knowledge_base` 是單次查詢：`knowledge_base` 超過 1000 列之後，FFXIV 分析讀不到後面的術語，不報錯 | `due: 2027-04-05`<br>術語庫 2026-12-14 是 302 列（對 prod 唯讀查），12-07 那次 auto-kb 一週加了 24 個；照每週 24 個，2027-07 前後到 1000 列，日期留約三個月餘裕；下次動 `load_knowledge_base` 時也一起做。`scripts/auto_kb.py` 的同一種查詢已由 `#265` 改成逐頁讀（`GNS-20261201-31s`）（已定 2026-12-14） | `load_knowledge_base` 讀得到全部的列（可沿用 `scripts/auto_kb.py` 的 `_select_all`），並有一條超過 1000 列時會紅的測試（故意改壞看它紅）；或寫明不修的理由 |
 | `GNS-20261204-cwk` | `weekly-traffic.yml` 與 `weekly-ffxiv.yml` 的 cron 都是 `0 0 * * 1`：`GNS-20261013-4g9`（`#218`）只拆成兩支 workflow，沒有錯開時間；11-23、11-30 兩支實際相差約 2 小時，是 GitHub 排程的延遲，不是設定。要錯開（已定 2026-12-04）：兩支週報排在不同天跑，不是同一天錯開幾小時（12-04 開列時只寫了「錯開」，2026-12-17 補上）。理由（已定 2026-12-07）：FFXIV 之後可能也走更重的解析（`GNS-20261124-fcg`），驗收不適合排在一起，驗收跟著拆成交通、FFXIV 各自在自己那支週報之後跑。週驗收 routine 在 `#239` 改到週四 07:00Z，是 `GNS-20261123-1wx` 轉錄時只寫「routine」造成的偏移，原意就是本列（2026-12-07 核對 `4ba610c` 與 `#239` 內文）。同一次重排一起處理（已定 2026-12-07）：`routines/weekly-verify/FOCUS.md` 拆成固定（常設檢查的判斷，久久檢討一次）與變動（每週的基準數字），搬到 Linear 可以，固定部分放哪裡、變動部分由誰維護未定；驗收報告只設計給 agent 讀，要給人讀得先大改格式。重排之前，Linear recurring「週報驗收」的說明寫週一跑完，週一晚上 issue 還停在 Todo 是假警報（2026-12-07 的 GAR-96；同日改週期時多生的 GAR-98、GAR-99 已標 Duplicate）。12-17 看過，等 `GNS-20261124-fcg` 的 spec 再做（已定 2026-12-17）：FFXIV 週報改成熱點分析之後，耗時與驗收內容都會變，各排哪一天與驗收拆法到那時一起定。FFXIV 排哪一天要考慮的（2026-12-17，未定）：更新通常在週二，PLL 的日期不固定；要留給話題發酵的時間，也要看熱度。讀數（workflow run 的 `createdAt`，交通／FFXIV）：11-23 04:34Z／06:30Z、11-30 04:56Z／07:00Z、12-07 05:00Z／06:59Z、12-14 11:25Z／13:06Z；FFXIV 每週晚 1h41m～2h03m，兩支都比 cron 的 00:00Z 晚約 4.5～13 小時，是 GitHub 排程的延遲 | `pre-edit: {"paths":[".github/workflows/weekly-traffic.yml",".github/workflows/weekly-ffxiv.yml"]}`<br>`GNS-20261124-fcg` 開 spec 時一起排（已定 2026-12-17）；或下次動任一支週報 workflow 時 | 兩支的 cron 排在不同天並 merge；各排哪一天，連同依據（最近幾次兩支的實際起跑與耗時，`gh run list`）寫在 PR 內文；驗收拆成交通、FFXIV 各自在自己那支週報之後跑：routine 的 cron、`routines/weekly-verify/` 的 PROMPT、FOCUS-CHECK、README（cold review 路徑）與 Linear recurring 的日期和說明同一次改並讀回；FOCUS 的固定與變動部分定了放哪裡；改排程前先寫出新排程第一次觸發時程式認定的本期，不重驗已驗收的那一期；或寫明不改的理由 |
 | `GNS-20261130-xtr` | 解析比對的重放探針收進 repo：錄一份真的回應，只替換 `requests.get`，用真的進入點（`collect_sources`、`_fetch_patch_detail`、`_parse_vb_page`）在兩個依賴版本下重放、逐 byte 比對輸出，再比整棵解析樹。`#245` 輕審時寫的三支腳本（record、replay、trees）現在只在 scratch | `pre-edit: {"paths":["requirements.txt"]}`<br>下一次換依賴（lxml、bs4、feedparser、requests）要重做 `#245` 驗收第 2 條時；scratch 會被清掉，清掉了就照 `#245` 內文重錄重寫；2026-12-14 延後：`requirements.txt` 沒有換版本（12-14 主 checkout 的 `.venv` 照它用 Python 3.14 重建，單元測試全過）；重開條件是本列原本的觸發點 | 探針放進 `scripts/`，有 `--help`，完整呼叫指令寫在用到它的紀錄裡；有一條拿已知答案驗的測試（錄音改一個字要報出差異）；錄音不進 repo。或寫明不收的理由 |
@@ -584,21 +583,6 @@ log 兩次都印 `Gemini 呼叫用這條路徑自己的設定：模型尾段=neo
 從開始分析到寫進資料庫約 71 秒與 106 秒。報告本身的讀回在 018 `evaluation.md`「11-30 週報的讀回」。
 重播記錯模型的殘留由 021 的 `21cbaa0` 修（在 `#251`，還沒進 `main`）。
 
-## GNS-20261224-cbb spec 024 上線後的讀回
-
-**起因**：spec 024（`specs/024-auto-kb-term-quality/`）片 3 的 PR（`#292`）移出 `GNS-20261203-95z`，讀回另開這一列（憲章「Layered Acceptance」）。
-那一節的全文（六週的數字、2026-12-20 回頭清術語庫的那一次）在移出它的 commit 裡（`git log -S "GNS-20261203-95z" -- specs/BACKLOG.md`）。
-
-**讀什麼**：`tasks.md` 的 T025。2026-12-24 唯讀讀 prod，`kb_review_queue` 是 0 列：片 3 上線後到這一次 auto-kb 之前，術語池是空的。
-
-**一起處理的**（已定 2026-12-24）：`GNS-20261203-95z` 節尾 2026-12-20「還沒做的」那一批，跟這次讀回之後的佇列確認一起做。
-
-- 用詞待定的 10 列維持現值、notes 沒改（222 パッド、230 ゲージ、231 ペット、233 バーストずらし、238 根性版、242 モグステーション、
-  245 オンラインストア、249 モブハント、253 愛蔵品チェスト、270 インスタンス）。
-- 只需要改 notes 的 7 列（267、273、276、278、306、314、317）與 notes 裡的非官方用字（白魔法師、黑魔法師、釩鐮客、幻化台、金碟遊樂場、紅蓮之狂潮）沒改。
-  notes 不進 prompt。
-- 同一節另外記的：281 エーテルチェア 維持「以太椅」，notes 標未驗證。
-
 ## GNS-20261225-k90 Supabase 的 legacy key 換成 secret key
 
 **起因**：Supabase 把 `anon` 與 `service_role` 兩把 key 列為 legacy。官方遷移指南（2026-12-25 讀 `supabase.com/docs/guides/getting-started/migrating-to-new-api-keys`）寫 early 2027 停用，沒有確切日期；
@@ -634,7 +618,9 @@ repo 層沒有同名的 secret，六支 workflow 都跑在 `production`）：
   定案要等停用 legacy key 之後還跑得過。
 - 換之後的第一次寫入：2026-12-26 的 daily（run `51911307511`，06:47:41Z 建立、06:49:52Z 結束）成功。log 有「traffic buffer upsert 完成：11 筆新增（week_id=2026-W52）」，
   對 `articles` 的 upsert（`POST`，`on_conflict=link`）回 201；1909 行裡 0 行有 401、`42501`、`permission denied`、Traceback。跟上面一樣分不出用的是哪一把。
-- 還沒驗：FFXIV 週報與 auto-kb 的路徑（2026-12-28 那一週的排程）。
+- FFXIV 週報與 auto-kb 的路徑：2026-12-28 都成功。週報（run `52230793792`）寫進 `articles` 60 篇；auto-kb（run `52233891871`）寫進 `kb_review_queue` 68 列，
+  手動再跑的那一次（run `52294209569`）修補 29 篇。三份 log 都沒有 401、`42501`、`permission denied`、Traceback。跟上面一樣分不出用的是哪一把。
+- 同一天的交通週報（run `52219433887`）也成功。換 key 之後，daily、兩支週報與 auto-kb 都至少跑過一次。
 
 **未定**：`SUPABASE_KEY`。本機 `.env` 那一把是 publishable key（新格式，不在停用範圍）；GitHub 上那一把的格式沒有查。`supabase_migrations/008_revoke_legacy_table_grants.sql` 之後它讀不到任何一張表，
 也沒有元件用那個角色。留著，還是從 workflow 與那六處退回拿掉，開工時定。
