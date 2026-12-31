@@ -85,7 +85,7 @@ T018 的 Gate 沒過、回 plan 之後定的做法（`spec.md` Clarifications「
 - [ ] T026 [US2] [FR-007, SC-006] `docs/external-services.md` 的 Gemini 那一列：上限改成每個開了判斷的觸發彙整 2 次判斷、各可重送 1 次，模型與輸出上限的變數，T028 讀到的用量
 - [ ] T027 [US2] [FR-010, SC-004] 驗證型、`[user]` 開跑前核可範圍與費用：三篇樣本用真入口各判 2 次。這是 `gemini-helium` 第一次計費的呼叫：先跑 1 次，讀實際花費與輸出長度，定下 T023 的輸出上限，再放其餘。寫進 `evaluation.md`（新增「SC-004」一節）；記下模型行，跟 T018 要設進 production 的相同
 - [ ] T028 [US2] [FR-012, SC-002] 驗證型、`[user]` 開跑前核可範圍與費用（用 T027 讀到的每次花費估）：先跑 1 週 1 次對過花費，再放其餘；7 週各 2 次，模型行跟 T027 的相同，逐次列出選進的離題與判收篇數，寫進 `evaluation.md`「SC-002」
-- [ ] T029 [US2] [FR-014, SC-003] 驗證型、`[user]`：2027-01-04 那一週的池用真入口跑 2 次，照 SC-003 的抽法抽 12 篇（種子在跑之前寫死），每篇附內文重點（逐篇對過原文）、不寫模型的答案給維護者判；過不過照 SC-003，含兩道防呆；模型行跟 T027 的相同，寫進 `evaluation.md`「SC-003」
+- [ ] T029 [US2] [FR-014, SC-003] 驗證型、`[user]`：2027-01-04 那一週的池用真入口跑 2 次，抽 12 篇（抽法與種子在跑之前寫死），每篇附內文重點（逐篇對過原文）、不寫模型的答案給維護者判；每一次都最多錯 2 篇才過（SC-003）；模型行跟 T027 的相同，寫進 `evaluation.md`「SC-003」
 - [ ] T018 [US2] [SC-002, SC-003, SC-004] `[user]` 核可之後上線：正式的 `PIPELINE_CONFIG_YML` 把道安政策的 `relevance` 設成 true、`config/pipeline_config.example.yml` 同步，`GEMINI_MODEL_RELEVANCE` 與判斷的輸出上限先設進 production、`gh variable get` 讀回，跟 T027～T029 量的模型相同才打開 `relevance`；`backlog.py remove specs/BACKLOG.md GNS-007`、`backlog.py add` 開讀回那一列（`due:` 上線後第二次交通週報那週的週四）；上線那一週的交通驗收變動檔（023 切換後是 `routines/weekly-verify/FOCUS-traffic.md`）指向 `contracts/inclusion-criteria.md`、FR-003 與 `relevance-rulings.jsonl`。SC-002、SC-003、SC-004 任何一條沒過就不上線，帶數字回 plan
 
 ---
