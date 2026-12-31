@@ -68,6 +68,14 @@
 收錄判斷第<一｜二>步的回應不合契約：<原因>；重送 1 次
 ```
 
+`src/analyzer.py` 的 `_call_gemini`，只在這條路徑用了自己的設定（模型、輸出上限或逾時不是共用的預設）時，每次收到 200 印一行，讀預算與輸出上限用：
+
+```text
+Gemini 用量：模型尾段=<尾段>，輸入 <a>、輸出 <b>、思考 <c> tokens，finishReason=<原因>
+```
+
+數字是回應的 `usageMetadata`（`promptTokenCount`、`candidatesTokenCount`、`thoughtsTokenCount`），沒有的欄位寫 `沒有`。
+
 `src/gn_resolver.py`：
 
 ```text

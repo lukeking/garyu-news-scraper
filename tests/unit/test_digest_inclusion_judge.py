@@ -221,7 +221,7 @@ def test_both_prompts_carry_the_shared_rules(gem, step):
     (listed,) = re.findall(r"判定只能是(.+?)，不得寫其他值", system)
     assert re.findall("「(.+?)」", listed) == VERDICTS
     example = system.rsplit("格式如下：\n", 1)[1]
-    parsed, reason = analyzer.parse_relevance_response(example, 3, analyzer.INCLUSION_VERDICTS)
+    parsed, reason = analyzer.parse_inclusion_response(example, 3)
     assert (reason, [v["verdict"] for v in parsed]) == ("", VERDICTS)
 
 
@@ -317,8 +317,9 @@ def test_empty_pool_sends_nothing(gem):
 
 @pytest.mark.parametrize("own, sent_model, line", [
     ("gemini-helium", "gemini-helium", "收錄判斷的模型設定：模型尾段=helium（來源：GEMINI_MODEL_RELEVANCE）"),
+    ("  gemini-helium\n", "gemini-helium", "收錄判斷的模型設定：模型尾段=helium（來源：GEMINI_MODEL_RELEVANCE）"),
     (None, BASE, MODEL_LINE), ("", BASE, MODEL_LINE), ("  ", BASE, MODEL_LINE),
-], ids=["own", "unset", "empty", "blank"])
+], ids=["own", "own-padded", "unset", "empty", "blank"])
 def test_model_variable_and_its_line(gem, monkeypatch, own, sent_model, line):
     if own is not None:
         monkeypatch.setenv("GEMINI_MODEL_RELEVANCE", own)
@@ -458,10 +459,117 @@ def test_every_contract_line_is_printed_and_no_other(gem, caplog):
     assert missing_and_unknown(JUDGE, gem.lines()) == ([], [])
 
 
-# ── 共用的解析：舊的判斷不受影響 ─────────────────────────────────────────────
+# ── 回應解析 ──────────────────────────────────────────────────────────────────
 
-def test_parser_takes_the_allowed_verdicts_and_keeps_its_default():
-    text = '[{"id": 1, "verdict": "收", "reason": "原因"}]'
-    assert analyzer.parse_relevance_response(text, 1) == (None, '判定值不合：id 1 是 "收"')
-    assert analyzer.parse_relevance_response(text, 1, analyzer.INCLUSION_VERDICTS)[1] == ""
+def _item(i, verdict="收", reason="原因"):
+    return {"id": i, "verdict": verdict, "reason": reason}
+
+
+def _items(*items):
+    return json.dumps(list(items), ensure_ascii=False)
+
+
+VALID = _items(_item(3, "有疑慮", "原因三"), _item(1, "收", "原因一"), _item(2, "不收", "原因二"))
+PARSED = [{"id": 1, "verdict": "收", "reason": "原因一"},
+          {"id": 2, "verdict": "不收", "reason": "原因二"},
+          {"id": 3, "verdict": "有疑慮", "reason": "原因三"}]
+
+
+def test_parser_takes_exactly_the_contract_verdicts():
     assert list(analyzer.INCLUSION_VERDICTS) == VERDICTS
+    for verdict in VERDICTS:
+        assert analyzer.parse_inclusion_response(_items(_item(1, verdict)), 1) == ([_item(1, verdict)], "")
+    for verdict in ("切題", "離題"):
+        assert analyzer.parse_inclusion_response(_items(_item(1, verdict)), 1) == (None, f'判定值不合：id 1 是 "{verdict}"')
+
+
+@pytest.mark.parametrize("text", [
+    VALID,
+    "```json\n" + VALID + "\n```",
+    "```json\n" + json.dumps(json.loads(VALID), ensure_ascii=False, indent=2) + "\n```",
+    "以下是判斷結果：\n" + VALID,
+    VALID + "\n以上共三篇。",
+], ids=["bare", "fenced", "fenced-indented", "leading-text", "trailing-text"])
+def test_valid_response_is_sorted_by_id(text):
+    assert analyzer.parse_inclusion_response(text, 3) == (PARSED, "")
+
+
+def test_valid_reason_is_stripped():
+    assert analyzer.parse_inclusion_response(_items(_item(1, "收", "  原因一\n")), 1) == ([_item(1, "收", "原因一")], "")
+
+
+def test_valid_reason_is_one_line_for_the_exclusion_log():
+    text = _items(_item(1, "收", "原因\n一\r二\u2028三\t四"))
+    assert analyzer.parse_inclusion_response(text, 1) == ([_item(1, "收", "原因 一 二 三 四")], "")
+
+
+def test_deeply_nested_reply_is_not_json_instead_of_raising():
+    assert analyzer.parse_inclusion_response("[" * 100000 + "]" * 100000, 3) == (None, "回應不是 JSON")
+
+
+@pytest.mark.parametrize("items, reason", [
+    ((_item(1), _item(2)), "缺號：3"),
+    ((_item(2),), "缺號：1、3"),
+    ((_item(1), _item(1), _item(2), _item(3)), "重號：1"),
+    ((_item(1), _item(2), _item(2), _item(3)), "重號：2"),
+    ((_item(1), _item(2), _item(3), _item(3)), "重號：3"),
+    ((_item(1), _item(2), _item(3), _item(4)), "多出的號：4"),
+    ((_item(0), _item(1), _item(2), _item(3)), "多出的號：0"),
+    ((_item(1), _item(2), _item(3), _item(7), _item(7)), "多出的號：7"),
+    ((_item(0), _item(1), _item(2)), "缺號：3，多出的號：0"),
+    ((_item(1), _item(2, "無法判斷"), _item(3)), '判定值不合：id 2 是 "無法判斷"'),
+    ((_item(1), _item(2, " 收"), _item(3)), '判定值不合：id 2 是 " 收"'),
+    ((_item(1), _item(2, "收\n不收"), _item(3)), '判定值不合：id 2 是 "收\\n不收"'),
+    ((_item(1), _item(2, ["收"]), _item(3)), '判定值不合：id 2 是 ["收"]'),
+    ((_item(1), _item(2, "乙" * 28), _item(3)), '判定值不合：id 2 是 "' + "乙" * 28 + '"'),
+    ((_item(1), _item(2, "乙" * 29), _item(3)), '判定值不合：id 2 是 "' + "乙" * 29 + "…"),
+    ((_item(1), _item(2, "甲" * 300), _item(3)), '判定值不合：id 2 是 "' + "甲" * 29 + "…"),
+    ((_item(1), _item(2, "收", ""), _item(3)), "原因是空的：id 2"),
+    ((_item(1), _item(2, "收", "  \n "), _item(3)), "原因是空的：id 2"),
+    ((_item(1), _item(2, "收", None), _item(3)), "原因不是文字：id 2"),
+    (({"id": True, "verdict": "收", "reason": "r"}, _item(2), _item(3)), "編號不是整數：第 1 項的 id 是 true"),
+    ((_item(1), {"id": "2", "verdict": "收", "reason": "r"}, _item(3)), '編號不是整數：第 2 項的 id 是 "2"'),
+    ((_item(1), {"id": "第\n" + "二" * 99, "verdict": "收", "reason": "r"}, _item(3)),
+     '編號不是整數：第 2 項的 id 是 "第\\n' + "二" * 26 + "…"),
+    ((_item(1), {"id": 2, "reason": "r"}, _item(3)), "回應項目缺欄位：第 2 項缺 verdict"),
+    ((_item(1), {"verdict": "收"}, _item(3)), "回應項目缺欄位：第 2 項缺 id、reason"),
+], ids=["missing-3", "missing-1-3", "dup-1", "dup-2", "dup-3", "extra-4", "extra-0", "extra-7-twice",
+        "missing-and-extra", "verdict-cannot-tell", "verdict-padded", "verdict-newline", "verdict-list",
+        "verdict-30-chars", "verdict-31-chars", "verdict-300-chars", "reason-empty", "reason-blank",
+        "reason-null", "id-true", "id-string", "id-long-string", "item-missing-verdict", "item-missing-id-reason"])
+def test_contract_violation_returns_none_and_its_reason(items, reason):
+    result = analyzer.parse_inclusion_response(_items(*items), 3)
+    assert result == (None, reason)
+    assert "\n" not in result[1], "原因要放進一行 log"
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("抱歉，這批報導我無法判斷。", "回應不是 JSON"),
+    ("", "回應不是 JSON"),
+    ('[{"id": 1, "verdict": "收", "reason": "r"},]', "回應不是 JSON"),
+    ('[{"id": 1, "verdict": "收", "reason": "r"}', "回應不是 JSON"),
+    ('{"id": 1, "verdict": "收", "reason": "r"}', "回應不是 JSON 陣列"),
+    ('"收"', "回應不是 JSON 陣列"),
+    ("[1, 2, 3]", "回應項目不是物件：第 1 項"),
+], ids=["prose", "empty", "trailing-comma", "truncated", "object", "string", "items-not-objects"])
+def test_unparseable_response_returns_none_and_its_reason(text, reason):
+    assert analyzer.parse_inclusion_response(text, 3) == (None, reason)
+
+
+# ── 裁定過的文章不當例子（data-model.md「收錄價值的紀錄」）────────────────────────────
+
+def _ruled_articles_in(text):
+    rows = []
+    for name in ("relevance-rulings.jsonl", "inclusion-rulings.jsonl"):
+        with open(os.path.join(SPEC_DIR, "..", name), encoding="utf-8") as f:
+            rows += [json.loads(line) for line in f if line.strip()]
+    probes = [p for r in rows for p in (r["title"], r["title"].rsplit(" - ", 1)[0], r["link"])]
+    assert len(probes) == 3 * (78 + 160) and all(probes)
+    return [p for p in probes if p in text]
+
+
+def test_no_prompt_quotes_an_article_that_was_ruled_on():
+    prompts = (analyzer.INCLUSION_TITLE_SYSTEM_PROMPT + analyzer.INCLUSION_BODY_SYSTEM_PROMPT
+               + analyzer.INCLUSION_TITLE_PROMPT_TEMPLATE + analyzer.INCLUSION_BODY_PROMPT_TEMPLATE)
+    assert _ruled_articles_in(prompts) == []
+    assert _ruled_articles_in(prompts + "告別開單搶錢質疑！交通部修法：地方罰鍰收入100%全數回饋道安| 交通新訊| 發燒車訊") != []

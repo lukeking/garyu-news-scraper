@@ -525,9 +525,8 @@ def _callers(name):
     return callers
 
 
-def test_only_the_weekly_entry_calls_the_judge_and_only_the_measuring_script_the_old_one():
-    assert _callers("judge_digest_inclusion") == {"scripts/traffic_weekly_analysis.py"}
-    assert _callers("judge_digest_relevance") == {"scripts/measure_digest_relevance.py"}
+def test_only_the_weekly_entry_and_the_measuring_script_call_the_judge():
+    assert _callers("judge_digest_inclusion") == {"scripts/traffic_weekly_analysis.py", "scripts/measure_digest_relevance.py"}
 
 
 # ── 設定與 workflow ────────────────────────────────────────────────────────

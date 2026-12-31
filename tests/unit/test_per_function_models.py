@@ -132,6 +132,80 @@ def test_own_settings_leave_a_log_line_and_shared_settings_do_not(sent, monkeypa
     assert "這條路徑自己的設定：模型尾段=own，maxOutputTokens=8192，timeout=120 秒" in caplog.text
 
 
+STOP = {"content": {"parts": [{"text": "回覆"}]}, "finishReason": "STOP"}
+NO_USAGE = "Gemini 用量：模型尾段=own，輸入 沒有、輸出 沒有、思考 沒有 tokens，finishReason=STOP"
+
+
+def _usage_lines(monkeypatch, caplog, *bodies, **settings):
+    """_call_gemini 依序收到這些回應（數字是 HTTP 錯誤碼），回 (它回傳的, 用量那幾行)。"""
+    replies = list(bodies)
+
+    def fake_post(url, **kwargs):
+        body = replies.pop(0)
+        resp = _Resp(body)
+        if isinstance(body, int):
+            resp.status_code = body
+        return resp
+
+    monkeypatch.setattr(analyzer, "GEMINI_MODEL", BASE)
+    monkeypatch.setattr(analyzer.requests, "post", fake_post)
+    monkeypatch.setattr(analyzer.time, "sleep", lambda _s: None)
+    with caplog.at_level(logging.INFO):
+        text = analyzer._call_gemini("prompt", FAKE_KEY, **settings)
+    return text, [r.getMessage() for r in caplog.records if r.getMessage().startswith("Gemini 用量")]
+
+
+@pytest.mark.parametrize("body, line", [
+    ({"candidates": [STOP], "usageMetadata": {"promptTokenCount": 1200, "candidatesTokenCount": 340, "thoughtsTokenCount": 56}},
+     "Gemini 用量：模型尾段=own，輸入 1200、輸出 340、思考 56 tokens，finishReason=STOP"),
+    ({"candidates": [STOP], "usageMetadata": {"promptTokenCount": 1200, "candidatesTokenCount": 340}},
+     "Gemini 用量：模型尾段=own，輸入 1200、輸出 340、思考 沒有 tokens，finishReason=STOP"),
+    ({"candidates": [STOP], "usageMetadata": {"candidatesTokenCount": 0, "thoughtsTokenCount": 56}},
+     "Gemini 用量：模型尾段=own，輸入 沒有、輸出 0、思考 56 tokens，finishReason=STOP"),
+    ({"candidates": [STOP], "usageMetadata": {"promptTokenCount": "1200", "candidatesTokenCount": None, "thoughtsTokenCount": True}},
+     NO_USAGE),
+    ({"candidates": [STOP], "usageMetadata": [1200, 340]}, NO_USAGE),
+    ({"candidates": [STOP], "usageMetadata": None}, NO_USAGE),
+    ({"candidates": [STOP]}, NO_USAGE),
+    ({"candidates": [{"content": STOP["content"]}]}, NO_USAGE.replace("STOP", "沒有")),
+], ids=["full", "no-thoughts", "no-prompt-and-zero", "not-numbers", "a-list", "null", "missing", "no-finish-reason"])
+def test_usage_line_shows_each_number_or_says_it_is_missing_and_never_fails_the_call(monkeypatch, caplog, body, line):
+    assert _usage_lines(monkeypatch, caplog, body, model="gemini-4-own") == ("回覆", [line])
+
+
+@pytest.mark.parametrize("settings, printed", [
+    ({}, 0), ({"timeout": 120}, 0), ({"model": BASE}, 0),
+    ({"model": "gemini-4-own"}, 1), ({"max_output_tokens": 8192}, 1), ({"timeout": 121}, 1), ({"timeout": 119}, 1),
+], ids=["shared", "default-timeout", "same-model", "own-model", "own-cap", "longer-timeout", "shorter-timeout"])
+def test_usage_line_only_when_the_path_has_its_own_settings(monkeypatch, caplog, settings, printed):
+    text, lines = _usage_lines(monkeypatch, caplog, {"candidates": [STOP]}, **settings)
+    assert (text, len(lines)) == ("回覆", printed)
+    assert caplog.text.count("這條路徑自己的設定") == printed, "兩行的條件相同"
+
+
+def test_usage_line_once_per_200_and_not_for_an_error(monkeypatch, caplog):
+    text, lines = _usage_lines(monkeypatch, caplog, 503, {"candidates": [STOP]}, model="gemini-4-own", retries=2)
+    assert (text, lines) == ("回覆", [NO_USAGE])
+    assert _usage_lines(monkeypatch, caplog, 503, 503, model="gemini-4-own", retries=2) == (None, [NO_USAGE]), "還是上一次的那一行"
+
+
+def test_usage_line_is_printed_when_the_reply_has_no_text(monkeypatch, caplog):
+    body = {"candidates": [{"finishReason": "MAX_TOKENS"}], "usageMetadata": {"promptTokenCount": 9, "thoughtsTokenCount": 65536}}
+    assert _usage_lines(monkeypatch, caplog, body, max_output_tokens=65536) == (
+        None, ["Gemini 用量：模型尾段=model，輸入 9、輸出 沒有、思考 65536 tokens，finishReason=MAX_TOKENS"])
+
+
+@pytest.mark.parametrize("body, error", [({}, KeyError), ({"candidates": []}, IndexError), ({"candidates": None}, TypeError),
+                                         ({"candidates": {"finishReason": "STOP"}}, KeyError),
+                                         ({"candidates": ["x"]}, AttributeError), ([], TypeError)],
+                         ids=["no-candidates", "empty-candidates", "null-candidates", "candidates-not-a-list",
+                              "candidate-not-an-object", "a-list"])
+def test_usage_line_leaves_the_failure_of_a_reply_without_candidates_as_it_was(monkeypatch, caplog, body, error):
+    with pytest.raises(error):
+        _usage_lines(monkeypatch, caplog, body, model="gemini-4-own")
+    assert [r.getMessage() for r in caplog.records if "用量" in r.getMessage()] == [NO_USAGE.replace("STOP", "沒有")]
+
+
 def test_analyze_all_log_names_the_model_the_batch_uses(sent, monkeypatch, caplog):
     monkeypatch.setenv("GEMINI_MODEL_FFXIV", "gemini-4-own")
     with caplog.at_level(logging.INFO):

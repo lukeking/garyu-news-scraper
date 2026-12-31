@@ -42,6 +42,19 @@
 
 改判另外記原判、新判與理由，不覆寫原列（FR-011）：寫在 `baseline-revisions.jsonl`，一行一篇（`week`、`title`、`link`、`from`、`to`、`reason`、`decided`）；讀基準的一律先套用它。
 
+## 收錄價值的紀錄（`inclusion-rulings.jsonl`，片 4）
+
+一行一篇，跟 `verdict` 是兩個條件，分開記（已定 2026-12-26）。只記錄，不拿來算分，也不放進 prompt 當例子（已定 2026-12-31）。160 列：128 篇複核與三步量測的 128 列，加上 2026-12-25 改判離題、主體其實是交通的 32 列（從 `baseline-revisions.jsonl` 搬來）。
+
+| 欄位 | 說明 |
+|---|---|
+| `week`、`title`、`link` | 對回 `baseline.jsonl` 的那一列 |
+| `inclusion` | `收`、`不收` 或 `未定`（只有列 223：最後一次回覆的依據已經不成立，沒有重問） |
+| `seen` | 判的時候看到什麼：`標題`、`摘要` 或 `內文`（多半是 agent 濃縮的重點，不是全文） |
+| `knew_model_answer` | 判之前是不是已經知道模型的答案（2026-12-28 的 10 列） |
+| `reason` | 一句理由；沒有另寫的照實記 |
+| `decided` | 最後一次判的日期 |
+
 ## 裁定集（`relevance-rulings.jsonl`，已有）
 
 `week`、`title`、`link`、`ruling`（切題／離題）、`reason`、`basis`（標題／摘要／全文）、`decided`。78 列，維護者逐篇裁定（2026-12-13）。
