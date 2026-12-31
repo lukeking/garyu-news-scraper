@@ -54,7 +54,7 @@ Phase 1 之後重看：PASS，沒有新的違反（data-model 與 contracts 沒�
 | FR-007 | test：每個觸發彙整最多 2 次判斷、含重送最多 4 次呼叫，daily 路徑 0 次；procedure text：上限與預算 | 單元測試；`docs/external-services.md` |
 | FR-008 | test：沒開判斷的類別與熱點桶照舊 | 單元測試 |
 | FR-009 | procedure text | `research.md` R7 與 BACKLOG `GNS-009` 那一列 |
-| FR-010 | measurement | 三篇樣本各判 2 次，寫在 `evaluation.md`「FR-010 樣本」 |
+| FR-010 | measurement | 三篇樣本各判 2 次：片 2 的讀數在 `evaluation.md`「FR-010 樣本」，新判準的寫進「SC-004」（T027） |
 | FR-011 | procedure text | `baseline.jsonl` 的 commit 早於重播量測的 commit（git 歷史讀得到） |
 | FR-012 | measurement | 每週重播 2 次，逐次列出，`evaluation.md`「SC-002」 |
 | FR-013 | test：觸發篇數不變、被排除的照常消耗、一篇判收的都沒有時不生成也不消耗 | 單元測試 |
