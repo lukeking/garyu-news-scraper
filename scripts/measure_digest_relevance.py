@@ -103,14 +103,14 @@ def load_env_and_analyzer():
 
 
 def json_lines(path: str):
-    """逐行讀 JSONL，給 (行號, 物件)；空白行跳過，不是 JSON 物件的行給 None。"""
-    with open(path, encoding="utf-8") as f:
+    """逐行讀 JSONL，給 (行號, 物件)；空白行跳過，不是 JSON 物件的行（編碼壞掉的也算）給 None。"""
+    with open(path, "rb") as f:
         for no, line in enumerate(f, 1):
             if not line.strip():
                 continue
             try:
                 row = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 row = None
             yield no, row if isinstance(row, dict) else None
 
@@ -217,9 +217,11 @@ def replay_plans(baseline: list, cfg: dict, weeks: list) -> list:
 
 def judge_pool(analyzer, articles: list, max_articles: int) -> tuple:
     """判一次、照判定選材：回 ({"verdicts", "chosen", "included"}, "")；沒有執行回 (None, 原因)。
-    退回的條件跟週報的 _select_by_inclusion 相同：判斷丟例外、回 None，或判定對不上有效池。"""
+    退回的條件跟週報的 _select_by_inclusion 相同：判斷丟例外、回 None，或判定對不上有效池；另外空的有效池也算沒有執行。"""
     from src.topic_scoring import select_included
 
+    if not articles:
+        return None, "有效池是空的，沒有文章可判"
     try:
         verdicts, reason = analyzer.judge_digest_inclusion(articles, TOPIC_LABEL)
     except Exception as e:

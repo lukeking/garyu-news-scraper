@@ -37,6 +37,7 @@ CALL_LINES = ["Gemini 呼叫用這條路徑自己的設定：模型尾段=flash�
 CATEGORY = "道安政策"
 CFG = {"quality_floor": 0.4, "max_articles": 4, "trigger_count": 2, "include_categories": ["科技執法"]}
 WEEK_A, WEEK_B = "2026-11-02", "2026-11-09"
+EMPTY_POOL = "有效池是空的，沒有文章可判"
 RUNS = {WEEK_A: "111", WEEK_B: "222"}
 POOL_COLUMNS = "link,title,source,major_category,initial_quality_score,summary"
 SAME = object()
@@ -432,6 +433,22 @@ def test_replay_prints_the_baseline_the_config_and_each_weeks_pool_first(gem, mo
     assert out.splitlines()[:6] == REPLAY_HEAD + ["重播 2 週，每週判一次（每次最多 4 次生成式 AI 呼叫）", "=== 2026-11-02（run 111）==="]
 
 
+def test_title_only_count_in_the_head_covers_the_whole_pool(gem, monkeypatch, capsys):
+    """低於品質下限的 44 也只有標題時照算：這個數字講的是整個池，不是有效池。"""
+    pool = _pool_rows()
+    pool[[row[0] for row in POOL].index(44)]["summary"] = _title(44)
+    _, out, _ = _replay(gem, monkeypatch, capsys, pool=pool)
+    assert out.splitlines()[2].startswith("2026-11-02（run 111）：池 24 篇（只有標題 7）、有效池 23 篇；")
+
+
+def test_replay_week_with_nothing_above_the_floor_was_not_judged(gem, monkeypatch, capsys):
+    baseline = [{**r, "selected": False} for r in _baseline()]
+    code, out, _ = _replay(gem, monkeypatch, capsys, baseline=baseline, cfg={**CFG, "quality_floor": 0.99})
+    assert code == 0 and gem.prompts == []
+    assert out.count(f"判斷沒有執行：{EMPTY_POOL}{NOT_RUN}") == 2 and "判斷有執行 0/2 週" in out
+    assert out.splitlines()[-1] == _calls_line(0)
+
+
 def test_replay_counts_the_week_and_lists_every_judged_article(gem, monkeypatch, capsys):
     """離題的 27、30 判收，但排在前 4 篇之外：不算選進，也不算選進的離題。選進的離題 3、當時 2，多一篇就是變多。"""
     _, out, _ = _replay(gem, monkeypatch, capsys)
@@ -690,6 +707,12 @@ def test_pool_that_was_not_judged_says_so_without_any_count(gem, monkeypatch, ca
     assert "選進" not in out and WEEK_A + "｜" not in out
 
 
+def test_pool_with_nothing_above_the_floor_was_not_judged(gem, monkeypatch, capsys):
+    code, out, _ = _pool(gem, monkeypatch, capsys, cfg={**CFG, "quality_floor": 0.99})
+    assert code == 0 and gem.prompts == []
+    assert out.splitlines() == ["=== 2026-11-02 的池：24 篇，有效池 0 篇 ===", f"判斷沒有執行：{EMPTY_POOL}{NOT_RUN}", _calls_line(0)]
+
+
 def _bad_two_weeks(rows):
     rows[3]["week"] = WEEK_B
     return "pool.jsonl 有不只一週：2026-11-02、2026-11-09"
@@ -739,6 +762,19 @@ def test_pool_lines_that_are_not_json_objects_exit_2_and_blank_lines_do_not(gem,
     assert "pool.jsonl 第 1 行不是 JSON 物件" in err and "是空的" not in err
     code, out, _ = _pool(gem, monkeypatch, capsys, rows="\n\n".join(lines) + "\n\n")
     assert code == 0 and out.startswith("=== 2026-11-02 的池：24 篇")
+
+
+@pytest.mark.parametrize("raw", [
+    _jsonl([{"week": "2026-11-02", "link": "https://r.test/21"}] * 2).encode("utf-16"),
+    b"[" * 100_000 + b"]" * 100_000,
+    b'{"week": "2026-11-02", "link": "https://r.test/21", "title": "\xff"}\n',
+], ids=["utf-16", "deeply-nested", "one-bad-byte"])
+def test_unreadable_pool_file_exits_2_instead_of_a_traceback(gem, monkeypatch, capsys, raw):
+    path = gem.tmp / "pool.jsonl"
+    path.write_bytes(raw)
+    code, out, err = _main(capsys, "pool", str(path))
+    assert (code, out, gem.prompts, gem.db.calls) == (2, "", [], [])
+    assert "pool.jsonl 第 1 行不是 JSON 物件" in err
 
 
 def test_pool_link_that_is_not_in_the_database_exits_2_before_any_judge_call(gem, monkeypatch, capsys):
@@ -923,8 +959,8 @@ def test_real_inclusion_rulings_hold_only_the_documented_fields_and_values():
     assert list(fields) == ["week", "title", "link", "inclusion", "seen", "knew_model_answer", "reason", "decided"]
     assert (fields["inclusion"], fields["seen"]) == (["收", "不收", "未定"], ["標題", "摘要", "內文"])
     rows = _spec_rows("inclusion-rulings.jsonl")
-    assert Counter(r["inclusion"] for r in rows) == {"收": 33, "不收": 126, "未定": 1}
-    assert Counter(r["seen"] for r in rows) == {"標題": 62, "摘要": 78, "內文": 20}
+    assert Counter(r["inclusion"] for r in rows) == {"收": 33, "不收": 125, "未定": 2}
+    assert Counter(r["seen"] for r in rows) == {"標題": 59, "摘要": 78, "內文": 23}
     assert Counter(r["knew_model_answer"] for r in rows) == {False: 150, True: 10}
     assert {type(r["knew_model_answer"]) for r in rows} == {bool}
     for r in rows:
