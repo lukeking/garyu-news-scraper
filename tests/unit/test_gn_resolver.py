@@ -580,6 +580,23 @@ def test_article_without_a_link_is_a_failure_not_an_unresolved_gn_link(fetch):
     assert fetch.lines[0] == "抓內文失敗：domain= status=None：Invalid URL"
 
 
+def test_link_that_cannot_be_parsed_is_one_failure_and_the_rest_are_read(fetch):
+    """主機名括號不成對時 urlparse 也丟 ValueError，記失敗的那一行不能再丟一次（契約：單篇失敗不丟例外）。"""
+    bad = "http://[bad"
+    with pytest.raises(ValueError):
+        gn.urlparse(bad)
+    pages = {"https://a.example/1": _html(PARAS), bad: ValueError("Invalid URL"), "https://c.example/3": _html(PARAS)}
+    assert fetch.run(pages) == [(BODY, ""), ("", ""), (BODY, "")]
+    assert fetch.lines == ["抓內文失敗：domain= status=None：Invalid URL",
+                           "抓內文：3 篇，讀到內文 2、頁面沒有內文 0、失敗 1、沒去抓 0"]
+
+
+def test_failed_page_behind_a_gn_link_is_logged_under_the_publisher(fetch, monkeypatch):
+    monkeypatch.setattr(gn, "resolve_gn_link", lambda s, link: REAL_URL)
+    assert fetch.run({REAL_URL: _blocked(403)}, links=[GN_LINK]) == [("", "")]
+    assert fetch.lines[0] == "抓內文失敗：domain=udn.com status=403：403 Client Error"
+
+
 def test_throttle_is_passed_through(fetch):
     fetch.run({REAL_URL: _html(PARAS)}, throttle=1.5)
     assert fetch.sleeps == [1.5]

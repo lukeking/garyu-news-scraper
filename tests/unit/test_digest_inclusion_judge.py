@@ -421,8 +421,21 @@ def test_resend_is_called_at_exactly_300_seconds_and_not_after(gem):
     assert gem.events == ["post", SLEEP, "post", "fetch", SLEEP]
     gem.events.clear()
     gem.takes = [297.75]
-    assert _judge(gem, BAD, _reply(STEP1), _reply(STEP2)) == (None, f"第一步：{LATE}")
+    assert _judge(gem, BAD, _reply(STEP1), _reply(STEP2)) == (None, f"第一步：{LATE}（回應不合契約：回應不是 JSON，沒有重送）")
     assert gem.events == ["post", SLEEP]
+
+
+def test_second_step_resend_is_called_at_exactly_300_seconds_and_not_after(gem):
+    gem.takes = [10.0, 285.0]
+    judged, reason = _judge(gem, _reply(STEP1), BAD, _reply(STEP2))
+    assert (len(judged), reason) == (5, "")
+    assert gem.lines() == [MODEL_LINE, STEP1_LINE, _resend("第二步"), STEP2_LINE]
+    gem.events.clear()
+    gem.takes = [10.0, 285.25]
+    result = _judge(gem, _reply(STEP1), _reply(STEP2[:2]), _reply(STEP2))
+    assert result == (None, f"第二步：{LATE}（回應不合契約：缺號：3，沒有重送）")
+    assert gem.events == ["post", "fetch", SLEEP, "post", SLEEP]
+    assert gem.lines()[4:] == [MODEL_LINE, STEP1_LINE], "沒有重送就不印重送那一行"
 
 
 def test_bodies_are_not_fetched_once_the_time_is_up(gem):

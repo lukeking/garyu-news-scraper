@@ -278,6 +278,13 @@ def _fetch_body(session: requests.Session, url: str) -> tuple[str, str]:
     return _page_body(soup), description
 
 
+def _domain(url: str) -> str:
+    try:
+        return urlparse(url).netloc
+    except ValueError:  # 例：主機名括號不成對
+        return ""
+
+
 def fetch_article_bodies(articles: list, time_limit: float, throttle: float = 0.4) -> list:
     """每篇的 (內文, 網頁自己的簡介)，跟 articles 等長、同順序，沒有的是空字串；不改傳入的文章。
     單篇失敗只記 log；開始之後過了 time_limit 秒，剩下的不去抓。"""
@@ -299,7 +306,7 @@ def fetch_article_bodies(articles: list, time_limit: float, throttle: float = 0.
         except Exception as e:
             failed += 1
             status = getattr(getattr(e, "response", None), "status_code", None)
-            logger.warning("抓內文失敗：domain=%s status=%s：%s", urlparse(url or link).netloc, status, e)
+            logger.warning("抓內文失敗：domain=%s status=%s：%s", _domain(url or link), status, e)
         finally:
             time.sleep(throttle)
         pages.append(page)

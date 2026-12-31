@@ -1388,12 +1388,15 @@ def _inclusion_time_up(step: str, started: float) -> str:
 
 def _ask_inclusion(step: str, system_prompt: str, prompt: str, n: int, model: str, started: float) -> tuple:
     """一步的判斷，回應不合契約時同一份 prompt 重送 1 次；回 (照 id 排好的判定, "") 或 (None, 帶步驟名的原因)。"""
+    broken = ""
     for attempt in (1, 2):
         if (step, attempt) != ("第一步", 1):
             time.sleep(INCLUSION_CALL_DELAY)
         time_up = _inclusion_time_up(step, started)
         if time_up:
-            return None, time_up
+            return None, time_up + (f"（回應不合契約：{broken}，沒有重送）" if broken else "")
+        if broken:
+            logger.warning("收錄判斷%s的回應不合契約：%s；重送 1 次", step, broken)
         try:
             raw = _call_gemini(
                 prompt, _get_api_key(), retries=INCLUSION_HTTP_RETRIES, system_prompt=system_prompt, model=model,
@@ -1404,12 +1407,10 @@ def _ask_inclusion(step: str, system_prompt: str, prompt: str, n: int, model: st
             return None, f"{step}：呼叫失敗：{type(e).__name__}"
         if raw is None:
             return None, f"{step}：呼叫失敗"
-        verdicts, reason = parse_relevance_response(raw, n, INCLUSION_VERDICTS)
+        verdicts, broken = parse_relevance_response(raw, n, INCLUSION_VERDICTS)
         if verdicts is not None:
             return verdicts, ""
-        if attempt == 1:
-            logger.warning("收錄判斷%s的回應不合契約：%s；重送 1 次", step, reason)
-    return None, f"{step}：{reason}（重送 1 次後仍不合）"
+    return None, f"{step}：{broken}（重送 1 次後仍不合）"
 
 
 def _verdict_counts(verdicts: list) -> str:
