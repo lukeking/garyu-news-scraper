@@ -1,5 +1,5 @@
-"""spec 022 Unit 7：週交通分析腳本接上政策彙整的相關性判斷（T012）。跑真的 main()，只換資料庫的 client 與讀取、
-Gemini 的 HTTP、設定與站台根目錄；判斷的回應由假的 HTTP 依 prompt 裡的標題回。log 行照 contracts/relevance-judge.md 用字面值寫。"""
+"""spec 022：週交通分析腳本接上政策彙整的收錄判斷（T024）。跑真的 main()，只換資料庫的 client 與讀取、Gemini 與媒體頁的
+HTTP、設定與站台根目錄；判斷的回應由假的 HTTP 依 prompt 裡的標題回。log 行照 contracts/relevance-judge.md 用字面值寫。"""
 import copy
 import importlib.util
 import json
@@ -19,6 +19,7 @@ sys.path.insert(0, _ROOT)
 
 from src import analyzer, publisher, storage  # noqa: E402
 from src.pipeline_config import load_pipeline_config, reset_caches  # noqa: E402
+from tests.unit.test_digest_inclusion_judge import BASES, missing_and_unknown, quoted_after  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location(
     "weekly_relevance_under_test", os.path.join(_ROOT, "scripts", "traffic_weekly_analysis.py"))
@@ -77,34 +78,57 @@ WALK3 = _art("w/3", "學童通學步道改善", "行人事故", 0.40, "教育新
              "新竹縣今年改善十二所國小周邊的通學步道，拓寬人行道並移除障礙物。")
 # get_traffic_buffer 的順序（published 新到舊），跟分數的順序不同；PRINT 低於品質下限：在池裡、不進有效池
 BUFFER = [BUS, CHARITY, HIGH, PRINT, PARKING, ELECTION, M1B, HELMET, M1A, CAMERA]
-VERDICTS = {
-    HIGH["title"]: ("切題", "交通部公告換照新制"),
-    ELECTION["title"]: ("離題", "選戰新聞，交通只是政見之一"),
-    CHARITY["title"]: ("離題", "標題看不出跟交通有關"),
-    CAMERA["title"]: ("切題", "新設執法點寫了地點與取締項目"),
-    HELMET["title"]: ("切題", "標題寫交通法規上路"),
-    BUS["title"]: ("切題", "大眾運輸路線調整"),
-    PARKING["title"]: ("切題", "公共停車收費"),
+# 第一步（只看標題）與第二步（附內文）的回答；第二步只問得到第一步有疑慮的四篇
+FIRST = {
+    HIGH["title"]: ("收", "寫出換照新制的對象"),
+    ELECTION["title"]: ("不收", "選戰新聞，交通只是政見之一"),
+    CHARITY["title"]: ("有疑慮", "標題看不出主體"),
+    CAMERA["title"]: ("有疑慮", "看不出有沒有爭議"),
+    HELMET["title"]: ("收", "交通法規上路"),
+    BUS["title"]: ("有疑慮", "看不出影響了誰"),
+    PARKING["title"]: ("有疑慮", "看不出漲價的理由"),
 }
+SECOND = {
+    CHARITY["title"]: ("有疑慮", "看不出跟交通有關"),
+    CAMERA["title"]: ("收", "寫出設點的依據與質疑"),
+    BUS["title"]: ("不收", "只公告路線調整"),
+    PARKING["title"]: ("不收", "只寫費率調漲"),
+}
+CAMERA_BODY = ("台中市警察局下月起在三處路口啟用科技執法設備，議員質疑其中一處的號誌秒數太短，長輩走不完就變成紅燈。"
+               "警察局說明設點依據是近三年的事故紀錄，交通局承諾先調整秒數、一個月後公布取締與事故的變化。")
+BUS_BODY = ("新北市交通局公告下週一起調整十條公車路線，部分站位遷移，請乘客留意站牌公告與手機應用程式的到站資訊。"
+            "交通局表示調整後的班距維持不變，首末班車時間也照舊，乘客有疑問可以撥打客服專線詢問。")
+# 四篇各走一種依據：CHARITY 頁面是空的、摘要也是空的；PARKING 被擋，退回資料庫的摘要
+PAGES = {CHARITY["link"]: "", CAMERA["link"]: f"<article><p>{CAMERA_BODY}</p></article>",
+         BUS["link"]: f"<article><p>{BUS_BODY}</p></article>", PARKING["link"]: 403}
 
 TRIGGER = "digest[道安政策] pool=8 effective=7 threshold=5 → TRIGGER"
-JUDGE_HEAD = "以下是「道安政策」彙整的候選報導，共 7 篇，編號 [1] 到 [7]。"
-SUMMARY = "digest[道安政策] 相關性：排除 2/7（只依標題 1）"
-EXCLUDED = ["digest[道安政策] 排除：市長候選人提出捷運延伸政見｜選舉新聞網｜選戰新聞，交通只是政見之一",
-            "digest[道安政策] 排除：基金會年終感恩餐會｜公益日報｜標題看不出跟交通有關（只依標題）"]
-DIGESTING = "正在彙整：道安政策 · 彙整（選材 4 篇／池 8 篇）"
-ON_TOPIC_TITLES = ["交通部公告高齡駕駛換照新制", "台中三處路口啟用科技執法", "新北公車路線調整"]
+FIRST_HEAD = "以下是「道安政策」彙整的候選報導，共 7 篇，編號 [1] 到 [7]，只給標題。"
+SECOND_HEAD = "以下是「道安政策」彙整的候選報導裡，只看標題決定不了的 4 篇，編號 [1] 到 [4]，附上內文。"
+SUMMARY = "digest[道安政策] 收錄判斷：排除 4/7（不收 3、有疑慮 1；沒有讀到正文 2）；判收 3 篇，選進 3 篇"
+EXCLUDED = [
+    "digest[道安政策] 排除（不收）：市長候選人提出捷運延伸政見｜選舉新聞網｜選戰新聞，交通只是政見之一（只看標題就決定）",
+    "digest[道安政策] 排除（有疑慮）：基金會年終感恩餐會｜公益日報｜看不出跟交通有關（沒有讀到正文，只看標題）",
+    "digest[道安政策] 排除（不收）：新北公車路線調整｜新北市交通局｜只公告路線調整（看過內文）",
+    "digest[道安政策] 排除（不收）：路邊停車費率調漲｜停車新聞｜只寫費率調漲（沒有讀到正文，看簡介）",
+]
+NOT_GENERATED = "digest[道安政策] 不生成：沒有任何一篇判收（池不消耗）"
+DIGESTING = "正在彙整：道安政策 · 彙整（選材 3 篇／池 8 篇）"
+INCLUDED_TITLES = ["交通部公告高齡駕駛換照新制", "台中三處路口啟用科技執法"]
 CURRENT_TITLES = ["交通部公告高齡駕駛換照新制", "市長候選人提出捷運延伸政見", "台中三處路口啟用科技執法"]
 HOT_LINKS = ["https://m/1b", "https://m/1a"]
-ON_TOPIC_WRITES = [("hot_topic_reports", "upsert", None),
-                   ("articles", "update", ["https://p/high", "https://p/camera", "https://p/bus", "https://p/helmet"]),
-                   ("articles", "update", ["https://p/charity", "https://p/print", "https://p/parking", "https://p/election"])]
+INCLUDED_WRITES = [("hot_topic_reports", "upsert", None),
+                   ("articles", "update", ["https://p/high", "https://p/camera", "https://p/helmet"]),
+                   ("articles", "update", ["https://p/bus", "https://p/charity", "https://p/print", "https://p/parking",
+                                           "https://p/election"])]
 CURRENT_WRITES = [("hot_topic_reports", "upsert", None),
                   ("articles", "update", ["https://p/high", "https://p/election", "https://p/camera", "https://p/charity"]),
                   ("articles", "update", ["https://p/bus", "https://p/print", "https://p/parking", "https://p/helmet"])]
 BEFORE_DIGEST = [("articles", "delete", None), ("hot_topic_reports", "upsert", None), ("articles", "update", HOT_LINKS)]
 DONE = "=== 週交通熱點分析完成，共發布 2 個熱點 ==="
 SLEEP = ("sleep", 2.5)
+FETCHING = [e for a in (CHARITY, CAMERA, BUS, PARKING) for e in (("get", a["link"]), ("sleep", 0.4))]
+JUDGING = [("post", "first"), *FETCHING, SLEEP, ("post", "second")]
 
 HOT_TEXT = "### 一、事件\n機車碰撞 [1][2]。\n### 二、分析\n路口設計。\n### 三、建議\n加強宣導。"
 DIGEST_RAW = "### 本期概覽\n本週各項新制。\n### 分節彙整\n- 新制上路 [1][2]\n### 待追蹤\n- 後續"
@@ -120,6 +144,21 @@ class _Resp:
 
     def json(self):
         return self._body
+
+
+class _Page:
+    """媒體頁的替身：數字是 HTTP 錯誤的狀態碼，字串是 <body> 裡的內容。"""
+    headers = {"Content-Type": "text/html; charset=utf-8"}
+
+    def __init__(self, page):
+        self.status_code = page if isinstance(page, int) else 200
+        self.content = b"" if isinstance(page, int) else f"<html><body>{page}</body></html>".encode("utf-8")
+
+    def raise_for_status(self):
+        if self.status_code != 200:
+            error = RuntimeError(f"{self.status_code} Client Error")
+            error.response = self
+            raise error
 
 
 class _Query:
@@ -168,7 +207,7 @@ def _end(gen, emb):
 
 
 def _judge_lines(msgs, cat="道安政策"):
-    return [m for m in msgs if m.startswith(f"digest[{cat}] 相關性") or m.startswith(f"digest[{cat}] 排除")]
+    return [m for m in msgs if m.startswith(tuple(f"digest[{cat}] {head}" for head in ("收錄判斷", "排除", "不生成")))]
 
 
 def _prompts(h, kind):
@@ -181,9 +220,10 @@ def _titles(prompt):
 
 @pytest.fixture
 def h(monkeypatch, tmp_path, caplog):
-    h = SimpleNamespace(client=_Client(), buffer=BUFFER, config=copy.deepcopy(CONFIG), verdicts=dict(VERDICTS),
-                        calls=[], events=[], site=tmp_path / "site")
-    for name in ("GARYU_RUN_MODE", "TRAFFIC_POOL_DIR", "ANALYSIS_OUTPUT_DIR", "GEMINI_MODEL_RELEVANCE"):
+    h = SimpleNamespace(client=_Client(), buffer=BUFFER, config=copy.deepcopy(CONFIG), first=dict(FIRST),
+                        second=dict(SECOND), calls=[], events=[], site=tmp_path / "site")
+    for name in ("GARYU_RUN_MODE", "TRAFFIC_POOL_DIR", "ANALYSIS_OUTPUT_DIR", "GEMINI_MODEL_RELEVANCE",
+                 "GEMINI_RELEVANCE_MAX_OUTPUT_TOKENS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
     monkeypatch.setattr(storage, "_get_client", lambda: h.client)
@@ -196,8 +236,8 @@ def h(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr("src.filter.normalise_title", tokens)
 
     kinds = {analyzer.HOT_TOPIC_SYSTEM_PROMPT: "hot", analyzer.DIGEST_SYSTEM_PROMPT: "digest",
-             analyzer.RELEVANCE_SYSTEM_PROMPT: "judge"}
-    h.judge_body = lambda prompt: _ok(_answer(prompt, h.verdicts))
+             analyzer.INCLUSION_TITLE_SYSTEM_PROMPT: "first", analyzer.INCLUSION_BODY_SYSTEM_PROMPT: "second"}
+    h.judge_body = lambda kind, prompt: _ok(_answer(prompt, getattr(h, kind)))
 
     def fake_post(url, **kwargs):
         payload = kwargs["json"]
@@ -205,11 +245,16 @@ def h(monkeypatch, tmp_path, caplog):
         prompt = payload["contents"][0]["parts"][0]["text"]
         h.calls.append((kind, prompt))
         h.events.append(("post", kind))
-        if kind == "judge":
-            return _Resp(h.judge_body(prompt))
+        if kind in ("first", "second"):
+            return _Resp(h.judge_body(kind, prompt))
         return _Resp(_ok(HOT_TEXT if kind == "hot" else DIGEST_RAW))
 
+    def fake_get(url, **kwargs):
+        h.events.append(("get", url))
+        return _Page(PAGES[url])
+
     monkeypatch.setattr(analyzer.requests, "post", fake_post)
+    monkeypatch.setattr(analyzer.requests, "Session", lambda: SimpleNamespace(get=fake_get))
     # weekly.time 與 analyzer.time 是同一個 time 模組：每一次 sleep 都記進事件序列
     monkeypatch.setattr(weekly.time, "sleep", lambda s: h.events.append(("sleep", s)))
 
@@ -237,53 +282,58 @@ def h(monkeypatch, tmp_path, caplog):
     return h
 
 
-# ── 判斷有執行：log 行、選材、消耗（FR-004、FR-005、FR-013）──────────────────────
+# ── 判斷有執行：log 行、選材、消耗（FR-004、FR-005、FR-013、FR-014）─────────────────
 
-def test_judge_excludes_off_topic_and_the_digest_is_generated_from_the_on_topic(h):
+def test_only_the_included_go_into_the_digest_and_every_exclusion_is_logged(h):
     msgs = h.run()
-    (judge_prompt,) = _prompts(h, "judge")
-    assert judge_prompt.splitlines()[0] == JUDGE_HEAD, "判的是有效池 7 篇，標籤是類別名"
+    (first,), (second,) = _prompts(h, "first"), _prompts(h, "second")
+    assert first.splitlines()[0] == FIRST_HEAD, "判的是有效池 7 篇，標籤是類別名"
+    assert second.splitlines()[0] == SECOND_HEAD
+    assert CAMERA_BODY in second and BUS_BODY in second and PARKING["summary"] in second
     assert _judge_lines(msgs) == [SUMMARY, *EXCLUDED]
-    assert msgs.index(TRIGGER) < msgs.index(SUMMARY) < msgs.index(EXCLUDED[0]) < msgs.index(EXCLUDED[1]) < msgs.index(DIGESTING)
-    assert [_titles(p) for p in _prompts(h, "digest")] == [ON_TOPIC_TITLES], "切題的照分數補滿，離題的不進生成"
-    assert _writes(h.client) == BEFORE_DIGEST + ON_TOPIC_WRITES, "被排除的照常消耗"
+    assert msgs.index(TRIGGER) < msgs.index(SUMMARY) < msgs.index(EXCLUDED[0]) < msgs.index(EXCLUDED[-1]) < msgs.index(DIGESTING)
+    assert [_titles(p) for p in _prompts(h, "digest")] == [INCLUDED_TITLES], "上限是 4 篇，判收 3 篇就選 3 篇，不補滿"
+    assert _writes(h.client) == BEFORE_DIGEST + INCLUDED_WRITES, "被排除的照常消耗"
     assert "digest[道安政策] consumed=8" in msgs
     assert msgs[-1] == DONE
 
 
 def test_summary_line_is_printed_when_nothing_is_excluded(h):
-    h.verdicts = {t: ("切題", r) for t, (_, r) in VERDICTS.items()}
+    """判收 7 篇、上限 4 篇：彙總行寫得出有 3 篇判收卻沒選進。"""
+    h.first = {t: ("收", r) for t, (_, r) in FIRST.items()}
     msgs = h.run()
-    assert _judge_lines(msgs) == ["digest[道安政策] 相關性：排除 0/7（只依標題 0）"]
+    assert _judge_lines(msgs) == ["digest[道安政策] 收錄判斷：排除 0/7（不收 0、有疑慮 0；沒有讀到正文 0）；判收 7 篇，選進 4 篇"]
+    assert _prompts(h, "second") == []
     assert [_titles(p) for p in _prompts(h, "digest")] == [CURRENT_TITLES]
     assert _writes(h.client) == BEFORE_DIGEST + CURRENT_WRITES
 
 
-def test_no_on_topic_left_skips_the_digest_without_consuming_and_says_why(h):
-    h.verdicts = {t: ("離題", r) for t, (_, r) in VERDICTS.items()}
+def test_nothing_included_skips_the_digest_without_consuming_and_says_why(h):
+    h.first.update({HIGH["title"]: ("不收", "只宣揚成果"), HELMET["title"]: ("不收", "只有名詞")})
+    h.second[CAMERA["title"]] = ("不收", "只公告設點")
     msgs = h.run()
     assert _judge_lines(msgs) == [
-        "digest[道安政策] 相關性：排除 7/7（只依標題 2）",
-        "digest[道安政策] 排除：交通部公告高齡駕駛換照新制｜交通部｜交通部公告換照新制",
-        "digest[道安政策] 排除：市長候選人提出捷運延伸政見｜選舉新聞網｜選戰新聞，交通只是政見之一",
-        "digest[道安政策] 排除：基金會年終感恩餐會｜公益日報｜標題看不出跟交通有關（只依標題）",
-        "digest[道安政策] 排除：台中三處路口啟用科技執法｜台中市政府｜新設執法點寫了地點與取締項目",
-        "digest[道安政策] 排除：機車安全帽新規上路｜地方新聞｜標題寫交通法規上路（只依標題）",
-        "digest[道安政策] 排除：新北公車路線調整｜新北市交通局｜大眾運輸路線調整",
-        "digest[道安政策] 排除：路邊停車費率調漲｜停車新聞｜公共停車收費",
+        "digest[道安政策] 收錄判斷：排除 7/7（不收 6、有疑慮 1；沒有讀到正文 2）；判收 0 篇，選進 0 篇",
+        "digest[道安政策] 排除（不收）：交通部公告高齡駕駛換照新制｜交通部｜只宣揚成果（只看標題就決定）",
+        EXCLUDED[0],
+        EXCLUDED[1],
+        "digest[道安政策] 排除（不收）：台中三處路口啟用科技執法｜台中市政府｜只公告設點（看過內文）",
+        "digest[道安政策] 排除（不收）：機車安全帽新規上路｜地方新聞｜只有名詞（只看標題就決定）",
+        EXCLUDED[2],
+        EXCLUDED[3],
+        NOT_GENERATED,
     ]
-    last = msgs.index("digest[道安政策] 排除：路邊停車費率調漲｜停車新聞｜公共停車收費")
-    assert msgs[last + 1] == "digest[道安政策] 不生成：排除之後沒有切題的文章（池不消耗）"
     assert _prompts(h, "digest") == []
     assert not [m for m in msgs if m.startswith("正在彙整") or "consumed=" in m]
     assert _writes(h.client) == BEFORE_DIGEST
     assert msgs[-1] == "=== 週交通熱點分析完成，共發布 1 個熱點 ==="
 
 
-def test_on_topic_left_but_all_title_only_is_not_generated_and_not_consumed(h):
-    h.verdicts = {t: ("切題" if t in (CHARITY["title"], HELMET["title"]) else "離題", r) for t, (_, r) in VERDICTS.items()}
+def test_included_but_all_title_only_is_not_generated_and_not_consumed(h):
+    h.first = {t: ("收" if t in (CHARITY["title"], HELMET["title"]) else "不收", r) for t, (_, r) in FIRST.items()}
     msgs = h.run()
-    assert _judge_lines(msgs)[0] == "digest[道安政策] 相關性：排除 5/7（只依標題 0）"
+    assert _judge_lines(msgs)[0] == "digest[道安政策] 收錄判斷：排除 5/7（不收 5、有疑慮 0；沒有讀到正文 0）；判收 2 篇，選進 2 篇"
+    assert NOT_GENERATED not in msgs, "有判收的，不生成是另一個原因"
     assert "正在彙整：道安政策 · 彙整（選材 2 篇／池 8 篇）" in msgs
     assert f"✗ 彙整 道安政策 · 彙整 全部只有標題（2 篇），不生成 ({weekly._week_start_date()})" in msgs
     assert "彙整 道安政策 · 彙整 分析結果為空，跳過（池不消耗）" in msgs
@@ -292,22 +342,36 @@ def test_on_topic_left_but_all_title_only_is_not_generated_and_not_consumed(h):
     assert not [m for m in msgs if "consumed=" in m]
 
 
+def test_basis_wording_is_the_contract_list():
+    assert weekly._BASIS_SHOWN == dict(zip(BASES, quoted_after("`<依據>` 四種")))
+    assert len(weekly._BASIS_SHOWN) == 4
+
+
 # ── 判斷沒有執行：退回現行選材（FR-006）────────────────────────────────────
 
-@pytest.mark.parametrize("body, reason", [
-    (_ok("抱歉，這批我沒辦法判斷。"), "回應不是 JSON"),
-    (None, "缺號：7"),
-    ({"candidates": [{"content": {"parts": []}, "finishReason": "SAFETY"}]}, "呼叫失敗"),
-], ids=["not-json", "missing-id", "no-text"])
-def test_judge_failure_falls_back_to_the_current_selection_and_says_why(h, body, reason):
-    def missing_last(prompt):
-        return _ok(json.dumps(json.loads(_answer(prompt, h.verdicts))[:-1], ensure_ascii=False))
+NOT_JSON = _ok("抱歉，這批我沒辦法判斷。")
+NO_TEXT = {"candidates": [{"content": {"parts": []}, "finishReason": "SAFETY"}]}
 
-    h.judge_body = (lambda prompt: body) if body is not None else missing_last
+
+@pytest.mark.parametrize("step, body, reason, judging", [
+    ("first", NOT_JSON, "第一步：回應不是 JSON（重送 1 次後仍不合）", [("post", "first"), SLEEP, ("post", "first")]),
+    ("first", None, "第一步：缺號：7（重送 1 次後仍不合）", [("post", "first"), SLEEP, ("post", "first")]),
+    ("first", NO_TEXT, "第一步：呼叫失敗", [("post", "first")]),
+    ("second", NOT_JSON, "第二步：回應不是 JSON（重送 1 次後仍不合）", [*JUDGING, SLEEP, ("post", "second")]),
+    ("second", None, "第二步：缺號：4（重送 1 次後仍不合）", [*JUDGING, SLEEP, ("post", "second")]),
+    ("second", NO_TEXT, "第二步：呼叫失敗", JUDGING),
+], ids=["first-not-json", "first-missing-id", "first-no-text", "second-not-json", "second-missing-id", "second-no-text"])
+def test_judge_failure_falls_back_to_the_current_selection_and_says_why(h, step, body, reason, judging):
+    def answer(kind, prompt):
+        items = json.loads(_answer(prompt, getattr(h, kind)))
+        if kind != step:
+            return _ok(json.dumps(items, ensure_ascii=False))
+        return body or _ok(json.dumps(items[:-1], ensure_ascii=False))
+
+    h.judge_body = answer
     msgs = h.run()
-    assert len(_prompts(h, "judge")) == 1
-    assert h.events == [("post", "hot"), SLEEP, ("post", "judge"), SLEEP, ("post", "digest")], "判斷送出過就等一次"
-    assert _judge_lines(msgs) == [f"digest[道安政策] 相關性判斷沒有執行：{reason}；照現行選材"]
+    assert h.events == [("post", "hot"), SLEEP, *judging, SLEEP, ("post", "digest")]
+    assert _judge_lines(msgs) == [f"digest[道安政策] 收錄判斷沒有執行：{reason}；照現行選材"], "沒有執行就不印彙總行"
     assert [_titles(p) for p in _prompts(h, "digest")] == [CURRENT_TITLES]
     assert _writes(h.client) == BEFORE_DIGEST + CURRENT_WRITES
     assert "digest[道安政策] consumed=8" in msgs
@@ -316,11 +380,11 @@ def test_judge_failure_falls_back_to_the_current_selection_and_says_why(h, body,
 
 def test_judge_that_raises_falls_back_and_the_run_still_publishes(h, monkeypatch):
     def raising(articles, label):
-        raise RuntimeError("GEMINI_API_KEY 環境變數未設定")
+        raise RuntimeError("沒有接住的錯")
 
-    monkeypatch.setattr(analyzer, "judge_digest_relevance", raising)
+    monkeypatch.setattr(analyzer, "judge_digest_inclusion", raising)
     msgs = h.run()
-    assert _judge_lines(msgs) == ["digest[道安政策] 相關性判斷沒有執行：呼叫失敗：RuntimeError；照現行選材"]
+    assert _judge_lines(msgs) == ["digest[道安政策] 收錄判斷沒有執行：呼叫失敗：RuntimeError；照現行選材"]
     assert [_titles(p) for p in _prompts(h, "digest")] == [CURRENT_TITLES]
     assert _writes(h.client) == BEFORE_DIGEST + CURRENT_WRITES
     assert h.events == [("post", "hot"), SLEEP, ("post", "digest")], "判斷沒送出就不多等"
@@ -333,33 +397,46 @@ def _swap_first_two(verdicts):
 
 @pytest.mark.parametrize("change, reason", [
     (_swap_first_two,
-     "ValueError: 相關性判定對不上有效池：effective[0] 是 https://p/high，verdicts[0] 是 https://p/election"),
-    (lambda v: v.pop(), "ValueError: 相關性判定比有效池少：effective[6]（https://p/parking）沒有判定"),
+     "ValueError: 收錄判定對不上有效池：effective[0] 是 https://p/high，verdicts[0] 是 https://p/election"),
+    (lambda v: v.pop(), "ValueError: 收錄判定比有效池少：effective[6]（https://p/parking）沒有判定"),
     (lambda v: v[0].pop("verdict"), "KeyError: 'verdict'"),
+    (lambda v: v[0].update(basis="全文"), "KeyError: '全文'"),
     (lambda v: v.__setitem__(0, None), "TypeError: 'NoneType' object is not subscriptable"),
-], ids=["link-mismatch", "too-few", "missing-key", "not-a-dict"])
+], ids=["link-mismatch", "too-few", "missing-key", "unknown-basis", "not-a-dict"])
 def test_pairing_failure_falls_back_to_the_current_selection_and_says_why(h, monkeypatch, change, reason):
     def judge(articles, label):
-        verdicts = [{"link": a["link"], "verdict": "離題", "reason": f"{a['title']} 離題", "title_only": False}
-                    for a in articles]
+        verdicts = [{"link": a["link"], "verdict": "不收", "reason": f"{a['title']} 不收", "basis": "標題"} for a in articles]
         change(verdicts)
         return verdicts, ""
 
-    monkeypatch.setattr(analyzer, "judge_digest_relevance", judge)
+    monkeypatch.setattr(analyzer, "judge_digest_inclusion", judge)
     msgs = h.run()
-    assert _judge_lines(msgs) == [f"digest[道安政策] 相關性判斷沒有執行：{reason}；照現行選材"]
+    assert _judge_lines(msgs) == [f"digest[道安政策] 收錄判斷沒有執行：{reason}；照現行選材"]
     assert [_titles(p) for p in _prompts(h, "digest")] == [CURRENT_TITLES]
     assert _writes(h.client) == BEFORE_DIGEST + CURRENT_WRITES
     assert msgs[-1] == DONE
 
 
+def test_every_contract_line_of_the_weekly_is_printed_and_no_other(h):
+    lines = _judge_lines(h.run())
+    h.first = {t: ("不收", r) for t, (_, r) in FIRST.items()}
+    lines += _judge_lines(h.run())
+    h.judge_body = lambda kind, prompt: NOT_JSON
+    lines += _judge_lines(h.run())
+    assert missing_and_unknown("scripts/traffic_weekly_analysis.py", lines) == ([], [])
+
+
 # ── 沒開判斷的類別、熱點桶與呼叫次數（FR-007、FR-008、SC-006）────────────────────
+
+def _judge_prompts(h):
+    return _prompts(h, "first") + _prompts(h, "second")
+
 
 def test_category_without_the_judge_makes_no_call_and_prints_none_of_the_lines(h):
     h.config["category_digest"]["道安政策"] = {**POLICY, "relevance": False}
     msgs = h.run()
-    assert _prompts(h, "judge") == []
-    assert [m for m in msgs if "相關性" in m or "排除" in m] == []
+    assert _judge_prompts(h) == []
+    assert [m for m in msgs if "收錄判斷" in m or "排除" in m or "抓內文" in m] == []
     assert [_titles(p) for p in _prompts(h, "digest")] == [CURRENT_TITLES]
     assert _writes(h.client) == BEFORE_DIGEST + CURRENT_WRITES
     assert h.events == [("post", "hot"), SLEEP, ("post", "digest")]
@@ -369,11 +446,11 @@ def test_only_the_category_with_the_judge_is_judged_and_the_hot_bucket_is_unchan
     h.buffer = BUFFER + [WALK3, WALK2, WALK1]
     h.config["category_digest"]["行人事故"] = WALK
     msgs = h.run()
-    on = {k: _prompts(h, k) for k in ("hot", "judge", "digest")}
-    assert [p.splitlines()[0] for p in on["judge"]] == [JUDGE_HEAD], "開了判斷的那一類判 1 次，另一類 0 次"
+    on = {k: _prompts(h, k) for k in ("hot", "digest")}
+    assert [p.splitlines()[0] for p in _judge_prompts(h)] == [FIRST_HEAD, SECOND_HEAD], "開了判斷的那一類兩步各 1 次，另一類 0 次"
     assert _judge_lines(msgs) == [SUMMARY, *EXCLUDED]
     assert _judge_lines(msgs, "行人事故") == []
-    assert [_titles(p) for p in on["digest"]] == [ON_TOPIC_TITLES, ["斑馬線新標線試辦", "路口行人庇護島完工"]]
+    assert [_titles(p) for p in on["digest"]] == [INCLUDED_TITLES, ["斑馬線新標線試辦", "路口行人庇護島完工"]]
     h.config["category_digest"]["道安政策"] = {**POLICY, "relevance": False}
     h.run()
     assert _prompts(h, "hot") == on["hot"], "熱點桶的生成輸入跟判斷開不開無關"
@@ -384,7 +461,7 @@ def test_category_with_the_judge_that_does_not_trigger_is_not_judged(h):
     h.config["category_digest"]["道安政策"] = {**POLICY, "trigger_count": 8}
     msgs = h.run()
     assert "digest[道安政策] pool=8 effective=7 threshold=8 → accumulate" in msgs
-    assert _prompts(h, "judge") == []
+    assert _judge_prompts(h) == []
     assert _judge_lines(msgs) == []
 
 
@@ -393,33 +470,46 @@ def test_digest_dropped_by_the_slot_cap_is_not_judged(h):
     h.config["category_digest"]["行人事故"] = {**WALK, "relevance": True}
     h.config["topic_scoring"]["max_hot_topics"] = 1
     h.run()
-    assert [p.splitlines()[0] for p in _prompts(h, "judge")] == [JUDGE_HEAD], "席次只留道安政策，被擠掉的行人事故不判"
-    assert [_titles(p) for p in _prompts(h, "digest")] == [ON_TOPIC_TITLES]
+    assert [p.splitlines()[0] for p in _judge_prompts(h)] == [FIRST_HEAD, SECOND_HEAD], "席次只留道安政策，被擠掉的行人事故不判"
+    assert [_titles(p) for p in _prompts(h, "digest")] == [INCLUDED_TITLES]
 
 
-def test_judge_call_is_followed_by_one_rate_limit_delay(h):
+def test_every_call_after_the_first_waits_for_the_rate_limit(h):
     h.run()
-    assert h.events == [("post", "hot"), SLEEP, ("post", "judge"), SLEEP, ("post", "digest")]
+    assert h.events == [("post", "hot"), SLEEP, *JUDGING, SLEEP, ("post", "digest")]
+
+
+def test_a_weekly_run_makes_four_judge_calls_at_most(h):
+    seen = []
+
+    def bad_then_good(kind, prompt):
+        seen.append(kind)
+        return NOT_JSON if seen.count(kind) == 1 else _ok(_answer(prompt, getattr(h, kind)))
+
+    h.judge_body = bad_then_good
+    msgs = h.run()
+    assert seen == ["first", "first", "second", "second"]
+    assert _judge_lines(msgs) == [SUMMARY, *EXCLUDED]
 
 
 def test_dry_input_makes_no_judge_call(h):
     msgs = h.run("dry-input")
     assert TRIGGER in msgs
-    assert h.calls == []
+    assert h.calls == [] and h.events == []
     assert _judge_lines(msgs) == []
     assert msgs[-1] == _end(0, 0)
 
 
-def test_dry_full_counts_the_judge_call_in_its_closing_line(h):
+def test_dry_full_counts_the_judge_calls_in_its_closing_line(h):
     msgs = h.run("dry-full")
-    assert [k for k, _ in h.calls] == ["hot", "judge", "digest"]
+    assert [k for k, _ in h.calls] == ["hot", "first", "second", "digest"]
     assert _judge_lines(msgs) == [SUMMARY, *EXCLUDED]
-    assert [_titles(p) for p in _prompts(h, "digest")] == [ON_TOPIC_TITLES]
+    assert [_titles(p) for p in _prompts(h, "digest")] == [INCLUDED_TITLES]
     assert h.client.calls == []
-    assert msgs[-1] == _end(3, 0)
+    assert msgs[-1] == _end(4, 0)
 
 
-def test_only_the_weekly_entry_and_the_measuring_script_call_the_judge():
+def _callers(name):
     paths = [os.path.join(_ROOT, f) for f in os.listdir(_ROOT) if f.endswith(".py")]
     for top in ("src", "scripts"):
         for dirpath, _dirs, files in os.walk(os.path.join(_ROOT, top)):
@@ -427,12 +517,17 @@ def test_only_the_weekly_entry_and_the_measuring_script_call_the_judge():
     rel = {os.path.relpath(p, _ROOT).replace(os.sep, "/"): p for p in paths}
     assert {"main.py", "scripts/traffic_buffer.py", "src/analyzer.py"} <= set(rel), "掃到 FFXIV 週報、daily 與判斷本身"
     callers = set()
-    for name, path in rel.items():
+    for path_name, path in rel.items():
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        if any(not text[:m.start()].endswith("def ") for m in re.finditer(r"\bjudge_digest_relevance\(", text)):
-            callers.add(name)
-    assert callers == {"scripts/traffic_weekly_analysis.py", "scripts/measure_digest_relevance.py"}
+        if any(not text[:m.start()].endswith("def ") for m in re.finditer(rf"\b{name}\(", text)):
+            callers.add(path_name)
+    return callers
+
+
+def test_only_the_weekly_entry_calls_the_judge_and_only_the_measuring_script_the_old_one():
+    assert _callers("judge_digest_inclusion") == {"scripts/traffic_weekly_analysis.py"}
+    assert _callers("judge_digest_relevance") == {"scripts/measure_digest_relevance.py"}
 
 
 # ── 設定與 workflow ────────────────────────────────────────────────────────
@@ -469,10 +564,11 @@ def test_example_config_writes_the_switch_off():
 
 
 @pytest.mark.parametrize("workflow", ["weekly-traffic.yml", "weekly-dry-run.yml"])
-def test_analysis_step_passes_the_judge_model_variable_after_the_digest_one(workflow):
+def test_analysis_step_passes_the_judge_variables_with_the_model_after_the_digest_one(workflow):
     with open(os.path.join(_ROOT, ".github", "workflows", workflow), encoding="utf-8") as f:
         jobs = yaml.safe_load(f)["jobs"].values()
     (env,) = [s["env"] for job in jobs for s in job["steps"] if s.get("run") == "python scripts/traffic_weekly_analysis.py"]
     keys = list(env)
-    assert env["GEMINI_MODEL_RELEVANCE"] == "${{ vars.GEMINI_MODEL_RELEVANCE }}"
+    for name in ("GEMINI_MODEL_RELEVANCE", "GEMINI_RELEVANCE_MAX_OUTPUT_TOKENS"):
+        assert env.get(name) == "${{ vars.%s }}" % name
     assert keys.index("GEMINI_MODEL_RELEVANCE") == keys.index("GEMINI_MODEL_DIGEST") + 1

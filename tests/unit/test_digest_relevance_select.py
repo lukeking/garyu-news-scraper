@@ -1,5 +1,5 @@
-"""Unit tests for digest_effective_pool / select_on_topic — spec 022 T010：
-排除離題、從切題的照分數補到 max_articles、不拿離題稿補滿、觸發篇數不變、只依標題的判定帶標示。"""
+"""Unit tests for digest_effective_pool / select_on_topic（spec 022 T010）與 select_included（T024）：
+排除離題、從切題的照分數補到 max_articles、不拿離題稿補滿、觸發篇數不變；T024 起只選判收的，每篇排除的帶判定、原因與依據。"""
 import copy
 import os
 import sys
@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 import pytest
 
-from src.topic_scoring import digest_effective_pool, select_digest_pool, select_on_topic
+from src.topic_scoring import digest_effective_pool, select_digest_pool, select_included, select_on_topic
+from tests.unit.test_digest_inclusion_judge import VERDICTS
 
 _CFG = {"trigger_count": 10, "quality_floor": 0.18, "max_articles": 3}
 
@@ -237,3 +238,83 @@ def test_unknown_verdict_raises(bad):
     with pytest.raises(ValueError) as ei:
         select_on_topic(eff, verdicts, 2)
     assert "[3]" in str(ei.value) and _u(4)[0] in str(ei.value)
+
+
+# ── select_included（T024，FR-013、FR-014）：只選判收的，不補滿 ─────────────────────
+
+def _j(article, verdict, reason="原因", basis="標題"):
+    return {"link": article["link"], "verdict": verdict, "reason": reason, "basis": basis}
+
+
+def test_only_included_are_selected_up_to_max_and_the_count_covers_the_rest():
+    """收在第 1、4、5、6 名、max 3：選 1、4、5；第 6 名判收沒選進，不算排除。有疑慮當收會多出第 3 名。"""
+    eff = _effective(6)
+    verdicts = [_j(a, v) for a, v in zip(eff, ["收", "不收", "有疑慮", "收", "收", "收"])]
+    selected, excluded, included_count = select_included(eff, verdicts, 3)
+    assert _links(selected) == _u(1, 4, 5)
+    assert [e["article"]["link"] for e in excluded] == _u(2, 3)
+    assert included_count == 4
+
+
+def test_fewer_included_than_max_is_not_topped_up():
+    eff = _effective(5)
+    verdicts = [_j(a, v) for a, v in zip(eff, ["不收", "有疑慮", "收", "不收", "收"])]
+    selected, excluded, included_count = select_included(eff, verdicts, 4)
+    assert (_links(selected), len(excluded), included_count) == (_u(3, 5), 3, 2)
+
+
+def test_excluded_carries_verdict_reason_and_basis_even_after_the_cut():
+    eff = _effective(5)
+    verdicts = [_j(eff[0], "收"), _j(eff[1], "收"), _j(eff[2], "不收", "只說成果", "內文"),
+                _j(eff[3], "有疑慮", "看不出論點", "只有標題"), _j(eff[4], "不收", "主體不是交通", "簡介")]
+    selected, excluded, included_count = select_included(eff, verdicts, 1)
+    assert (_links(selected), included_count) == (_u(1), 2)
+    assert excluded == [
+        {"article": eff[2], "verdict": "不收", "reason": "只說成果", "basis": "內文"},
+        {"article": eff[3], "verdict": "有疑慮", "reason": "看不出論點", "basis": "只有標題"},
+        {"article": eff[4], "verdict": "不收", "reason": "主體不是交通", "basis": "簡介"},
+    ]
+
+
+@pytest.mark.parametrize("verdict", VERDICTS)
+def test_every_contract_verdict_is_handled_and_only_one_selects(verdict):
+    eff = _effective(2)
+    selected, excluded, included_count = select_included(eff, [_j(a, verdict) for a in eff], 5)
+    expected = ([1, 2], 0, 2) if verdict == "收" else ([], 2, 0)
+    assert (_links(selected), len(excluded), included_count) == (_u(*expected[0]), *expected[1:])
+
+
+def test_empty_pool_includes_nothing():
+    assert select_included([], [], 3) == ([], [], 0)
+
+
+@pytest.mark.parametrize("kind", VERDICTS)
+def test_inclusion_changes_neither_the_trigger_count_nor_its_inputs(kind):
+    arts = [_art(i, q) for i, q in enumerate([0.21, 0.50, 0.05, 0.37, 0.18, 0.44], 1)]
+    _, pool_all, eff_count = select_digest_pool(arts, "道安政策", _CFG, set())
+    effective = digest_effective_pool(pool_all, _CFG)
+    verdicts = [_j(a, kind) for a in effective]
+    before = copy.deepcopy((arts, pool_all, effective, verdicts))
+    select_included(effective, verdicts, 3)
+    assert (arts, pool_all, effective, verdicts) == before
+    assert select_digest_pool(arts, "道安政策", _CFG, set())[2] == eff_count == 5
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda v: v.pop(), "收錄判定比有效池少：effective[3]（https://example.com/4）沒有判定"),
+    (lambda v: v.pop(1), "收錄判定對不上有效池：effective[1] 是 https://example.com/2，verdicts[1] 是 https://example.com/3"),
+    (lambda v: v.append(_j(_art(9, 0.1), "收")), "收錄判定比有效池多：verdicts[4]（https://example.com/9）沒有對應的文章"),
+    (lambda v: v.reverse(), "收錄判定對不上有效池：effective[0] 是 https://example.com/1，verdicts[0] 是 https://example.com/4"),
+    (lambda v: v[3].update(link="https://example.com/8"),
+     "收錄判定對不上有效池：effective[3] 是 https://example.com/4，verdicts[3] 是 https://example.com/8"),
+    (lambda v: v[3].update(verdict="切題"), "判定值不是收、不收或有疑慮：verdicts[3]（https://example.com/4）是 '切題'"),
+    (lambda v: v[3].update(verdict=None), "判定值不是收、不收或有疑慮：verdicts[3]（https://example.com/4）是 None"),
+], ids=["one-short", "one-missing", "one-long", "reversed", "last-link", "old-verdict", "none"])
+def test_verdicts_that_do_not_match_the_pool_raise(change, message):
+    """對不上的在第 max_articles 名之後也丟，訊息指第一個出問題的。"""
+    eff = _effective(4)
+    verdicts = [_j(a, "收") for a in eff]
+    change(verdicts)
+    with pytest.raises(ValueError) as ei:
+        select_included(eff, verdicts, 2)
+    assert str(ei.value) == message

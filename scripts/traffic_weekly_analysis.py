@@ -30,6 +30,8 @@ _REPORTS_FILE = "traffic_reports.json"
 _HOT_TOPICS_FILE = "pages/traffic/hot_topics.json"
 _BRIEF_FIELDS = ("title", "link", "source", "published", "major_category", "initial_quality_score", "summary")
 _NULLS_FIRST = datetime.max.replace(tzinfo=timezone.utc)
+# 收錄判斷的依據在排除行怎麼寫（spec 022 FR-005）
+_BASIS_SHOWN = {"標題": "只看標題就決定", "內文": "看過內文", "簡介": "沒有讀到正文，看簡介", "只有標題": "沒有讀到正文，只看標題"}
 
 
 def _week_start_date() -> str:
@@ -243,7 +245,7 @@ def _run(mode: str) -> None:
         dcfg = digest_cfgs[cat]
         topic_label = f"{cat} · 彙整"
         if dcfg.get("relevance"):
-            selected = _select_by_relevance(cat, selected, pool_all, dcfg)
+            selected = _select_by_inclusion(cat, selected, pool_all, dcfg)
             if not selected:
                 continue
         logger.info("正在彙整：%s（選材 %d 篇／池 %d 篇）", topic_label, len(selected), len(pool_all))
@@ -308,35 +310,38 @@ def _run(mode: str) -> None:
     logger.info("=== 週交通熱點分析完成，共發布 %d 個熱點 ===", len(published_reports))
 
 
-def _select_by_relevance(cat: str, selected: list, pool_all: list, dcfg: dict) -> list:
-    """spec 022：有效池整池判一次相關性，排除離題的、切題的取前 max_articles 篇；log 行見 contracts/relevance-judge.md。
-    判斷沒有執行（失敗、丟錯或判定對不上有效池）回原本的 selected（FR-006）；排除之後沒有切題的回 []。"""
-    from src.analyzer import judge_digest_relevance
-    from src.topic_scoring import digest_effective_pool, select_on_topic
+def _select_by_inclusion(cat: str, selected: list, pool_all: list, dcfg: dict) -> list:
+    """spec 022：有效池照判準判收或不收，判收的取前 max_articles 篇、不補滿；log 行見 contracts/relevance-judge.md。
+    判斷沒有執行（失敗、丟錯或判定對不上有效池）回原本的 selected（FR-006）；沒有任何一篇判收回 []。"""
+    from src.analyzer import judge_digest_inclusion
+    from src.topic_scoring import digest_effective_pool, select_included
 
     effective = digest_effective_pool(pool_all, dcfg)
     try:
-        verdicts, reason = judge_digest_relevance(effective, cat)
+        verdicts, reason = judge_digest_inclusion(effective, cat)
     except Exception as e:
         verdicts, reason = None, f"呼叫失敗：{type(e).__name__}"
     else:
         time.sleep(_GEMINI_DELAY)  # 判斷與彙整之間同樣留間隔
     if verdicts is not None:
         try:
-            chosen, excluded = select_on_topic(effective, verdicts, int(dcfg.get("max_articles", 15)))
+            chosen, excluded, included = select_included(effective, verdicts, int(dcfg.get("max_articles", 15)))
+            shown = [_BASIS_SHOWN[x["basis"]] for x in excluded]
         except Exception as e:  # 判定對不上有效池（ValueError、KeyError 等）一律退回現行選材
             verdicts, reason = None, f"{type(e).__name__}: {e}"
     if verdicts is None:
-        logger.warning("digest[%s] 相關性判斷沒有執行：%s；照現行選材", cat, reason)
+        logger.warning("digest[%s] 收錄判斷沒有執行：%s；照現行選材", cat, reason)
         return selected
-    title_only = sum(1 for x in excluded if x["title_only"])
-    logger.info("digest[%s] 相關性：排除 %d/%d（只依標題 %d）", cat, len(excluded), len(effective), title_only)
-    for x in excluded:
+    doubtful = sum(1 for x in excluded if x["verdict"] == "有疑慮")
+    unread = sum(1 for x in excluded if x["basis"] in ("簡介", "只有標題"))
+    logger.info("digest[%s] 收錄判斷：排除 %d/%d（不收 %d、有疑慮 %d；沒有讀到正文 %d）；判收 %d 篇，選進 %d 篇",
+                cat, len(excluded), len(effective), len(excluded) - doubtful, doubtful, unread, included, len(chosen))
+    for x, basis in zip(excluded, shown):
         a = x["article"]
-        logger.info("digest[%s] 排除：%s｜%s｜%s%s", cat, a.get("title") or "", a.get("source") or "", x["reason"],
-                    "（只依標題）" if x["title_only"] else "")
+        logger.info("digest[%s] 排除（%s）：%s｜%s｜%s（%s）", cat, x["verdict"], a.get("title") or "", a.get("source") or "",
+                    x["reason"], basis)
     if not chosen:
-        logger.warning("digest[%s] 不生成：排除之後沒有切題的文章（池不消耗）", cat)
+        logger.warning("digest[%s] 不生成：沒有任何一篇判收（池不消耗）", cat)
     return chosen
 
 

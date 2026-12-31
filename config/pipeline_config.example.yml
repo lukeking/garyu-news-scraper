@@ -69,8 +69,9 @@ category_digest:
     # 行人事故 / 路口安全 are deliberately excluded: they are accident-heavy and would
     # turn a policy digest into an accident digest.
     include_categories: [路權政策, 科技執法, 交通工程]
-    # spec 022: when true, a triggered digest asks Gemini once whether each effective-pool article
-    # is on topic and drops the off-topic ones before taking max_articles (model: GEMINI_MODEL_RELEVANCE).
+    # spec 022: when true, a triggered digest has Gemini judge every effective-pool article against the inclusion
+    # criteria (titles first, then the article body for the doubtful ones) and takes only the included ones, up to
+    # max_articles, never topped up (GEMINI_MODEL_RELEVANCE, GEMINI_RELEVANCE_MAX_OUTPUT_TOKENS).
     # Default false = feature off, selection identical to before.
     relevance: false
 

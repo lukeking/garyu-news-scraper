@@ -299,6 +299,29 @@ def select_on_topic(effective: list, verdicts: list, max_articles: int) -> tuple
     return selected[:max_articles], excluded
 
 
+def select_included(effective: list, verdicts: list, max_articles: int) -> tuple:
+    """依收錄判定選材（spec 022，純函數）：verdicts[i] 對應 effective[i]，回 (selected, excluded, 判收的篇數)。
+    selected＝判收的照 effective 順序取前 max_articles 篇，不補滿；excluded＝不收與有疑慮的每一篇，帶 article、verdict、reason、basis。
+    篇數、link 對不上或判定不是三種之一就丟 ValueError，指出第一個出問題的 index 與 link，不靜默選材。"""
+    included, excluded = [], []
+    for i in range(max(len(effective), len(verdicts))):
+        if i >= len(verdicts):
+            raise ValueError(f"收錄判定比有效池少：effective[{i}]（{effective[i].get('link')}）沒有判定")
+        if i >= len(effective):
+            raise ValueError(f"收錄判定比有效池多：verdicts[{i}]（{verdicts[i]['link']}）沒有對應的文章")
+        article, v = effective[i], verdicts[i]
+        link = article.get("link")
+        if v["link"] != link:
+            raise ValueError(f"收錄判定對不上有效池：effective[{i}] 是 {link}，verdicts[{i}] 是 {v['link']}")
+        if v["verdict"] == "收":
+            included.append(article)
+        elif v["verdict"] in ("不收", "有疑慮"):
+            excluded.append({"article": article, "verdict": v["verdict"], "reason": v["reason"], "basis": v["basis"]})
+        else:
+            raise ValueError(f"判定值不是收、不收或有疑慮：verdicts[{i}]（{link}）是 {v['verdict']!r}")
+    return included[:max_articles], excluded, len(included)
+
+
 def log_digest_pool_composition(logger, category: str, digest_cfg: dict,
                                 pool_all: list) -> None:
     """印出 digest 池的逐類別組成（013 C3），讓「匯流有沒有效」不必查 DB 就能從 log 判讀。
