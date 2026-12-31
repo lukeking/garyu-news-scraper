@@ -7,21 +7,21 @@
 某一次週報、某一個彙整類別，品質分數 ≥ `quality_floor` 的文章，照分數降冪排好。每篇用到的欄位：`link`、`title`、`summary`、`source`、`initial_quality_score`。
 是否只有標題由 `_is_title_only_article` 判。
 
-## 相關性判定（程式內）
+## 收錄判定（程式內，2026-12-31 改）
 
 | 欄位 | 說明 |
 |---|---|
 | `link` | 對回有效池的那一篇 |
-| `verdict` | `切題` 或 `離題`（沒有「無法判」，FR-003） |
-| `reason` | 一句原因，引得到標題或摘要 |
-| `title_only` | 這一篇判斷時只有標題（FR-005 的 log 標示用） |
+| `verdict` | `收`、`不收` 或 `有疑慮`（第二步看完還決定不了的，不選進，FR-014） |
+| `reason` | 一句原因 |
+| `basis` | 判的時候看到什麼：`標題`、`內文`、`簡介`、`只有標題`（FR-005 的 log 標示用） |
 
 整池的判定是全有或全無：回應不合契約（`contracts/relevance-judge.md`）就當作判斷沒有執行，退回現行選材（FR-006）。
 
 ## 選材結果（程式內）
 
-- `selected`：切題的照分數取前 `max_articles` 篇。
-- `excluded`：判為離題的每一篇（連同原因）。
+- `selected`：判收的照分數取前 `max_articles` 篇，不補滿。
+- `excluded`：判不收與有疑慮的每一篇（連同判定、原因與依據）。
 - `effective_count`：觸發用，跟判斷無關，不變（FR-013）。
 
 ## 重播基準（`baseline.jsonl`，片 1）
