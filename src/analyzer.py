@@ -13,6 +13,7 @@ import random
 import requests
 
 from src.report_review import is_title_only
+from src.storage import _fetch_all_pages
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +204,9 @@ def load_knowledge_base() -> dict:
     from supabase import create_client
     client = create_client(url, key)
 
-    result = client.table("knowledge_base").select("jp_term, tw_term, en_term, category").execute()
+    rows = _fetch_all_pages(
+        lambda: client.table("knowledge_base").select("jp_term, tw_term, en_term, category").order("jp_term")
+    )
 
     kb = {
         row["jp_term"]: {
@@ -211,7 +214,7 @@ def load_knowledge_base() -> dict:
             "en": row["en_term"],
             "category": row["category"],
         }
-        for row in result.data
+        for row in rows
     }
 
     if not kb:

@@ -24,17 +24,32 @@ SUGGESTED = [
 
 
 class _Query:
-    """篩選、排序、分頁都收下但不影響結果；execute 才算讀了那張表，只回指名的欄。"""
+    """篩選收下但不影響結果；分頁照 PostgREST：一次最多回 1000 列，沒排序時每次順序不同。execute 才算讀了那張表，只回指名的欄。"""
 
     def __init__(self, db, table, cols):
         self.db, self.table, self.cols = db, table, [c.strip() for c in cols.split(",")]
+        self.order_col, self.start, self.stop = None, 0, 1000
+
+    def order(self, col, **kwargs):
+        self.order_col = col
+        return self
+
+    def range(self, start, end):
+        self.start, self.stop = start, min(end + 1, start + 1000)
+        return self
 
     def __getattr__(self, name):
         return lambda *args, **kwargs: self
 
     def execute(self):
+        rows = list(self.db.rows.get(self.table, []))
+        if self.order_col is not None:
+            rows.sort(key=lambda r: r[self.order_col])
+        elif rows:
+            shift = len(self.db.reads) * 37 % len(rows)
+            rows = rows[shift:] + rows[:shift]
+        rows = rows[self.start:self.stop]
         self.db.reads.append(self.table)
-        rows = self.db.rows.get(self.table, [])
         return SimpleNamespace(data=[dict(r) if self.cols == ["*"] else {c: r.get(c) for c in self.cols} for r in rows])
 
 
@@ -72,3 +87,13 @@ def test_returned_terms_are_exactly_the_confirmed_rows(db):
         "ララ": {"tw": "拉拉菲爾族", "en": "Lalafell", "category": "種族"},
         "エーテル": {"tw": "乙太", "en": "Aether", "category": "世界觀"},
     }, "回傳的術語庫只能是已確認的列，不含佇列的建議"
+
+
+@pytest.mark.parametrize("total", [1000, 1001, 2500])
+def test_every_term_is_loaded_past_the_1000_row_response_limit(db, total):
+    db.rows["knowledge_base"] = [
+        {"jp_term": f"語{i:04d}", "tw_term": f"詞{i:04d}", "en_term": f"term{i:04d}", "category": "測試"} for i in range(total)
+    ]
+    assert analyzer.load_knowledge_base() == {
+        f"語{i:04d}": {"tw": f"詞{i:04d}", "en": f"term{i:04d}", "category": "測試"} for i in range(total)
+    }, "術語庫超過 1000 列之後，後面的術語沒有讀到"
