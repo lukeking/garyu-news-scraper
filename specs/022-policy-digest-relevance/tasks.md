@@ -16,10 +16,11 @@
 |---|---|---|---|---|---|
 | `022-policy-digest-relevance` | 0 規劃、1 基準 | 規劃文件、T001～T005、T019 | 文字；輸出（重播存下來的輸入） | 對需求讀過；重播＋複核 | 不用 |
 | `022-judge` | 2 判斷與選材 | T006～T014 | 功能本身 | 單元測試；T009 的量測 | 不用 |
-| `022-replay` | 3 重播量測與上線 | T015～T018、T020 | 輸出＋資源 | 重播（生成式 AI） | 不用 |
+| `022-replay` | 3 重播量測與判準定案 | T015～T017、回 plan 的條文 | 輸出；文字 | 重播（生成式 AI）；對需求讀過 | 不用 |
+| `022-criteria` | 4 單一判準與上線 | T018、T020、T022～T029 | 功能本身；輸出＋資源 | 單元測試；重播與盲測（生成式 AI） | 要等 2027-01-04 的週報池 |
 | `022-readback` | 讀回 | T021 | 讀回 | 上線後連兩次正式週報 | 要 |
 
-片 1 與片 2 沒有程式上的依賴，但 `tasks.md` 在片 1 merge 之前只在這條分支上：片 2 的分支從這條分支的 tip 切，標記翻在片 2 的分支，等片 1 merge 之後合 `origin/main` 再開 PR（021 的片是依序出的，沒有並行的先例）。片 3 依賴兩者。`GNS-007` 那一列在片 3 的 PR 移出，同一個 PR 開讀回那一列；片 1、片 2 的 PR 內文寫明那一列為什麼還在。
+片 1 與片 2 沒有程式上的依賴，但 `tasks.md` 在片 1 merge 之前只在這條分支上：片 2 的分支從這條分支的 tip 切，標記翻在片 2 的分支，等片 1 merge 之後合 `origin/main` 再開 PR（021 的片是依序出的，沒有並行的先例）。片 3 依賴兩者。片 3 的 Gate 沒過（`evaluation.md`「SC-003」），上線移到片 4（已定 2026-12-31）。`GNS-007` 那一列在片 4 的 PR 移出，同一個 PR 開讀回那一列；片 1～片 3 的 PR 內文寫明那一列為什麼還在。
 
 ---
 
@@ -67,12 +68,25 @@
 - [X] T013 [US2] [FR-004, FR-006, FR-007, FR-008, FR-013] 實作接線：`scripts/traffic_weekly_analysis.py`（觸發判定之後、`run_mode.DRY_INPUT` 停下的那一段之後、生成之前）、`.github/workflows/weekly-traffic.yml` 與 `.github/workflows/weekly-dry-run.yml` 分析那一步的 `env:` 加 `GEMINI_MODEL_RELEVANCE: ${{ vars.GEMINI_MODEL_RELEVANCE }}`（同 `GEMINI_MODEL_DIGEST`）、`src/pipeline_config.py` 驗證 `category_digest.<類別>.relevance`（布林，預設 false）、`config/pipeline_config.example.yml` 寫上這個鍵（`false`）；讓 T012 全過
 - [X] T014 [US2] [FR-007, SC-006] `docs/external-services.md` 的 Gemini 那一列：判斷呼叫的上限（每個開了判斷的觸發彙整 1 次）、模型變數、T009 讀到的用量
 
-### 片 3：重播量測與上線（`022-replay`）
+### 片 3：重播量測與判準定案（`022-replay`）
 
 - [X] T015 [US2] [FR-005, FR-012] `scripts/measure_digest_relevance.py` 的重播模式：讀 T002 那 7 週的池，跑 T011 的選材與 T007 的判斷（真入口）。池的成員照 `baseline.jsonl` 那一週的列、文章從資料庫唯讀照連結讀，不從 Actions 的 log 重建（已定 2026-12-25：log 過保留期之後還能重跑，成員 T002 已對過 log）；呼叫判斷之前先對現行選材選出的跟基準記的「當時選進」相同，對不上就不跑。對 `baseline.jsonl`（套用 `baseline-revisions.jsonl`）算每週選進的離題篇數與誤殺（被排除、基準是切題），只依標題判的分開列；每一週每一次都記判斷有沒有執行與模型行，退回現行選材的那一次不算數（不然誤殺會是 0、SC-003 空過）。先在 `tests/unit/test_measure_digest_relevance.py` 加案例（假的判斷回應）：離題數、誤殺數與只依標題的分列對、判斷退回的那一次標成沒有執行
 - [X] T016 [US2] [FR-005, FR-012, SC-002, SC-003] 驗證型、`[user]` 開跑前核可範圍與估計（約 14 次呼叫）：模型同 T009（開跑前讀回）。跑 T015 的重播模式，每週 2 次，判斷沒有執行的那一次重跑；逐次列出，寫進 `evaluation.md`「SC-002」「SC-003」
 - [X] T017 [US2] [FR-002, SC-003] 驗證型、`[user]`：維護者複核 T016 每一篇被排除的；複核後的判定照 FR-011 另記在 `evaluation.md`「SC-003」，SC 用複核後的計算
-- [ ] T018 [US2] [SC-002, SC-003] `[user]` 核可之後上線：正式的 `PIPELINE_CONFIG_YML` 把道安政策的 `relevance` 設成 true、`config/pipeline_config.example.yml` 同步、`gh variable get` 讀回比對；`backlog.py remove specs/BACKLOG.md GNS-007`、`backlog.py add` 開讀回那一列（`due:` 上線後第二次交通週報那週的週四）；上線那一週的 `routines/weekly-verify/FOCUS.md` 指向 FR-003 與 `relevance-rulings.jsonl`。SC-002 或 SC-003 的 Gate 沒過就不上線，帶數字回 plan
+
+### 片 4：單一判準與上線（`022-criteria`，2026-12-31 加）
+
+T018 的 Gate 沒過、回 plan 之後定的做法（`spec.md` Clarifications「回 plan 逐項談定」）：拿掉獨立的切題判斷，照 `contracts/inclusion-criteria.md` 分兩步判收或不收。
+
+- [ ] T022 [US2] [FR-005, FR-006, FR-007, FR-014] 先寫測試 `tests/unit/test_digest_relevance_judge.py`（改寫 T006 的案例）：prompt 裡的判準跟 `contracts/inclusion-criteria.md` 的「尺」逐字相同；第一步只送標題，回收、不收或有疑慮；第二步只送有疑慮的，附內文，抓不到內文的附網頁簡介，沒有有疑慮的就不呼叫；第二步還是有疑慮的當不收；回應不合契約時重送 1 次、再不行回 `None` 與原因；一次週報最多 4 次呼叫
+- [ ] T023 [US2] [FR-005, FR-006, FR-007, FR-014] 在 `src/analyzer.py` 實作兩步判斷，讓 T022 全過；模型讀 `GEMINI_MODEL_RELEVANCE`，這條路徑有自己的輸出上限（變數名與值未定，值看 T028 的第一次呼叫）；`contracts/relevance-judge.md` 的回應與 log 行、`data-model.md` 的判定值跟著改。抓內文用正式的 UA（`src/gn_resolver.py`，`#212`）：12-28 的實驗用的是瀏覽器 UA，抓不到的比例可能不同，實作時量一次
+- [ ] T024 [US2] [FR-004, FR-005, FR-006, FR-013, FR-014] 先改測試再改實作：`src/topic_scoring.py` 只選判收的、不補滿，`scripts/traffic_weekly_analysis.py` 的接線與 log 行（沒有讀到正文的標明；沒有任何一篇判收時不生成、池不消耗），`.github/workflows/weekly-traffic.yml` 與 `weekly-dry-run.yml` 傳新的變數
+- [ ] T025 [US2] [FR-011, SC-002] 基準加收錄價值那一欄（欄名未定）：`baseline-revisions.jsonl` 裡 2026-12-25 改判的 37 列從離題搬成收錄價值的「不收」；前五段的 94 列與三步的 34 列記進去，標明判的時候看的是標題、摘要還是內文；`scripts/measure_digest_relevance.py` 的重播改成新的判斷，離題只算 FR-003。搬完之後當時選進的離題要等於 4、1、5、6、2、6、6
+- [ ] T026 [US2] [FR-007, SC-006] `docs/external-services.md` 的 Gemini 那一列：上限改成每個開了判斷的觸發彙整 2 次判斷、各可重送 1 次，模型與輸出上限的變數，T028 讀到的用量
+- [ ] T027 [US2] [FR-010, SC-004] 驗證型、`[user]` 開跑前核可範圍與費用：三篇樣本用真入口各判 2 次，寫進 `evaluation.md`「SC-004」
+- [ ] T028 [US2] [FR-012, SC-002] 驗證型、`[user]` 開跑前核可範圍與費用：先跑 1 週 1 次，讀實際花費與輸出長度，再放其餘；7 週各 2 次，逐次列出選進的離題與判收篇數，寫進 `evaluation.md`「SC-002」
+- [ ] T029 [US2] [FR-014, SC-003] 驗證型、`[user]`：2027-01-04 那一週的池用真入口跑 2 次，抽 12 篇（抽法與種子在跑之前寫死），每篇附內文重點、不寫模型的答案給維護者判；每一次都最多錯 2 篇才過，寫進 `evaluation.md`「SC-003」
+- [ ] T018 [US2] [SC-002, SC-003, SC-004] `[user]` 核可之後上線：正式的 `PIPELINE_CONFIG_YML` 把道安政策的 `relevance` 設成 true、`config/pipeline_config.example.yml` 同步，`GEMINI_MODEL_RELEVANCE` 與判斷的輸出上限設進 production，`gh variable get` 讀回比對；`backlog.py remove specs/BACKLOG.md GNS-007`、`backlog.py add` 開讀回那一列（`due:` 上線後第二次交通週報那週的週四）；上線那一週的交通驗收變動檔（023 切換後是 `routines/weekly-verify/FOCUS-traffic.md`）指向 `contracts/inclusion-criteria.md`、FR-003 與 `relevance-rulings.jsonl`。SC-002、SC-003、SC-004 任何一條沒過就不上線，帶數字回 plan
 
 ---
 
@@ -84,13 +98,13 @@
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T020 驗證型：片 3 的 PR 轉 ready 前跑 spec-wide review（`speckit-implement` step 9a），矩陣與 GAP 的處置寫進那個 PR 的 `## 審核`，接受的 GAP 照 021 的做法記在 `specs/022-policy-digest-relevance/signoff.md`
+- [ ] T020 驗證型：片 4 的 PR 轉 ready 前跑 spec-wide review（`speckit-implement` step 9a），矩陣與 GAP 的處置寫進那個 PR 的 `## 審核`，接受的 GAP 照 021 的做法記在 `specs/022-policy-digest-relevance/signoff.md`
 
 ---
 
 ## Phase 7: Post-merge read-back（上線之後）
 
-- [ ] T021 [SC-005, SC-006] 驗證型：上線後連兩次正式交通週報（上線後的第一、第二個週一起跑；日期由 T018 開的那一列的 `due:` 帶），先確認那兩次 run 存在，讀政策彙整的選材：選進的離題篇數（照 SC-001 同一套判讀）、誤殺、判斷呼叫次數與模型行；寫進 `evaluation.md`「SC-005」，讀回的 PR 移出 T018 開的那一列
+- [ ] T021 [SC-005, SC-006] 驗證型：上線後連兩次正式交通週報（上線後的第一、第二個週一起跑；日期由 T018 開的那一列的 `due:` 帶），先確認那兩次 run 存在，讀政策彙整的選材：選進的離題篇數（照 SC-001 同一套判讀）、判斷呼叫次數與模型行；第一次的池另外抽 12 篇盲測，拿正式那一次的判定算；寫進 `evaluation.md`「SC-005」，讀回的 PR 移出 T018 開的那一列
 
 ---
 
@@ -98,7 +112,8 @@
 
 - US1：T001 → T002 → T003 → T004 → T005。
 - US2 片 2：T006 → T007 → T008 → T009（核可後）；T010 → T011；T011 與 T009 都完成之後 T012 → T013 → T014。
-- US2 片 3：T005 與 T014 都完成之後，T015 → T016 → T017 → T018；T020 在片 3 的 PR 轉 ready 之前。
+- US2 片 3：T005 與 T014 都完成之後，T015 → T016 → T017。
+- US2 片 4：T022 → T023 → T024；T025 在 T023 之後；T027 在 T024 之後；T028 在 T025、T027 之後；T029 在 T024 之後，而且 2027-01-04 的交通週報要先跑完；T026 在 T028 之後；T018 在 T026、T027、T028、T029 都完成之後；T020 在片 4 的 PR 轉 ready 之前。
 - T021 在上線之後。
 
 ### Parallel Opportunities
@@ -202,9 +217,9 @@
 
 - Tasks: T018
 - Outcome: 正式設定打開、讀回比對、GNS-007 移出、讀回那一列開好
-- Prerequisites: Unit 9 過 Gate；`[user]` 核可
+- Prerequisites: Unit 16、Unit 17 過；`[user]` 核可
 - Verification: `gh variable get` 讀回比對；`backlog.py check`
-- Review: `config/pipeline_config.example.yml`、`specs/BACKLOG.md`、`routines/weekly-verify/FOCUS.md`
+- Review: `config/pipeline_config.example.yml`、`specs/BACKLOG.md`、交通驗收的變動檔
 - Merge or split: 改設定與它的紀錄在同一個時刻
 - Unchecked assumptions: none
 
@@ -222,9 +237,9 @@
 
 - Tasks: T020
 - Outcome: 每條 FR／SC 有咬得到的測試或量測，GAP 有處置
-- Prerequisites: Unit 1～Unit 10
+- Prerequisites: Unit 1～Unit 10、Unit 14～Unit 17
 - Verification: `speckit-implement` step 9a 的矩陣
-- Review: 片 3 PR 的 `## 審核`
+- Review: 片 4 PR 的 `## 審核`
 - Merge or split: 整個 spec 一次
 - Unchecked assumptions: none
 
@@ -238,9 +253,50 @@
 - Merge or split: 憲章要求讀回自成一片
 - Unchecked assumptions: none
 
+### Unit 14: 兩步判斷與接線
+
+- Tasks: T022、T023、T024
+- Outcome: 週報照判準分兩步判收或不收，失敗退回現行選材
+- Prerequisites: Unit 6、Unit 7
+- Verification: `tests/unit` 的判斷、選材、週報三個檔；判準少一個字、重送拿掉、有疑慮當收，各要紅
+- Review: `src/analyzer.py`、`src/topic_scoring.py`、`scripts/traffic_weekly_analysis.py`、`contracts/relevance-judge.md`、兩個 workflow
+- Merge or split: 判斷與接線共用同一份回應契約，一起審
+- Unchecked assumptions: 正式 UA 抓得到內文的比例沒有量過；`gemini-helium` 的輸出長度沒有量過
+
+### Unit 15: 基準的收錄價值欄與量測腳本
+
+- Tasks: T025
+- Outcome: 離題與收錄價值分兩欄，重播走新的判斷
+- Prerequisites: Unit 14
+- Verification: `tests/unit/test_measure_digest_relevance.py`；當時選進的離題等於 4、1、5、6、2、6、6
+- Review: `baseline-revisions.jsonl`（或新的檔）、`scripts/measure_digest_relevance.py` 與它的測試
+- Merge or split: 資料與讀它的程式要同時改
+- Unchecked assumptions: none
+
+### Unit 16: 樣本與重播量測（verification-only）
+
+- Tasks: T027、T028、T026
+- Outcome: SC-004、SC-002 的讀數，實際用量寫進預算紀錄
+- Prerequisites: Unit 14、Unit 15；`[user]` 核可
+- Verification: 讀數寫進 `evaluation.md`
+- Review: `evaluation.md`、`docs/external-services.md`
+- Merge or split: 決定上不上線，自成一個
+- Unchecked assumptions: none
+
+### Unit 17: 收錄價值的盲測（verification-only）
+
+- Tasks: T029
+- Outcome: SC-003 過或沒過
+- Prerequisites: Unit 14；2027-01-04 的交通週報跑完；`[user]` 核可
+- Verification: 讀數寫進 `evaluation.md`
+- Review: `evaluation.md`
+- Merge or split: 要維護者逐篇判，跟 Unit 16 的時點不同
+- Unchecked assumptions: none
+
 ## Implementation Strategy
 
 1. 開 draft PR（片 0＋片 1），合進 `origin/main`。
 2. 片 1（US1 基準）與片 2（判斷與選材）並行；片 2 的 T009 量過才接線。
-3. 兩片都完成後做片 3：重播量測過 Gate 才上線。
-4. 上線後兩週讀回。
+3. 兩片都完成後做片 3：重播量測。Gate 沒過，回 plan 定了單一判準（2026-12-31）。
+4. 片 4：先寫兩步判斷與接線，再跑樣本、重播與盲測，都過才上線。
+5. 上線後兩週讀回。
