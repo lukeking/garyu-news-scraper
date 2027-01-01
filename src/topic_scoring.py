@@ -238,7 +238,7 @@ def select_hot_topics_with_novelty(buckets: dict, bucket_scores: dict,
 
 def digest_effective_pool(pool_all: list, digest_cfg: dict) -> list:
     """有效池（spec 022）：pool_all 裡 quality ≥ quality_floor 者依 quality 降冪，回新的 list、不改輸入。
-    select_digest_pool 的選材與觸發計數、相關性判斷吃的都是這一份。"""
+    select_digest_pool 的選材與觸發計數、收錄判斷吃的都是這一份。"""
     quality_floor = float(digest_cfg.get("quality_floor", 0.18))
     effective = [
         a for a in pool_all
