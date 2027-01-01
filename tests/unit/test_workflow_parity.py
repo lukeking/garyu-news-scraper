@@ -749,7 +749,7 @@ def _formal_gains_var(cat):
 
 
 def _add_deploy(f):
-    steps(f["dry"]).append({"name": "Deploy", "run": "npx wrangler@4.144.0 pages deploy .",
+    steps(f["dry"]).append({"name": "Deploy", "run": "npx wrangler@4.177.0 pages deploy .",
                             "env": {"CLOUDFLARE_API_TOKEN": "${{ secrets.CLOUDFLARE_API_TOKEN }}"}})
 
 
