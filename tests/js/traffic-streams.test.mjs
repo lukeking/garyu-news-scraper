@@ -419,7 +419,8 @@ test('badgeText：23 → 「23」、觸頂 → 「23+」、0 → 不顯示', () 
 
 const SEEN_R = 'traffic_seen_reports';
 const SEEN_A = 'traffic_seen_articles';
-const NARROW = `<style>${CSS}</style>`;                       // jsdom 不套 @media：真正的 CSS 就是窄螢幕
+// jsdom 的視窗固定是 1024 px，31 起照它套 @media：把斷點改到不成立＝窄螢幕。
+const NARROW = `<style>${CSS.replaceAll('(min-width: 1024px)', '(min-width: 99999px)')}</style>`;
 const WIDE = `<style>${CSS}${splitBlock()}</style>`;           // 把 1024 px 區塊攤開＝並排
 const settle = () => new Promise(r => setTimeout(r, 0));
 const BADGE_WEEKS = {
