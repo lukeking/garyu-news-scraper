@@ -137,7 +137,7 @@ def _validate_pipeline_config(config: dict, path: str,
         # ⇒ 行為與本功能不存在時逐篇相同。這是「預設關閉」的結構保證，
         # 不是需要有人記得的約定。
         "include_categories": [],
-        # spec 022：選材前的相關性判斷。預設 false ⇒ 不呼叫判斷、選材與本功能不存在時相同
+        # spec 022：生成前的收錄判斷。預設 false ⇒ 不呼叫判斷、選材與本功能不存在時相同
         "relevance": False,
     }
     digests = config.get("category_digest") or {}

@@ -1,86 +1,91 @@
 #!/usr/bin/env python3
-"""量測政策彙整的相關性判斷（spec 022）：用正式的判斷入口判已知答案的文章，列出跟答案不一致的。
-rulings（T008）判裁定集與 FR-010 三篇樣本；replay（T015）拿基準那幾週的池跑判斷與選材，對基準算選進的離題與誤殺。文章從資料庫唯讀照連結讀，會呼叫 Gemini（開跑前照 research.md R4 核可）。
+"""量測政策彙整的收錄判斷（spec 022），判斷與選材都跑正式的入口；文章從資料庫唯讀照連結讀，會呼叫 Gemini、會抓文章的網頁（開跑前照 research.md R4 核可）。
+samples 判 FR-010 三篇、replay 重播基準那幾週對離題篇數、pool 判一份池（檔由 scripts/replay_digest_pool.py <RUN_ID> --list --week <週> 產生）；samples、pool 各最多 4 次呼叫，replay 每週最多 4 次。
 參數與輸出見 --help；import 這支不載 .env、不 import src.analyzer，main() 才依序載入。"""
 import argparse
 import json
 import logging
-import math
 import os
 import sys
+from collections import Counter
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _REPO_ROOT)
 
 _ENV_FILE = os.path.join(_REPO_ROOT, ".env")
 _SPEC_DIR = os.path.join(_REPO_ROOT, "specs", "022-policy-digest-relevance")
-RULINGS_FILE = os.path.join(_SPEC_DIR, "relevance-rulings.jsonl")
 BASELINE_FILE = os.path.join(_SPEC_DIR, "baseline.jsonl")
 REVISIONS_FILE = os.path.join(_SPEC_DIR, "baseline-revisions.jsonl")
 TOPIC_LABEL = "道安政策"
-JUDGED_BASES = ("標題", "摘要")
-SKIPPED_BASES = ("全文",)  # 判斷看不到全文（research.md R6）
-RULING_KEYS = ("week", "title", "link", "ruling", "reason", "basis", "decided")
 BASELINE_KEYS = ("week", "run", "title", "link", "selected", "verdict")
 REVISION_KEYS = ("week", "link", "from", "to")
+POOL_KEYS = ("week", "link")
 POOL_COLUMNS = "link,title,source,major_category,initial_quality_score,summary"  # 同 replay_digest_pool.py 的 rows_for
 VERDICTS = ("切題", "離題")
+LISTED_ORDER = ("收", "有疑慮", "不收")  # 逐篇列出的先後
+BASES = ("標題", "內文", "簡介", "只有標題")
+LOGGERS = ("src.analyzer", "src.gn_resolver")
 BATCH = 10  # 長的 Google News 連結讓 in.(...) 過長，同 replay_digest_pool.py
-# spec.md FR-010（15-16、118 行）與 tasks.md T008；07-27 那篇同標題 08-10 另有一個連結，不用那個
+# spec.md FR-010 與 tasks.md T008，第三個值是不是離題樣本；07-27 那篇同標題 08-10 另有一個連結，不用那個
 SAMPLES = (
     ("https://news.google.com/rss/articles/CBMib0FVX3lxTE5GaXVJMzZrbzRHS3NFQzVHM3Rsb0ljdC1KSHNwc1BDMm9XUEhJTC1EWHNDTkF6bFpjcVBKcllVTGctWWNOZ1A0U0YzdHE0WDRBVkV1d2ozMEJBXzYyN2tSN0NrRDZMWDZRVlVTVThDcw?oc=5",
-     "07-27 食安會報", "離題"),
-    ("https://n.yam.com/Article/20261026249515", "11-05 嘉義科技執法抓垃圾", "離題"),
-    ("https://www.storm.mg/lifestyle/11148634", "08-31 駕艙機車修法稿", "切題"),
+     "07-27 食安會報", True),
+    ("https://n.yam.com/Article/20261026249515", "11-05 嘉義科技執法抓垃圾", True),
+    ("https://www.storm.mg/lifestyle/11148634", "08-31 駕艙機車修法稿", False),
 )
-TITLE_ONLY_MARK = "判斷只看得到標題"
 
 DESCRIPTION = (
-    "量測政策彙整的相關性判斷（spec 022）：用正式的判斷入口（src/analyzer.py 的 judge_digest_relevance）"
-    "判已知答案的文章，列出跟答案不一致的；replay 另外用正式的選材（src/topic_scoring.py）對基準算離題與誤殺。會呼叫 Gemini：開跑前照 specs/022-policy-digest-relevance/research.md R4 "
-    "列範圍與估計、核可才跑。先載 repo 根目錄的 .env（資料庫、GEMINI_API_KEY、GEMINI_MODEL_RELEVANCE／GEMINI_MODEL_NAME），"
-    "再 import 判斷。"
+    "量測政策彙整的收錄判斷（spec 022）：用正式的判斷（src/analyzer.py 的 judge_digest_inclusion）與選材"
+    "（src/topic_scoring.py 的 select_included）判 FR-010 的三篇樣本、基準那幾週的池，或一份池。會呼叫 Gemini、會抓文章的網頁："
+    "開跑前照 specs/022-policy-digest-relevance/research.md R4 列範圍與估計、核可才跑。一次指令是一次量測。先載 repo 根目錄的 .env"
+    "（資料庫、GEMINI_API_KEY、GEMINI_MODEL_RELEVANCE／GEMINI_MODEL_NAME、GEMINI_RELEVANCE_MAX_OUTPUT_TOKENS），再 import 判斷。"
 )
-RULINGS_HELP = """\
-讀 specs/022-policy-digest-relevance/relevance-rulings.jsonl 裡 basis 是標題或摘要的列
-（全文的不送判：判斷看不到全文），加上 FR-010 的三篇樣本；標題與摘要照連結從資料庫
-articles 表唯讀讀出。裁定集照檔案順序分 2 批（前一半進位、其餘），樣本 1 批，
-每批呼叫一次判斷：一次指令是一次量測，3 次 Gemini 呼叫（失敗重試另計）。
+COMMON_HELP = """\
+一次判斷分兩步，各 1 次呼叫，回應不合契約時各重送 1 次；第一步有疑慮的才去抓文章的網頁。
 
-印出（stdout）：
-  每批的模型行（相關性判斷的模型設定：…）與「第 N 批…判斷有執行／判斷沒有執行：原因」；
-  沒有執行的批，它的列不算一致也不算不一致。
-  跟裁定不一致的列，分標題、摘要：週次｜標題｜裁定 → 判定｜判斷原因，標出摘要超過
-  400 字（判斷只看到前 400 字）與判斷只看得到標題的。
-  彙總：判了幾列、各依據的一致與不一致、切題判成離題與離題判成切題、沒有執行的批（含樣本那批）、
-  摘要超過 400 字與只看得到標題的列數。
-  三篇樣本的預期 → 判定、相符幾篇。不印摘要內文。
+最後一行印這次指令送出幾次生成式 AI 呼叫：HTTP 重試也算，所以可能比上面的最多次數多。不印摘要與內文。
 
-exit code：輸入不合（basis 不認得、缺欄位、裁定不是切題或離題、資料庫查不到連結、
-同一連結幾列的標題或摘要不同）印到 stderr、exit 2，一次都不呼叫判斷；其餘 exit 0，
-有批沒有執行或有不一致也是 0。"""
+exit code：輸入不合印到 stderr、exit 2，一次都不呼叫判斷；其餘 exit 0，判斷沒有執行也是 0。"""
+SAMPLES_HELP = """\
+判 FR-010 的三篇樣本（07-27、11-05 兩篇離題，08-31 駕艙機車修法稿），三篇一起判一次，
+最多 4 次 Gemini 呼叫。文章照連結從資料庫 articles 表唯讀讀出。
 
+印出（stdout）：判斷的 log、每篇的判定、依據與判斷原因。離題的兩篇判不收才算相符（有疑慮不算）；
+第三篇要人看原因：值不值得收沒有預先定答案，但不能以離題為由判不收（SC-004）。
 
+""" + COMMON_HELP
 REPLAY_HELP = """\
 讀 specs/022-policy-digest-relevance/baseline.jsonl（先套用 baseline-revisions.jsonl 的改判）：
 每一週的池就是那一週的列，文章照連結從資料庫 articles 表唯讀讀出。每週照本機 pipeline 設定的
-category_digest.道安政策 跑現行選材，再把有效池整池交給判斷一次，排除離題的、切題的取前
-max_articles 篇（判斷與選材都是週報用的那一組函式）。一次指令是每週一次量測、每週 1 次
-Gemini 呼叫（失敗重試另計）；FR-012 要每週 2 次，就跑兩次。
+category_digest.道安政策 跑現行選材，再把有效池整池判一次，判收的取前 max_articles 篇。
+每週最多 4 次 Gemini 呼叫；FR-012 要每週至少 2 次量測，就跑兩次。
 
 先檢查輸入，對不上就不呼叫判斷：池的每一篇都要在資料庫、類別都還在池的類別裡，現行選材
 選出的要跟基準記的「當時選進」相同（不同表示分數、類別或本機設定跟當時不一樣）。
 
 印出（stdout）：
   基準與套用的設定；每週的池（篇數、只有標題、有效池）。
-  每週一段：模型行、判斷有執行／判斷沒有執行：原因。沒有執行的那一週照現行選材、這一次
-  不算數，不印篇數（印了誤殺會是 0）；用 --week 重跑那一週。
-  有執行的週：選進的離題篇數（旁邊是當時選進的離題）與誤殺（被排除、基準是切題），各分
-  只依標題與有摘要；逐篇列出選進的離題與每一篇被排除的：週次｜類型｜標題｜來源｜判斷原因｜
-  基準判定（排除才有）｜誤殺｜只依標題｜連結。
-  彙總：每週一行；有週沒有執行時多一行重跑的參數。不印摘要內文。
+  每週一段：判斷的 log、判斷有執行／判斷沒有執行：原因。沒有執行的那一週照現行選材、這一次
+  不算數，不印篇數；用 --week 重跑那一週。
+  有執行的週：選進與判收幾篇、選進的離題幾篇（跟當時選進的離題比，多了就是變多，SC-002）、
+  不收與有疑慮幾篇、整個有效池照各種依據判的篇數；再逐篇列出，收、有疑慮、不收各照分數由高到低：
+  週次｜判定｜標題｜來源｜判斷原因｜依據｜基準判定｜選進｜選進的離題｜連結。
+  彙總：每週一行；有週沒有執行時多一行重跑的參數。
 
-exit code：輸入不合印到 stderr、exit 2，一次都不呼叫判斷；其餘 exit 0，有週沒有執行也是 0。"""
+""" + COMMON_HELP
+POOL_HELP = """\
+判一份池一次（SC-003 的盲測），最多 4 次 Gemini 呼叫。池檔由下面這條產生：
+
+  .venv/bin/python scripts/replay_digest_pool.py <RUN_ID> --list --week <週一 YYYY-MM-DD> > <檔>
+
+每行一個 JSON 物件，只用 week 與 link，整份要是同一週、連結不重複；文章照連結從資料庫 articles 表
+唯讀讀出，低於本機 pipeline 設定 category_digest.道安政策 的 quality_floor 的不送判。不讀基準檔。
+
+印出（stdout）：池與有效池幾篇、判斷的 log、判斷有執行／判斷沒有執行：原因；有執行時印選進與判收、
+不收與有疑慮、各種依據的篇數，再逐篇列出，收、有疑慮、不收各照分數由高到低：
+週次｜判定｜標題｜來源｜判斷原因｜依據｜選進｜連結。
+
+""" + COMMON_HELP
 
 
 class InputError(Exception):
@@ -98,151 +103,30 @@ def load_env_and_analyzer():
 
 
 def json_lines(path: str):
-    """逐行讀 JSONL，給 (行號, 物件)；空白行跳過，不是 JSON 物件的行給 None。"""
-    with open(path, encoding="utf-8") as f:
+    """逐行讀 JSONL，給 (行號, 物件)；空白行跳過，不是 JSON 物件的行（編碼壞掉的也算）給 None。"""
+    with open(path, "rb") as f:
         for no, line in enumerate(f, 1):
             if not line.strip():
                 continue
             try:
                 row = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 row = None
             yield no, row if isinstance(row, dict) else None
 
 
-def load_rulings(path: str) -> tuple:
-    """回 (送判的列, 不送判的列)，照檔案順序；有一行不合就整份丟 InputError，列出每一行的問題。"""
-    kept, skipped, problems = [], [], []
-    for no, row in json_lines(path):
-        if row is None:
-            problems.append(f"第 {no} 行不是 JSON 物件")
-        elif missing := [k for k in RULING_KEYS if k not in row]:
-            problems.append(f"第 {no} 行缺欄位：{'、'.join(missing)}")
-        elif row["basis"] not in JUDGED_BASES + SKIPPED_BASES:
-            problems.append(f"第 {no} 行的 basis 是 {row['basis']!r}，不是 標題／摘要／全文")
-        elif row["ruling"] not in VERDICTS:
-            problems.append(f"第 {no} 行的 ruling 是 {row['ruling']!r}，不是 切題／離題")
-        else:
-            (kept if row["basis"] in JUDGED_BASES else skipped).append(row)
-    if problems:
-        raise InputError(f"{os.path.basename(path)} 的輸入變了，不送判：\n" + "\n".join(problems))
-    return kept, skipped
-
-
-def fetch_rows(links: list, columns: str = "link,title,summary") -> dict:
-    """照連結唯讀讀 articles 的 columns 那幾欄，每批 BATCH 個；回 {連結: [列…]}，查不到的連結不在裡面。"""
+def fetch_rows(links: list) -> dict:
+    """照連結唯讀讀 articles 的 POOL_COLUMNS 那幾欄，每批 BATCH 個；回 {連結: [列…]}，查不到的連結不在裡面。"""
     from src.storage import _get_client
 
     client = _get_client()
     unique = list(dict.fromkeys(links))
     found = {}
     for i in range(0, len(unique), BATCH):
-        rows = client.table("articles").select(columns).in_("link", unique[i:i + BATCH]).execute().data
+        rows = client.table("articles").select(POOL_COLUMNS).in_("link", unique[i:i + BATCH]).execute().data
         for row in rows or []:
             found.setdefault(row["link"], []).append(row)
     return found
-
-
-def articles_for(links: list) -> dict:
-    """每個連結一篇 {"link", "title", "summary"}；查不到、或同一連結幾列的標題或摘要不同就丟 InputError。"""
-    found = fetch_rows(links)
-    missing = [link for link in dict.fromkeys(links) if link not in found]
-    problems = [f"資料庫找不到 {len(missing)} 個連結："] + [f"  {link}" for link in missing] if missing else []
-    articles = {}
-    for link, rows in found.items():
-        versions = sorted({(r.get("title"), r.get("summary")) for r in rows}, key=str)
-        if len(versions) > 1:
-            problems.append(f"同一個連結在資料庫有 {len(rows)} 列、標題或摘要不同：{link}")
-            problems += [f"  標題：{title}｜摘要 {len(summary or '')} 字" for title, summary in versions]
-        else:
-            articles[link] = {"link": link, "title": versions[0][0], "summary": versions[0][1]}
-    if problems:
-        raise InputError("\n".join(problems))
-    return articles
-
-
-def split_rulings(rows: list) -> list:
-    """裁定集照檔案順序分 2 批：前 ceil(n/2) 列、其餘（research.md R4）；空的批不送。"""
-    half = math.ceil(len(rows) / 2)
-    return [batch for batch in (rows[:half], rows[half:]) if batch]
-
-
-def judge(analyzer, no: int, what: str, articles: list) -> tuple:
-    """呼叫一次正式的判斷，照它回的 (判定或 None, 原因) 原樣交回，並印這一批有沒有執行。"""
-    result, reason = analyzer.judge_digest_relevance(articles, TOPIC_LABEL)
-    print(f"第 {no} 批（{what}）判斷有執行" if result is not None else f"第 {no} 批（{what}）判斷沒有執行：{reason}")
-    return result, reason
-
-
-def marks(analyzer, article: dict) -> list:
-    limit = analyzer.RELEVANCE_SUMMARY_CHARS
-    out = [f"摘要超過 {limit} 字，判斷只看到前 {limit} 字"] if len(article.get("summary") or "") > limit else []
-    return out + ([TITLE_ONLY_MARK] if analyzer._is_title_only_article(article) else [])
-
-
-def print_rulings(analyzer, kept: list, judged: list, articles: dict, failed: int, batches: int) -> None:
-    """judged 是 (裁定列, 判定) 的清單，只含有執行的批；failed、batches 連樣本那批一起算。"""
-    for basis in JUDGED_BASES:
-        rows = [(r, j) for r, j in judged if r["basis"] == basis and j["verdict"] != r["ruling"]]
-        print(f"=== 跟裁定不一致：{basis}（{len(rows)} 列）===")
-        for r, j in rows:
-            print("｜".join([r["week"], r["title"], f"{r['ruling']} → {j['verdict']}", f"判斷原因：{j['reason']}",
-                            *marks(analyzer, articles[r["link"]])]))
-    print("=== 裁定集彙總 ===")
-    print(f"判了 {len(judged)}/{len(kept)} 列")
-    print(f"判斷沒有執行的批（含樣本那批）{failed}/{batches}")
-    for basis in JUDGED_BASES:
-        same = sum(r["basis"] == basis and j["verdict"] == r["ruling"] for r, j in judged)
-        differ = sum(r["basis"] == basis and j["verdict"] != r["ruling"] for r, j in judged)
-        print(f"{basis}：一致 {same}、不一致 {differ}")
-    for ruled, verdict in (("切題", "離題"), ("離題", "切題")):
-        print(f"{ruled}判成{verdict} {sum(r['ruling'] == ruled and j['verdict'] == verdict for r, j in judged)} 列")
-    limit = analyzer.RELEVANCE_SUMMARY_CHARS
-    over = sum(len(articles[r["link"]].get("summary") or "") > limit for r in kept)
-    title_only = sum(analyzer._is_title_only_article(articles[r["link"]]) for r in kept)
-    print(f"摘要超過 {limit} 字 {over}/{len(kept)} 列")
-    print(f"判斷只看得到標題 {title_only}/{len(kept)} 列")
-
-
-def print_samples(analyzer, result: list | None, reason: str, articles: dict) -> None:
-    print("=== 樣本（FR-010）===")
-    if result is None:
-        print(f"樣本判斷沒有執行：{reason}")
-        return
-    matched = 0
-    for (link, label, expected), j in zip(SAMPLES, result):
-        matched += j["verdict"] == expected
-        print("｜".join([label, articles[link]["title"], f"預期 {expected} → 判 {j['verdict']}",
-                        "相符" if j["verdict"] == expected else "不符", f"判斷原因：{j['reason']}",
-                        *marks(analyzer, articles[link])]))
-    print(f"樣本相符 {matched}/{len(SAMPLES)}")
-
-
-def run_rulings(analyzer) -> int:
-    try:
-        kept, skipped = load_rulings(RULINGS_FILE)
-        articles = articles_for([r["link"] for r in kept] + [link for link, _, _ in SAMPLES])
-    except InputError as e:
-        print(f"[量測] {e}", file=sys.stderr)
-        return 2
-    per_basis = [f"{basis} {sum(r['basis'] == basis for r in kept)}" for basis in JUDGED_BASES]
-    print(f"裁定集送判 {len(kept)} 列（{'、'.join(per_basis)}），全文 {len(skipped)} 列不送判（判斷看不到全文）")
-    print(f"樣本 {len(SAMPLES)} 篇（FR-010）")
-
-    batches = split_rulings(kept)
-    judged, failed = [], 0
-    for no, rows in enumerate(batches, 1):
-        result, _ = judge(analyzer, no, f"裁定集 {len(rows)} 列", [articles[r["link"]] for r in rows])
-        if result is None:
-            failed += 1
-        else:
-            judged += list(zip(rows, result))
-    sample_result, sample_reason = judge(analyzer, len(batches) + 1, f"樣本 {len(SAMPLES)} 篇",
-                                         [articles[link] for link, _, _ in SAMPLES])
-
-    print_rulings(analyzer, kept, judged, articles, failed + (sample_result is None), len(batches) + 1)
-    print_samples(analyzer, sample_result, sample_reason, articles)
-    return 0
 
 
 def load_baseline(path: str, revisions_path: str) -> tuple:
@@ -286,7 +170,7 @@ def load_baseline(path: str, revisions_path: str) -> tuple:
 
 def pool_articles(links: list) -> dict:
     """每個連結一篇（POOL_COLUMNS 的欄位；articles.link 是 UNIQUE）；有查不到的就丟 InputError。"""
-    found = fetch_rows(links, POOL_COLUMNS)
+    found = fetch_rows(links)
     if missing := [link for link in dict.fromkeys(links) if link not in found]:
         raise InputError("\n".join([f"資料庫找不到 {len(missing)} 個連結："] + [f"  {link}" for link in missing]))
     return {link: rows[0] for link, rows in found.items()}
@@ -331,59 +215,90 @@ def replay_plans(baseline: list, cfg: dict, weeks: list) -> list:
     return plans
 
 
-def _by_title_only(articles: list, title_only: set) -> str:
-    n = sum(a["link"] in title_only for a in articles)
-    return f"只依標題 {n}、有摘要 {len(articles) - n}"
+def judge_pool(analyzer, articles: list, max_articles: int) -> tuple:
+    """判一次、照判定選材：回 ({"verdicts", "chosen", "included"}, "")；沒有執行回 (None, 原因)。
+    退回的條件跟週報的 _select_by_inclusion 相同：判斷丟例外、回 None，或判定對不上有效池；另外空的有效池也算沒有執行。"""
+    from src.topic_scoring import select_included
+
+    if not articles:
+        return None, "有效池是空的，沒有文章可判"
+    try:
+        verdicts, reason = analyzer.judge_digest_inclusion(articles, TOPIC_LABEL)
+    except Exception as e:
+        return None, f"呼叫失敗：{type(e).__name__}"
+    if verdicts is None:
+        return None, reason
+    try:
+        chosen, _, included = select_included(articles, verdicts, max_articles)
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"
+    return {"verdicts": verdicts, "chosen": chosen, "included": included}, ""
+
+
+def excluded_text(result: dict) -> str:
+    n = Counter(v["verdict"] for v in result["verdicts"])
+    return f"不收 {n['不收']}、有疑慮 {n['有疑慮']}"
+
+
+def bases_text(result: dict) -> str:
+    n = Counter(v["basis"] for v in result["verdicts"])
+    return "依據：" + "、".join(f"{basis} {n[basis]}" for basis in BASES)
+
+
+def print_articles(week: str, articles: list, result: dict, base: dict) -> None:
+    """有效池每篇一行，收、有疑慮、不收各照有效池的順序；base 是這一週的基準（連結 → 列），沒有基準給 {}。"""
+    chosen = {a["link"] for a in result["chosen"]}
+    for verdict in LISTED_ORDER:
+        for a, v in zip(articles, result["verdicts"]):
+            if v["verdict"] != verdict:
+                continue
+            selected, topic = a["link"] in chosen, base[a["link"]]["verdict"] if base else None
+            print("｜".join([week, verdict, a.get("title") or "", a.get("source") or "", f"判斷原因：{v['reason']}",
+                            f"依據：{v['basis']}", *([f"基準{topic}"] if base else []), *(["選進"] if selected else []),
+                            *(["選進的離題"] if selected and topic == "離題" else []), a["link"]]))
+
+
+def run_samples(analyzer) -> bool:
+    found = pool_articles([link for link, _, _ in SAMPLES])
+    articles = [found[link] for link, _, _ in SAMPLES]
+    print("=== 樣本（FR-010）===")
+    result, reason = judge_pool(analyzer, articles, len(articles))
+    if result is None:
+        print(f"樣本判斷沒有執行：{reason}")
+        return True
+    matched = 0
+    for (_, label, off_topic), a, v in zip(SAMPLES, articles, result["verdicts"]):
+        same = v["verdict"] == "不收"
+        matched += off_topic and same
+        note = ("相符" if same else "不符") if off_topic else "原因要人看：不能以離題為由判不收"
+        print("｜".join([label, a.get("title") or "", f"判定 {v['verdict']}", f"依據：{v['basis']}",
+                        f"判斷原因：{v['reason']}", note]))
+    print(f"離題樣本相符 {matched}/{sum(off_topic for _, _, off_topic in SAMPLES)}")
+    return True
 
 
 def replay_week(analyzer, plan: dict, max_articles: int) -> tuple:
-    """一週判一次、照判定選材、對基準印這一週的段落；回 (判斷有沒有執行, 彙總行的內容)。
-    退回的條件跟週報的 _select_by_relevance 相同：判斷丟例外、回 None，或判定對不上有效池。"""
-    from src.topic_scoring import select_on_topic
-
+    """一週判一次、照判定選材、對基準印這一週的段落；回 (判斷有沒有執行, 彙總行的內容)。"""
     week, base, effective = plan["week"], plan["base"], plan["effective"]
     print(f"=== {week}（run {plan['run']}）===")
-    try:
-        verdicts, reason = analyzer.judge_digest_relevance(effective, TOPIC_LABEL)
-    except Exception as e:
-        verdicts, reason = None, f"呼叫失敗：{type(e).__name__}"
-    if verdicts is not None:
-        try:
-            chosen, excluded = select_on_topic(effective, verdicts, max_articles)
-        except Exception as e:
-            verdicts, reason = None, f"{type(e).__name__}: {e}"
-    if verdicts is None:
+    result, reason = judge_pool(analyzer, effective, max_articles)
+    if result is None:
         print(f"判斷沒有執行：{reason}（照現行選材，這一次不算數）")
         return False, f"判斷沒有執行，不算數：{reason}"
     print("判斷有執行")
-    title_only = {v["link"] for v in verdicts if v["title_only"]}
-    reasons = {v["link"]: v["reason"] for v in verdicts}
-    off = [a for a in chosen if base[a["link"]]["verdict"] == "離題"]
-    kills = [x["article"] for x in excluded if base[x["article"]["link"]]["verdict"] == "切題"]
+    chosen, included, excluded = len(result["chosen"]), result["included"], excluded_text(result)
+    off = sum(base[a["link"]]["verdict"] == "離題" for a in result["chosen"])
     then = sum(r["selected"] and r["verdict"] == "離題" for r in base.values())
-    off_split, kill_split = _by_title_only(off, title_only), _by_title_only(kills, title_only)
-    print(f"選進 {len(chosen)} 篇：離題 {len(off)}（{off_split}；當時選進的離題 {then}）")
-    print(f"排除 {len(excluded)}/{len(effective)}：誤殺 {len(kills)}（{kill_split}）、基準也是離題 {len(excluded) - len(kills)}")
-    for a in off:
-        print("｜".join([week, "選進的離題", a.get("title") or "", a.get("source") or "", f"判斷原因：{reasons[a['link']]}",
-                        *(["只依標題"] if a["link"] in title_only else []), a["link"]]))
-    for a in (x["article"] for x in excluded):
-        verdict = base[a["link"]]["verdict"]
-        print("｜".join([week, "排除", a.get("title") or "", a.get("source") or "", f"判斷原因：{reasons[a['link']]}",
-                        f"基準{verdict}", *(["誤殺"] if verdict == "切題" else []),
-                        *(["只依標題"] if a["link"] in title_only else []), a["link"]]))
-    return True, (f"選進的離題 {len(off)}（{off_split}；當時 {then}）｜誤殺 {len(kills)}（{kill_split}）"
-                  f"｜排除 {len(excluded)}/{len(effective)}")
+    print(f"選進 {chosen} 篇（判收 {included} 篇）：離題 {off}（當時選進的離題 {then}），{'變多' if off > then else '沒有變多'}")
+    print(f"{excluded}；{bases_text(result)}")
+    print_articles(week, effective, result, base)
+    return True, f"選進 {chosen}（判收 {included}）｜選進的離題 {off}（當時 {then}）｜{excluded}"
 
 
-def run_replay(analyzer, weeks: list, check_only: bool) -> int:
-    try:
-        baseline, applied = load_baseline(BASELINE_FILE, REVISIONS_FILE)
-        cfg = digest_config()
-        plans = replay_plans(baseline, cfg, weeks)
-    except InputError as e:
-        print(f"[量測] {e}", file=sys.stderr)
-        return 2
+def run_replay(analyzer, weeks: list, check_only: bool) -> bool:
+    baseline, applied = load_baseline(BASELINE_FILE, REVISIONS_FILE)
+    cfg = digest_config()
+    plans = replay_plans(baseline, cfg, weeks)
     print(f"基準 {len(baseline)} 列、{len({r['week'] for r in baseline})} 週，套用改判 {applied} 列")
     print(f"套用設定：quality_floor={cfg.get('quality_floor')} max_articles={cfg.get('max_articles')} "
           f"include_categories={list(cfg.get('include_categories') or [])}")
@@ -393,8 +308,8 @@ def run_replay(analyzer, weeks: list, check_only: bool) -> int:
               f"現行選材 {len(p['selected'])} 篇跟當時選進的相同")
     if check_only:
         print("--check：只檢查輸入，不呼叫判斷")
-        return 0
-    print(f"重播 {len(plans)} 週，每週呼叫 1 次判斷")
+        return False
+    print(f"重播 {len(plans)} 週，每週判一次（每次最多 4 次生成式 AI 呼叫）")
     results = [(p["week"], *replay_week(analyzer, p, int(cfg.get("max_articles", 15)))) for p in plans]
     print("=== 重播彙總 ===")
     print(f"判斷有執行 {sum(ran for _, ran, _ in results)}/{len(results)} 週")
@@ -402,33 +317,94 @@ def run_replay(analyzer, weeks: list, check_only: bool) -> int:
         print(f"{week}｜{text}")
     if failed := [week for week, ran, _ in results if not ran]:
         print("沒有執行的週要重跑：replay " + " ".join(f"--week {week}" for week in failed))
-    return 0
+    return True
+
+
+def load_pool(path: str) -> tuple:
+    """回 (週, 連結清單)，照檔案順序；讀不到檔、有一行不合、不只一週或是空的，就丟 InputError。"""
+    name, weeks, links, problems = os.path.basename(path), set(), [], []
+    try:
+        for no, row in json_lines(path):
+            if row is None:
+                problems.append(f"{name} 第 {no} 行不是 JSON 物件")
+            elif missing := [k for k in POOL_KEYS if not isinstance(row.get(k), str)]:
+                problems.append(f"{name} 第 {no} 行缺欄位或不是文字：{'、'.join(missing)}")
+            elif row["link"] in links:
+                problems.append(f"{name} 第 {no} 行跟前面的列重複：{row['link']}")
+            else:
+                weeks.add(row["week"])
+                links.append(row["link"])
+    except OSError as e:
+        raise InputError(f"讀不到池檔 {path}：{e.strerror}") from e
+    if len(weeks) > 1:
+        problems.append(f"{name} 有不只一週：{'、'.join(sorted(weeks))}")
+    if not links and not problems:
+        problems.append(f"{name} 是空的，沒有文章可判")
+    if problems:
+        raise InputError("池檔的內容不合，不呼叫判斷：\n" + "\n".join(problems))
+    return weeks.pop(), links
+
+
+def run_pool(analyzer, path: str) -> bool:
+    from src.topic_scoring import digest_effective_pool
+
+    week, links = load_pool(path)
+    cfg = digest_config()
+    found = pool_articles(links)
+    effective = digest_effective_pool([found[link] for link in links], cfg)
+    print(f"=== {week} 的池：{len(links)} 篇，有效池 {len(effective)} 篇 ===")
+    result, reason = judge_pool(analyzer, effective, int(cfg.get("max_articles", 15)))
+    if result is None:
+        print(f"判斷沒有執行：{reason}（照現行選材，這一次不算數）")
+        return True
+    print("判斷有執行")
+    print(f"選進 {len(result['chosen'])} 篇（判收 {result['included']} 篇）")
+    print(f"{excluded_text(result)}；{bases_text(result)}")
+    print_articles(week, effective, result, {})
+    return True
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=DESCRIPTION)
     modes = parser.add_subparsers(dest="mode", required=True, metavar="模式")
-    modes.add_parser("rulings", help="判裁定集與 FR-010 三篇樣本（T008）", description=RULINGS_HELP,
-                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    replay = modes.add_parser("replay", help="基準那幾週的池跑新選材，對基準算選進的離題與誤殺（T015）",
-                              description=REPLAY_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    raw = argparse.RawDescriptionHelpFormatter
+    modes.add_parser("samples", help="判 FR-010 的三篇樣本（SC-004），最多 4 次呼叫", description=SAMPLES_HELP, formatter_class=raw)
+    replay = modes.add_parser("replay", help="重播基準那幾週的池，對基準算選進的離題（SC-002），每週最多 4 次呼叫",
+                              description=REPLAY_HELP, formatter_class=raw)
     replay.add_argument("--week", action="append", default=[], metavar="YYYY-MM-DD",
                         help="只重播這一週，可以給幾次；沒給就是基準裡的每一週")
     replay.add_argument("--check", action="store_true", help="只檢查輸入、印每週的池，不呼叫判斷")
+    pool = modes.add_parser("pool", help="判 replay_digest_pool.py --list 產生的一份池（SC-003 的盲測），最多 4 次呼叫",
+                            description=POOL_HELP, formatter_class=raw)
+    pool.add_argument("file", metavar="檔", help="池檔，每行一個 JSON 物件")
     args = parser.parse_args(argv)
 
     analyzer = load_env_and_analyzer()
-    # 只接 analyzer 的 logger：模型行與 Gemini 的重試、失敗照順序印進 stdout；httpx 的請求行帶資料庫網址，不接
-    log = logging.getLogger(analyzer.__name__)
-    handler, level = logging.StreamHandler(sys.stdout), log.level
+    # 只接這兩支的 logger：模型行、用量、Gemini 的重試、抓內文照順序印進 stdout；httpx 的請求行帶資料庫網址，不接
+    handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(logging.Formatter("%(message)s"))
-    log.addHandler(handler)
-    log.setLevel(logging.INFO)
+    logs = [(log, log.level) for log in map(logging.getLogger, LOGGERS)]
+    for log, _ in logs:
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+    before = analyzer.get_call_counts()["generative"]
     try:
-        return run_rulings(analyzer) if args.mode == "rulings" else run_replay(analyzer, args.week, args.check)
+        if args.mode == "samples":
+            judged = run_samples(analyzer)
+        elif args.mode == "replay":
+            judged = run_replay(analyzer, args.week, args.check)
+        else:
+            judged = run_pool(analyzer, args.file)
+    except InputError as e:
+        print(f"[量測] {e}", file=sys.stderr)
+        return 2
     finally:
-        log.removeHandler(handler)
-        log.setLevel(level)
+        for log, level in logs:
+            log.removeHandler(handler)
+            log.setLevel(level)
+    if judged:
+        print(f"生成式 AI 呼叫 {analyzer.get_call_counts()['generative'] - before} 次（HTTP 重試也算）")
+    return 0
 
 
 if __name__ == "__main__":

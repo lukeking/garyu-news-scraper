@@ -144,20 +144,25 @@ def _page_published(soup: BeautifulSoup) -> str:
     return ""
 
 
+def _page_soup(resp, max_bytes: int) -> BeautifulSoup:
+    """頁面的前 max_bytes 個位元組，照宣告的編碼解開。"""
+    raw = resp.content[:max_bytes]
+    charset = _declared_charset(resp, raw)
+    return BeautifulSoup(raw.decode(charset, errors="replace") if charset else raw, "html.parser")
+
+
+def _og(soup: BeautifulSoup, prop: str) -> str:
+    tag = (soup.find("meta", attrs={"property": prop})
+           or soup.find("meta", attrs={"name": prop}))
+    return (tag.get("content") or "").strip() if tag else ""
+
+
 def fetch_og_meta(session: requests.Session, url: str) -> tuple[str, str, str]:
     """publisher 頁的 (og:description, og:image, 刊出時間 UTC ISO)；抓不到的欄位回空字串。"""
     resp = session.get(url, headers=_HEADERS, timeout=_TIMEOUT)
     resp.raise_for_status()
-    raw = resp.content[:400_000]
-    charset = _declared_charset(resp, raw)
-    soup = BeautifulSoup(raw.decode(charset, errors="replace") if charset else raw, "html.parser")
-
-    def og(prop: str) -> str:
-        tag = (soup.find("meta", attrs={"property": prop})
-               or soup.find("meta", attrs={"name": prop}))
-        return (tag.get("content") or "").strip() if tag else ""
-
-    return og("og:description"), og("og:image"), _page_published(soup)
+    soup = _page_soup(resp, 400_000)
+    return _og(soup, "og:description"), _og(soup, "og:image"), _page_published(soup)
 
 
 def _record_error_domain(stats: dict, domain: str, status) -> None:
@@ -235,3 +240,78 @@ def enrich_articles(articles: list, throttle: float = 0.4) -> dict:
             stats["image_filled"], stats["published_from_page"], stats["errors"], blocked,
         )
     return stats
+
+
+# ── 收錄判斷用的內文（spec 022，contracts/relevance-judge.md「抓內文」）────────────────
+
+_BODY_PAGE_BYTES = 2_000_000
+_BODY_DROPPED_TAGS = ("script", "style", "noscript", "nav", "footer", "header", "aside", "form")
+_BODY_BLOCK_TAGS = ("p", "h2", "h3", "li", "div")
+_BODY_MIN_PARAGRAPH = 30
+_BODY_MIN_CHARS = 80
+
+
+def _page_body(soup: BeautifulSoup) -> str:
+    """頁面的內文，段落用換行接起來；不到 _BODY_MIN_CHARS 字當沒有，回 ""。會改動傳入的 soup。"""
+    for tag in soup(_BODY_DROPPED_TAGS):
+        tag.decompose()
+    root = soup.find("article") or soup.find(attrs={"itemprop": "articleBody"}) or soup.body
+    if root is None:
+        return ""
+    paragraphs = []
+    for block in root.find_all(_BODY_BLOCK_TAGS):
+        if block.find(("p", "div")):
+            continue
+        text = " ".join(block.get_text().split())
+        if len(text) >= _BODY_MIN_PARAGRAPH and "。" in text and text not in paragraphs:
+            paragraphs.append(text)
+    body = "\n".join(paragraphs)
+    return body if len(body) >= _BODY_MIN_CHARS else ""
+
+
+def _fetch_body(session: requests.Session, url: str) -> tuple[str, str]:
+    """publisher 頁的 (內文, og:description)；沒有的是空字串。"""
+    resp = session.get(url, headers=_HEADERS, timeout=_TIMEOUT)
+    resp.raise_for_status()
+    soup = _page_soup(resp, _BODY_PAGE_BYTES)
+    description = _og(soup, "og:description")
+    return _page_body(soup), description
+
+
+def _domain(url: str) -> str:
+    try:
+        return urlparse(url).netloc
+    except ValueError:  # 例：主機名括號不成對
+        return ""
+
+
+def fetch_article_bodies(articles: list, time_limit: float, throttle: float = 0.4) -> list:
+    """每篇的 (內文, 網頁自己的簡介)，跟 articles 等長、同順序，沒有的是空字串；不改傳入的文章。
+    單篇失敗只記 log；開始之後過了 time_limit 秒，剩下的不去抓。"""
+    session = requests.Session()
+    started = time.monotonic()
+    pages, failed = [], 0
+    for a in articles:
+        if time.monotonic() - started > time_limit:
+            logger.warning("抓內文停止：到了總時間上限 %s 秒，剩下 %d 篇沒有去抓", time_limit, len(articles) - len(pages))
+            break
+        link = url = (a.get("link") or "").strip()
+        page = ("", "")
+        try:
+            if is_gn_article_link(link):
+                url = resolve_gn_link(session, link)
+                if not url:
+                    raise ValueError("Google News 連結還原不了")
+            page = _fetch_body(session, url)
+        except Exception as e:
+            failed += 1
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            logger.warning("抓內文失敗：domain=%s status=%s：%s", _domain(url or link), status, e)
+        finally:
+            time.sleep(throttle)
+        pages.append(page)
+    read = sum(1 for body, _ in pages if body)
+    skipped = len(articles) - len(pages)
+    logger.info("抓內文：%d 篇，讀到內文 %d、頁面沒有內文 %d、失敗 %d、沒去抓 %d",
+                len(articles), read, len(pages) - read - failed, failed, skipped)
+    return pages + [("", "")] * skipped

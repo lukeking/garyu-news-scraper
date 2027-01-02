@@ -3,8 +3,12 @@ Unit tests for gn_resolver — GN 連結判定、batchexecute 回應解析、
 enrich_articles 的欄位更新規則與 per-item fail-soft。
 """
 import json
+import logging
 import os
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -14,6 +18,7 @@ from src.gn_resolver import (
     enrich_articles,
     is_gn_article_link,
 )
+from tests.unit.test_digest_inclusion_judge import missing_and_unknown, quoted_after
 
 
 # ── is_gn_article_link ────────────────────────────────────────
@@ -373,3 +378,244 @@ def test_meta_published_time_wins_over_jsonld():
             '<script type="application/ld+json">{"@type": "NewsArticle", "datePublished": "2019-03-05T08:00:00Z"}</script>')
     _, _, published = gn.fetch_og_meta(_RecordingSession(page=_page(head)), REAL_URL)
     assert published == "2026-10-01T02:56:00+00:00"
+
+
+# ── 抓內文（spec 022 T022，contracts/relevance-judge.md「抓內文」）─────────────────────
+
+DROPPED = quoted_after("去掉 ")
+BLOCKS = quoted_after("取裡面不再包 `p` 或 `div` 的 ")
+KEPT = "交通局公告三處路口下月起啟用科技執法，取締闖紅燈與未禮讓行人的車輛，並列出每一處的取締時段。"
+MORE = "警察局統計這三處路口去年共有四十二件事故，其中二十件跟未停讓有關，傷者有一半是六十五歲以上的行人。"
+OTHER = "延伸閱讀：上個月另外兩處路口的號誌改成早開，行人可以比車輛先走五秒。"
+BODY = f"{KEPT}\n{MORE}"
+assert min(len(KEPT), len(MORE), len(OTHER)) >= 30 and len(BODY) >= 80
+PARAS = f"<p>{KEPT}</p><p>{MORE}</p>"
+FETCH_TIMEOUT = (5, 10)
+
+
+class _PageSession:
+    """假的 requests.Session：pages 把網址對到頁面、_Resp 或要丟的例外；seen 記下每個請求。"""
+    def __init__(self, pages):
+        self.pages, self.seen = pages, []
+
+    def get(self, url, headers=None, timeout=None):
+        self.seen.append((url, headers, timeout))
+        page = self.pages[url]
+        if isinstance(page, Exception):
+            raise page
+        return page if isinstance(page, _Resp) else _html(page)
+
+
+def _html(body, head="", charset="utf-8"):
+    page = f"<html><head>{head}</head><body>{body}</body></html>"
+    return _Resp(content=page.encode(charset), headers={"Content-Type": f"text/html; charset={charset}"})
+
+
+@pytest.fixture
+def fetch(monkeypatch, caplog):
+    """跑真的 fetch_article_bodies，換掉 Session 與時鐘；takes 是每一篇抓取花的秒數，sleeps 記每次停多久。"""
+    f = SimpleNamespace(sleeps=[], takes=[], now=900.0)
+
+    def sleep(seconds):
+        f.sleeps.append(seconds)
+        f.now += f.takes.pop(0) if f.takes else 0
+
+    monkeypatch.setattr(gn.time, "sleep", sleep)
+    monkeypatch.setattr(gn.time, "monotonic", lambda: f.now)
+    caplog.set_level(logging.INFO)
+
+    def run(pages, links=None, time_limit=120, **kwargs):
+        f.session = _PageSession(pages)
+        monkeypatch.setattr(gn.requests, "Session", lambda: f.session)
+        f.articles = [{"link": u, "title": "標題", "summary": "摘要"} for u in links or pages]
+        caplog.clear()
+        out = gn.fetch_article_bodies(f.articles, time_limit, **kwargs)
+        f.lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("抓內文")]
+        return out
+
+    f.run = run
+    f.body = lambda page: run({REAL_URL: page})[0][0]
+    return f
+
+
+def test_body_and_page_description_are_both_returned(fetch):
+    desc = '<meta property="og:description" content=" 網頁自己的簡介 ">'
+    assert fetch.run({REAL_URL: _html(PARAS, head=desc)}) == [(BODY, "網頁自己的簡介")]
+    assert fetch.run({REAL_URL: _html("<p>只有一句。</p>", head=desc)}) == [("", "網頁自己的簡介")]
+    assert fetch.lines == ["抓內文：1 篇，讀到內文 0、頁面沒有內文 1、失敗 0、沒去抓 0"]
+
+
+def test_contract_lists_the_dropped_and_the_block_tags():
+    assert DROPPED == ["script", "style", "noscript", "nav", "footer", "header", "aside", "form"]
+    assert BLOCKS == ["p", "h2", "h3", "li", "div"]
+
+
+@pytest.mark.parametrize("tag", DROPPED)
+def test_text_inside_a_dropped_tag_is_not_body(fetch, tag):
+    assert fetch.body(_html(f"<article><{tag}><p>{OTHER}</p></{tag}>{PARAS}</article>")) == BODY
+
+
+@pytest.mark.parametrize("page", [
+    f'<p>{OTHER}</p><div itemprop="articleBody"><p>{OTHER}</p></div><article>{PARAS}</article>',
+    f'<p>{OTHER}</p><section itemprop="articleBody">{PARAS}</section>',
+    PARAS,
+], ids=["article-first", "then-itemprop", "then-body"])
+def test_root_is_article_then_item_body_then_the_page_body(fetch, page):
+    assert fetch.body(_html(page)) == BODY
+
+
+def test_page_without_a_body_tag_has_no_body(fetch):
+    assert fetch.run({REAL_URL: _Resp(content=b"", headers={})}) == [("", "")]
+    assert fetch.lines == ["抓內文：1 篇，讀到內文 0、頁面沒有內文 1、失敗 0、沒去抓 0"]
+
+
+@pytest.mark.parametrize("tag", BLOCKS)
+def test_each_block_tag_is_read_unless_it_wraps_a_paragraph_or_a_div(fetch, tag):
+    assert fetch.body(_html(f"<article><{tag}>{KEPT}</{tag}><p>{MORE}</p></article>")) == BODY
+    for inner in ("p", "div"):
+        wrapped = f"<article><{tag}>{OTHER}<span><{inner}>{KEPT}</{inner}></span></{tag}><p>{MORE}</p></article>"
+        assert fetch.body(_html(wrapped)) == BODY, f"{tag} 裡面還有 {inner}，只取裡面那一個"
+
+
+def test_other_tags_are_not_read_and_a_heading_inside_does_not_hide_a_block(fetch):
+    assert fetch.body(_html(f"<article><h1>{OTHER}</h1><span>{OTHER}</span>{PARAS}</article>")) == BODY
+    assert fetch.body(_html(f"<article><li><h3>{KEPT}</h3></li><p>{MORE}</p></article>")) == BODY
+
+
+def test_whitespace_is_collapsed_and_inline_tags_do_not_add_any(fetch):
+    page = f"<p>\n  {KEPT[:5]}<b>{KEPT[5:8]}</b>{KEPT[8:]}\n\t</p><p>{MORE[:6]}\n \u3000\xa0{MORE[6:]}</p>"
+    assert fetch.body(_html(page)) == f"{KEPT}\n{MORE[:6]} {MORE[6:]}"
+
+
+def test_paragraph_needs_30_chars_and_a_full_stop_and_repeats_are_dropped(fetch):
+    long = "甲" * 99 + "。"
+    keeps, short, no_stop = "乙" * 29 + "。", "丙" * 28 + "。", "丁" * 60
+    page = "".join(f"<p>{t}</p>" for t in (long, short, no_stop, keeps, long, keeps))
+    assert (len(keeps), len(short)) == (30, 29)
+    assert fetch.body(_html(page)) == f"{long}\n{keeps}"
+
+
+@pytest.mark.parametrize("last, kept", [(39, False), (40, True)], ids=["79-chars", "80-chars"])
+def test_body_shorter_than_80_chars_counts_as_none(fetch, last, kept):
+    first, second = "甲" * 38 + "。", "乙" * (last - 1) + "。"
+    body = f"{first}\n{second}"
+    assert len(body) == (80 if kept else 79)
+    assert fetch.body(_html(f"<p>{first}</p><p>{second}</p>")) == (body if kept else "")
+    assert fetch.lines == [f"抓內文：1 篇，讀到內文 {int(kept)}、頁面沒有內文 {int(not kept)}、失敗 0、沒去抓 0"]
+
+
+@pytest.mark.parametrize("end, kept", [(2_000_000, True), (2_000_001, False)])
+def test_page_is_read_up_to_2_000_000_bytes(fetch, end, kept):
+    """最後一個句號的末位元組剛好在上限裡就讀得到；多推一個位元組，句號解不出來，那一段就不算。"""
+    text = "甲" * 99 + "。"
+    page = f"<html><body><!--{{}}--><p>{text}"
+    pad = end - len(page.format("").encode("utf-8"))
+    raw = page.format("x" * pad).encode("utf-8")
+    assert len(raw) == end
+    resp = _Resp(content=raw + b"</p></body></html>", headers={"Content-Type": "text/html; charset=utf-8"})
+    assert fetch.body(resp) == (text if kept else "")
+
+
+def test_page_is_decoded_with_its_declared_charset(fetch):
+    text = "碁" * 99 + "。"
+    page = _html(f"<p>{text}</p>", charset="cp950")
+    page.headers = {"Content-Type": "text/html; charset=big5"}
+    assert fetch.body(page) == text
+
+
+def test_pages_are_requested_with_the_shared_agent_and_timeout(fetch):
+    fetch.run({REAL_URL: _html(PARAS)})
+    ((url, headers, timeout),) = fetch.session.seen
+    assert (url, timeout) == (REAL_URL, FETCH_TIMEOUT)
+    assert "GaryuNewsBot" in headers["User-Agent"]
+
+
+def test_gn_link_is_resolved_first_and_the_article_is_not_changed(fetch, monkeypatch):
+    monkeypatch.setattr(gn, "resolve_gn_link", lambda s, link: {GN_LINK: REAL_URL}[link])
+    out = fetch.run({REAL_URL: _html(PARAS)}, links=[GN_LINK])
+    assert out == [(BODY, "")]
+    assert [url for url, *_ in fetch.session.seen] == [REAL_URL]
+    assert fetch.articles == [{"link": GN_LINK, "title": "標題", "summary": "摘要"}]
+
+
+def _blocked(status):
+    e = RuntimeError(f"{status} Client Error")
+    e.response = SimpleNamespace(status_code=status)
+    return e
+
+
+def test_one_failure_leaves_its_line_and_the_next_article_is_still_read(fetch):
+    pages = {"https://a.example/1": _html(PARAS), "https://b.example/2": _blocked(403),
+             "https://c.example/3": ConnectionError("連不上"), "https://d.example/4": _html(PARAS)}
+    assert fetch.run(pages) == [(BODY, ""), ("", ""), ("", ""), (BODY, "")]
+    assert fetch.lines == [
+        "抓內文失敗：domain=b.example status=403：403 Client Error",
+        "抓內文失敗：domain=c.example status=None：連不上",
+        "抓內文：4 篇，讀到內文 2、頁面沒有內文 0、失敗 2、沒去抓 0",
+    ]
+    assert fetch.sleeps == [0.4] * 4, "每一篇之後都停，失敗的與最後一篇也是"
+
+
+def test_http_error_status_is_a_failure_not_an_empty_page(fetch):
+    page = _html(PARAS)
+    page.raise_for_status = lambda: (_ for _ in ()).throw(_blocked(404))
+    assert fetch.run({REAL_URL: page}) == [("", "")]
+    assert fetch.lines[0] == "抓內文失敗：domain=udn.com status=404：404 Client Error"
+
+
+@pytest.mark.parametrize("resolve, shown", [
+    (lambda s, link: None, "Google News 連結還原不了"),
+    (lambda s, link: (_ for _ in ()).throw(ConnectionError("連不上")), "連不上"),
+], ids=["unresolved", "raises"])
+def test_unresolvable_gn_link_is_a_failure_under_the_link_domain(fetch, monkeypatch, resolve, shown):
+    monkeypatch.setattr(gn, "resolve_gn_link", resolve)
+    assert fetch.run({}, links=[GN_LINK]) == [("", "")]
+    assert fetch.session.seen == [] and fetch.sleeps == [0.4]
+    assert fetch.lines == [f"抓內文失敗：domain=news.google.com status=None：{shown}",
+                           "抓內文：1 篇，讀到內文 0、頁面沒有內文 0、失敗 1、沒去抓 0"]
+
+
+def test_article_without_a_link_is_a_failure_not_an_unresolved_gn_link(fetch):
+    assert fetch.run({"": ValueError("Invalid URL")}, links=[None]) == [("", "")]
+    assert fetch.lines[0] == "抓內文失敗：domain= status=None：Invalid URL"
+
+
+def test_link_that_cannot_be_parsed_is_one_failure_and_the_rest_are_read(fetch):
+    """主機名括號不成對時 urlparse 也丟 ValueError，記失敗的那一行不能再丟一次（契約：單篇失敗不丟例外）。"""
+    bad = "http://[bad"
+    with pytest.raises(ValueError):
+        gn.urlparse(bad)
+    pages = {"https://a.example/1": _html(PARAS), bad: ValueError("Invalid URL"), "https://c.example/3": _html(PARAS)}
+    assert fetch.run(pages) == [(BODY, ""), ("", ""), (BODY, "")]
+    assert fetch.lines == ["抓內文失敗：domain= status=None：Invalid URL",
+                           "抓內文：3 篇，讀到內文 2、頁面沒有內文 0、失敗 1、沒去抓 0"]
+
+
+def test_failed_page_behind_a_gn_link_is_logged_under_the_publisher(fetch, monkeypatch):
+    monkeypatch.setattr(gn, "resolve_gn_link", lambda s, link: REAL_URL)
+    assert fetch.run({REAL_URL: _blocked(403)}, links=[GN_LINK]) == [("", "")]
+    assert fetch.lines[0] == "抓內文失敗：domain=udn.com status=403：403 Client Error"
+
+
+def test_throttle_is_passed_through(fetch):
+    fetch.run({REAL_URL: _html(PARAS)}, throttle=1.5)
+    assert fetch.sleeps == [1.5]
+
+
+def test_nothing_more_is_fetched_after_the_time_limit(fetch):
+    urls = [f"https://a.example/{i}" for i in range(4)]
+    pages = {u: _html(PARAS) for u in urls}
+    fetch.takes = [60.0, 60.0, 0.25]
+    assert fetch.run(pages) == [(BODY, "")] * 3 + [("", "")], "剛好 120 秒還抓第三篇，過了就停；長度跟輸入一樣"
+    assert [url for url, *_ in fetch.session.seen] == urls[:3]
+    assert fetch.lines == ["抓內文停止：到了總時間上限 120 秒，剩下 1 篇沒有去抓",
+                           "抓內文：4 篇，讀到內文 3、頁面沒有內文 0、失敗 0、沒去抓 1"]
+    fetch.takes = [30.5]
+    assert fetch.run(pages, time_limit=30) == [(BODY, "")] + [("", "")] * 3
+    assert fetch.lines[0] == "抓內文停止：到了總時間上限 30 秒，剩下 3 篇沒有去抓"
+
+
+def test_every_contract_line_of_fetching_is_printed_and_no_other(fetch):
+    fetch.takes = [0, 121.0]
+    fetch.run({"https://a.example/1": _html(PARAS), "https://b.example/2": _blocked(403), "https://c.example/3": _html(PARAS)})
+    assert missing_and_unknown("src/gn_resolver.py", fetch.lines) == ([], [])
